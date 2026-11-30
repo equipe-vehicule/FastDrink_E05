@@ -15,7 +15,7 @@ from .suivi_ligne import SuiviLigne
 
 
 class Rattrapage:
-    Reaction = constantes.Reaction    # enum Reaction { AUCUNE, RATTRAPER, ARRETER }
+    Reaction = constantes.Reaction    # enum Reaction { AUCUNE, RATTRAPER, ARRETER, FIN_LIGNE }
 
     ## Réglages : les valeurs sont dans reglages_algorithmes.json (objet « rattrapage »), lues au démarrage ; ici : type
     ## et justification seulement.
@@ -95,7 +95,9 @@ class Rattrapage:
         return self._ligne_suivie and self._suivi.ligne == SuiviLigne.Ligne.PERDUE
 
     def reaction(self):
-        """Que faire de la ligne perdue : rien (pas encore), rattraper en marche arrière, ou s'arrêter (fin de ligne)."""
+        """Que faire de la ligne perdue : rien (pas encore), rattraper en marche arrière, FIN_LIGNE (arrêt normal en bout
+        de ruban : HYPOTHÈSE, sans barre d'arrivée l'arrêt en fin de ligne vaut arrivée) ou ARRETER (tentatives épuisées :
+        échec, BLOQUE)."""
         if not (self.actif and self.ligne_perdue() and self._suivi.temps_sans_ligne() >= self.apres_s):
             return Rattrapage.Reaction.AUCUNE
         fin_de_ligne = (gd.absf(self._suivi.position_avant_perte()) <= self.fin_ligne_ecart_mm
@@ -103,7 +105,7 @@ class Rattrapage:
         if not fin_de_ligne and self._tentatives < self.tentatives_max:
             return Rattrapage.Reaction.RATTRAPER
         if self.arret_si_introuvable:
-            return Rattrapage.Reaction.ARRETER
+            return Rattrapage.Reaction.FIN_LIGNE if fin_de_ligne else Rattrapage.Reaction.ARRETER
         return Rattrapage.Reaction.AUCUNE
 
     # ----- Manœuvre

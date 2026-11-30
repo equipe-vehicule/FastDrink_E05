@@ -300,7 +300,7 @@ def test_rattrapage_reaction_virage_et_fin_de_ligne():
     for _ in range(40):
         suivi2.calculer([0, 0, 0, 0, 0], 0.02)
         r2.observer(0.02)
-    assert r2.reaction() == Rattrapage.Reaction.ARRETER
+    assert r2.reaction() == Rattrapage.Reaction.FIN_LIGNE    # revue 08 : fin de ligne = arrêt normal (ARRET)
     r2.arret_si_introuvable = False
     assert r2.reaction() == Rattrapage.Reaction.AUCUNE
 

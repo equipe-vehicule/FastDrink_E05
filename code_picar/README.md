@@ -18,6 +18,7 @@ fastdrink/
     reglages.py          ReglagesRobot, ReglagesEpreuve, lecture des JSON de la racine du dépôt
     odometrie.py         odométrie (porté) ; les autres modules : PORTAGE.md
     rejeu.py             rejeu des traces Godot (--trace) par le contrôleur Python
+conduire.py              programme principal du robot : capteurs -> Controleur -> moteurs
 essai_ultrason.py        essai du capteur sur le robot
 ultrasonic_stop_test.py  essai d'arrêt devant un obstacle (Sarah, 12 nov.)
 reset.py                 remise à zéro (venu de main)
@@ -74,6 +75,21 @@ Tests sur PC (pas besoin du robot) :
 python3 -m pip install pytest
 python3 -m pytest tests
 ```
+
+## Rouler avec le contrôleur de la simulation
+
+`conduire.py` fait tourner `fastdrink.conduite.Controleur` (même logique que `simulation/controleur.gd`) sur le robot.
+Copier sur le Pi le dossier `code_picar` ET les deux fichiers `reglages_algorithmes.json` et `reglages_robot.json` dans
+le dossier parent (même structure que le dépôt). Puis, depuis `code_picar` :
+
+```
+python3 conduire.py --sondes                 # sondes seules : régler --seuil, vérifier gauche/droite (--inverser-sondes)
+python3 conduire.py --vitesse-max 30 --duree 10   # premier essai (roues dans le vide, puis au sol)
+python3 conduire.py                          # conduite normale, Ctrl+C pour arrêter
+```
+
+Chaque essai écrit `journaux_robot/robot_<date>.csv` (sondes, distance, sorties, état, durée du tour). À la fin, le
+programme affiche la fréquence réellement atteinte : la comparer à `frequence_controle_hz` (#64).
 
 ## Mesures et analyse des filtres
 

@@ -23,6 +23,7 @@ class ReculLigne:
         "point_virtuel_mm": float,    # distance du point asservi derrière l'essieu arrière (plus grand = plus doux)
         "gain_recul": float,          # 1/s : vitesse de convergence du point virtuel vers la ligne
         "ligne_perdue_recul_s": float,  # ligne invisible plus longtemps : perdue
+        "vitesse_min_loi_mm_s": float,  # plancher de |v| dans la loi : évite la division par ~0 au démarrage
         ## Ligne perdue en cours de recul : True = finir la distance tout droit (odométrie), False = s'arrêter (Fin.LIGNE_PERDUE).
         ## Voiture arrêtée de travers en sortie de virage (jusqu'à 19 deg) : en reculant, les sondes quittent la ligne après
         ## ~110 mm (banc du 12 nov. : reculs de 78 à 108 mm pour 150 demandés). La distance de recul est imposée, et la ligne
@@ -36,6 +37,7 @@ class ReculLigne:
         self.point_virtuel_mm = 0.0
         self.gain_recul = 0.0
         self.ligne_perdue_recul_s = 0.0
+        self.vitesse_min_loi_mm_s = 0.0
         self.finir_sans_ligne = False
         self.ligne_perdue_en_route = False   # diagnostic : la fin du recul s'est faite sans la ligne
         self.reprendre_apres_recul = False
@@ -85,9 +87,14 @@ class ReculLigne:
         """On asservit un point P situé point_virtuel_mm (B) derrière l'essieu :
           écart de P à la ligne : e_p = e + (D + B) * sin(cap)        (D = distance_sondes_mm)
           loi : delta = L / B * (cap + gain_recul * e_p / |v|)  =>  P converge vers la ligne
-        et, contrairement aux sondes, garder P sur la ligne est stable en marche arrière."""
-        e_p = erreur_mm + (self._robot.distance_sondes_mm + self.point_virtuel_mm) * gd.sin(self._odo.cap)
-        v = gd.maxf(gd.absf(v_mm_s), 20.0)        # évite la division par ~0 au démarrage
-        delta = gd.div_reel(self._robot.empattement_mm, self.point_virtuel_mm) * (self._odo.cap + self.gain_recul * e_p / v)
+        et, contrairement aux sondes, garder P sur la ligne est stable en marche arrière.
+        Limite (revue 04, 14 nov.) : le cap de départ sert de direction de la ligne. Après un virage de 90 deg, la voiture
+        s'arrête à ~6 deg de la ligne, essieu à ~29 mm, sondes presque dessus ; en 150 mm de recul, la loi garde les sondes
+        sur la ligne et l'essieu finit à ~38 mm. Essayé et rejeté : estimer la direction de la ligne (correction intégrale)
+        ramène un peu l'essieu mais les sondes perdent la ligne."""
+        cap = self._odo.cap
+        e_p = erreur_mm + (self._robot.distance_sondes_mm + self.point_virtuel_mm) * gd.sin(cap)
+        v = gd.maxf(gd.absf(v_mm_s), self.vitesse_min_loi_mm_s)
+        delta = gd.div_reel(self._robot.empattement_mm, self.point_virtuel_mm) * (cap + self.gain_recul * e_p / v)
         servo = self._robot.roues_vers_servo(gd.rad_to_deg(delta))
         return 90.0 + gd.clampf(servo, -45.0, 45.0)

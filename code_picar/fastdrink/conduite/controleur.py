@@ -297,7 +297,10 @@ class Controleur:
             self._changer_etat(Etat.RATTRAPAGE)
             return Vec2(90.0, 0.0)
         elif reaction == constantes.Reaction.ARRETER:
-            self._changer_etat(Etat.BLOQUE)        # fin de ligne : repart seule si la voiture est reposée sur la ligne
+            self._changer_etat(Etat.BLOQUE)        # tentatives épuisées : arrêt de sécurité (échec), repart si la ligne est revue
+            return Vec2(90.0, 0.0)
+        elif reaction == constantes.Reaction.FIN_LIGNE:
+            self._changer_etat(Etat.ARRET)         # fin de ligne : arrêt normal (HYPOTHÈSE : vaut arrivée sans barre)
             return Vec2(90.0, 0.0)
         return self._approche_obstacle(r.x, r.y, d_mm, dt)
 

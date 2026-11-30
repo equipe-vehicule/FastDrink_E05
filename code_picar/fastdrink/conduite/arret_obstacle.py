@@ -38,6 +38,9 @@ class ArretObstacle:
         restante = d_mm - self._robot.ultrason_avant_mm - d_voulue_mm      # mm, < 0 = trop près
         if self.recul_autorise and restante < -self.seuil_recul_mm:
             self.en_recul = True
+            # Revue 03 (14 nov.) : sans cela, arrete restait vrai depuis l'arrêt précédent ; le Controleur voyait
+            # « arrêtée et immobile » et passait en DECISION au même tour : le recul n'avait jamais lieu (graine 39596).
+            self.arrete = False
         if self.en_recul:
             if restante >= 0.0:
                 self.en_recul = False

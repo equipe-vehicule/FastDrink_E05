@@ -16,6 +16,6 @@ Ligne = enum.IntEnum("Ligne", "VUE ENTRE_SONDES PERDUE", start=0)
 ## recul_ligne.gd : enum Fin
 Fin = enum.IntEnum("Fin", "EN_COURS TERMINE LIGNE_PERDUE", start=0)
 ## rattrapage.gd : enum Reaction
-Reaction = enum.IntEnum("Reaction", "AUCUNE RATTRAPER ARRETER", start=0)
+Reaction = enum.IntEnum("Reaction", "AUCUNE RATTRAPER ARRETER FIN_LIGNE", start=0)
 ## contournement.gd : enum Phase
 Phase = enum.IntEnum("Phase", "ECART LONGER RETOUR RECHERCHE CROISEMENT ALIGNEMENT ORBITE SORTIE_ORBITE TRAVERS", start=0)

@@ -12,3 +12,6 @@ addons/godot_mcp/
 __pycache__/
 *.pyc
 .pytest_cache/
+
+# Anciennes références d’essais gardées en local
+essais/*_avant_*.csv

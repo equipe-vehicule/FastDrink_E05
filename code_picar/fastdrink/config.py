@@ -16,6 +16,10 @@ ULTRASONIC_OFFSET = CAPTEUR_AVANT_MM
 
 # Géométrie du train avant (ajout de Sarah, 12 nov., venu de main)
 FW_WHEEL_OFFSET = 21           # décalage des roues avant ; essais sur le robot le 19 nov. (17, 18, 23 écartés)
+# À vérifier sur le robot avec verifier_materiel.py. HYPOTHÈSES : angle > 90 = vers la droite (convention de la
+# bibliothèque picar) ; sonde 0 du module = sonde de gauche (ordre supposé par line_follower.py de SunFounder).
+SERVO_SENS = 1                 # -1 si les roues tournent à gauche pour un angle > 90
+SONDES_INVERSEES = False       # True si la sonde 0 du module est à droite
 
 # Filtre A (médiane de 3 + exponentiel) : utilisé robot IMMOBILE dans le filtre final
 FILTRE_A_TAU_S = 0.17          # constante de temps de l'exponentiel (s) : alpha = 0,30 à 62 ms

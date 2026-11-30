@@ -73,6 +73,10 @@ class Ultrason:
         valides = [d for d in self.mesurer_plusieurs_mm(n) if d != MESURE_RATEE]
         return sum(valides) / len(valides) if valides else MESURE_RATEE
 
+    def pret(self) -> bool:
+        """Vrai si une mesure peut partir sans attendre (intervalle minimal écoulé)."""
+        return self._t_derniere is None or time.perf_counter() - self._t_derniere >= self.periode_min_s
+
     def _attendre_periode(self):
         """Respecte l'intervalle minimal entre deux mesures, pour ne pas capter un vieil écho."""
         if self._t_derniere is None:

@@ -79,6 +79,8 @@ class ContournementFluide:
         self.termine = False
         self.fin_sans_ligne = False        # diagnostic : fin du retour sans avoir revu la ligne (côté deviné)
         self.e_reprise = 0.0
+        self._e_vu_retour = 0.0            # dernier écart vu par les sondes pendant le retour (mm)
+        self._vue_retour = False           # les sondes ont vu la ligne pendant le retour
         self.vitesse_mm_s = 260.0          # vitesse choisie pour la manœuvre en cours (mm/s)
         self.rayon_choisi_mm = 0.0         # journal / banc d'essai
 
@@ -123,6 +125,8 @@ class ContournementFluide:
         self._odo.cap = self._cap0
         self.termine = False
         self.fin_sans_ligne = False
+        self._e_vu_retour = 0.0
+        self._vue_retour = False
 
     def _preparer(self, d_capteur_mm, rayon_mm):
         self._ecart = self.ecart_mm()
@@ -211,6 +215,9 @@ class ContournementFluide:
     def calculer(self, somme, n):
         """Retourne Vec2(angle servo, vitesse cible). Regarder `termine` ensuite."""
         y = self._odo.y
+        if n > 0 and y >= self._y2:
+            self._e_vu_retour = somme / n
+            self._vue_retour = True
         if n > 0 and y >= self._y3 - self.reprise_avant_fin_mm:
             self.e_reprise = somme / n
             self.termine = True
@@ -220,6 +227,9 @@ class ContournementFluide:
             # Avant : toujours -cote, faux si la voiture a déjà croisé la ligne (elle braquait alors à fond du mauvais
             # côté).
             signe = -gd.signf(self._odo.x) if gd.absf(self._odo.x) > 10.0 else float(-self.cote)
+            # Ligne croisée pendant le retour : côté où les sondes l'ont vue en dernier (revue 05).
+            if self._vue_retour and gd.absf(self._e_vu_retour) > 0.0:
+                signe = gd.signf(self._e_vu_retour)
             self.e_reprise = signe * constantes.ERREUR_MAX_MM
             self.fin_sans_ligne = True
             self.termine = True

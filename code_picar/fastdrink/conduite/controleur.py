@@ -233,13 +233,14 @@ class Controleur:
         cmd = self._commande_envoyee()
         angle_servo = int(gd.roundf(angle))
         self.odo.suivre_servo(float(angle_servo), dt)              # toujours : angle réel du servo connu au début d'une manœuvre
-        self.odo.integrer_global(self.robot.vitesse_odometrie_mm_s(cmd), dt)    # toujours : position globale (sens de marche)
-        self._avance_mm += self.robot.vitesse_odometrie_mm_s(cmd) * dt
+        v_odo = self.odo.estimer_vitesse(self.robot.vitesse_odometrie_mm_s(cmd), dt)   # retard du moteur
+        self.odo.integrer_global(v_odo, dt)    # toujours : position globale (sens de marche)
+        self._avance_mm += v_odo * dt
         a_contresens = self._surveiller_sens(somme, n, dt)
         if n > 0 and not a_contresens and (self._etat == Etat.SUIVI or self._ligne_de_sortie_visible()):
             self.memoire.memoriser(somme / n)
         if self._en_manoeuvre():
-            self.odo.integrer(self.robot.vitesse_odometrie_mm_s(cmd), dt)
+            self.odo.integrer(v_odo, dt)
         if self._etat == Etat.SUIVI and gd.absf(self._v_mm_s) > self.SEUIL_MARCHE_MM_S:
             self._braquage_moyen = gd.lerpf(self._braquage_moyen, angle_servo - 90.0,
                                             gd.minf(1.0, dt / self.LISSAGE_BRAQUAGE_S))
@@ -255,7 +256,7 @@ class Controleur:
     def _vitesse_odometrie_mm_s(self):
         """Vitesse (mm/s) que l'odométrie croit, pour la commande qui part vers le robot (table du moteur, zone
         morte comprise)."""
-        return self.robot.vitesse_odometrie_mm_s(self._commande_envoyee())
+        return self.odo.v_estimee
 
     def _surveiller_sens(self, somme, n, dt):
         """En suivi : vrai si la voiture remonte un morceau de ligne déjà parcouru. Au-delà de contresens_max_mm :
@@ -297,7 +298,10 @@ class Controleur:
             self._changer_etat(Etat.RATTRAPAGE)
             return Vec2(90.0, 0.0)
         elif reaction == constantes.Reaction.ARRETER:
-            self._changer_etat(Etat.BLOQUE)        # fin de ligne : repart seule si la voiture est reposée sur la ligne
+            self._changer_etat(Etat.BLOQUE)        # tentatives épuisées
+            return Vec2(90.0, 0.0)
+        elif reaction == constantes.Reaction.FIN_LIGNE:
+            self._changer_etat(Etat.ARRET)         # bout de ruban : arrêt normal
             return Vec2(90.0, 0.0)
         return self._approche_obstacle(r.x, r.y, d_mm, dt)
 
@@ -313,7 +317,8 @@ class Controleur:
         portee = self.portee_hors_ligne_mm if hors_ligne else self._portee_utile_mm()
         d_chemin = d_mm if d_mm >= 0.0 and d_mm <= portee else -1.0
         if d_chemin >= 0.0:
-            cible = self.arret.limiter(d_chemin, cible, self.epreuve.distance_arret_mm)
+            cible = self.arret.limiter(d_chemin, cible, self.epreuve.distance_arret_mm,
+                                       self.odo.distance_glissement_mm())
         else:
             self.arret.relacher()
         if self.arret.arrete or self.arret.en_recul:

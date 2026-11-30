@@ -17,6 +17,8 @@ class DemiTour:
         "duree_arriere_s": float,    # durée de chaque marche arrière (braquage opposé)
         "vitesse_mm_s": float,       # (= ancienne commande 18 à 4 mm/s par commande)
         "duree_max_s": float,
+        "angle_ligne_deg": float,    # rotation à partir de laquelle une sonde allumée termine le demi-tour
+        "angle_max_deg": float,      # rotation maximale : arrêt quoi qu'il arrive
     }
 
     def __init__(self):
@@ -24,6 +26,8 @@ class DemiTour:
         self.duree_arriere_s = 0.0
         self.vitesse_mm_s = 0.0
         self.duree_max_s = 0.0
+        self.angle_ligne_deg = 0.0
+        self.angle_max_deg = 0.0
 
         self.termine = False
 
@@ -43,10 +47,13 @@ class DemiTour:
     def calculer(self, n, cap, t_etat):
         """cap : cap global actuel (rad). Retourne Vec2(angle servo, vitesse cible). Regarder `termine` ensuite."""
         tourne = gd.absf(cap - self._cap_debut)
-        if (tourne >= gd.deg_to_rad(150.0) and n > 0) or tourne >= gd.deg_to_rad(210.0) or t_etat > self.duree_max_s:
+        periode = self.duree_avant_s + self.duree_arriere_s
+        en_avant = gd.fmod(t_etat, periode) < self.duree_avant_s
+        # Ligne revue : on finit pendant une marche avant seulement (revue 06).
+        if ((tourne >= gd.deg_to_rad(self.angle_ligne_deg) and n > 0 and en_avant)
+                or tourne >= gd.deg_to_rad(self.angle_max_deg) or t_etat > self.duree_max_s):
             self.termine = True
             return Vec2(90.0, 0.0)
-        periode = self.duree_avant_s + self.duree_arriere_s
-        if gd.fmod(t_etat, periode) < self.duree_avant_s:
+        if en_avant:
             return Vec2(90.0 + 45.0 * self._cote, self.vitesse_mm_s)
         return Vec2(90.0 - 45.0 * self._cote, -self.vitesse_mm_s)

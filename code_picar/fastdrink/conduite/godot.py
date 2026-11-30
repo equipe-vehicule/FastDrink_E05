@@ -167,6 +167,13 @@ def sqrt(x):
     return math.sqrt(x)
 
 
+def exp(x):
+    try:
+        return math.exp(x)
+    except OverflowError:
+        return INF
+
+
 def pow_(x, y):
     """pow de Godot. Exposant entier (|y| <= 64) : multiplications successives par élévation au carré, comme le
     pow de Godot sous Windows (mesuré : pow(x, 3) = x * (x * x), pow(x, 4) = (x * x) * (x * x), au bit près ; le

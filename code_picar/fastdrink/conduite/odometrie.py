@@ -22,6 +22,7 @@ class Odometrie:
         self.x_global = 0.0
         self.y_global = 0.0
         self.cap_global = 0.0
+        self.v_estimee = 0.0              # vitesse réelle estimée (mm/s), voir estimer_vitesse
         self._robot = robot
 
     def reinitialiser(self):
@@ -59,3 +60,22 @@ class Odometrie:
         self.x += v_mm_s * gd.sin(self.cap) * dt
         self.y += v_mm_s * gd.cos(self.cap) * dt
         self.parcours -= v_mm_s * dt          # > 0 en marche arrière
+
+    def estimer_vitesse(self, v_commande_mm_s, dt):
+        """Vitesse que le moteur a réellement atteinte (mm/s) : premier ordre de constante
+        ReglagesRobot.constante_temps_moteur_s. À appeler une fois par pas."""
+        tau = self._robot.constante_temps_moteur_s
+        if tau <= 0.0:
+            self.v_estimee = v_commande_mm_s
+        else:
+            self.v_estimee += (v_commande_mm_s - self.v_estimee) * (1.0 - gd.exp(-dt / tau))
+        return self.v_estimee
+
+    def distance_glissement_mm(self):
+        """Distance (mm) encore parcourue si l'on commande l'arrêt maintenant."""
+        return gd.absf(self.v_estimee) * self._robot.constante_temps_moteur_s
+
+    def vitesse_max_pour_glissement(self, glissement_max_mm):
+        """Vitesse maximale (mm/s) qui garde la roue libre sous glissement_max_mm (INF sans retard du moteur)."""
+        tau = self._robot.constante_temps_moteur_s
+        return gd.INF if tau <= 0.0 else glissement_max_mm / tau

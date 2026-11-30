@@ -99,6 +99,7 @@ class ReglagesRobot:
         "arriere_voiture_mm": "arriere_voiture_mm",
         "angle_roues_max_deg": "angle_roues_max_deg",
         "vitesse_servo_deg_s": "vitesse_servo_deg_s",
+        "constante_temps_moteur_s": "constante_temps_moteur_s",
         "demi_angle_ultrason_deg": "demi_angle_ultrason_deg",
         "frequence_controle_hz": "frequence_controle_hz",
         "erreur_vitesse_odometrie": "erreur_vitesse_odometrie",
@@ -126,6 +127,7 @@ class ReglagesRobot:
         self.arriere_voiture_mm = 0.0
         self.angle_roues_max_deg = 0.0
         self.vitesse_servo_deg_s = 0.0
+        self.constante_temps_moteur_s = 0.0   # temps de réponse du moteur (s ; 0 = instantané)
         self.demi_angle_ultrason_deg = 0.0
         self.erreur_vitesse_odometrie = 0.0
         self.table_vitesse_mm_s = []      # [[commande, mm/s], ...] ; vide = modèle linéaire
@@ -254,10 +256,10 @@ class ReglagesEpreuve:
             setattr(self, nom, 0.0)
 
     def largeur_a_contourner_mm(self):
-        return gd.maxf(self.largeur_obstacle_mm, gd.maxf(self.hauteur_obstacle_mm, self.profondeur_obstacle_mm))
+        return self.largeur_obstacle_mm      # obstacle debout, droit, centré
 
     def profondeur_a_contourner_mm(self):
-        return gd.maxf(self.largeur_obstacle_mm, gd.maxf(self.hauteur_obstacle_mm, self.profondeur_obstacle_mm))
+        return self.profondeur_obstacle_mm
 
 
 # =====================================================================================================================

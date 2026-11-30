@@ -23,6 +23,7 @@ class ReculLigne:
         "point_virtuel_mm": float,    # distance du point asservi derrière l'essieu arrière (plus grand = plus doux)
         "gain_recul": float,          # 1/s : vitesse de convergence du point virtuel vers la ligne
         "ligne_perdue_recul_s": float,  # ligne invisible plus longtemps : perdue
+        "vitesse_min_loi_mm_s": float,  # plancher de |v| dans la loi : évite la division par ~0 au démarrage
         ## Ligne perdue en cours de recul : True = finir la distance tout droit (odométrie), False = s'arrêter (Fin.LIGNE_PERDUE).
         ## Voiture arrêtée de travers en sortie de virage (jusqu'à 19 deg) : en reculant, les sondes quittent la ligne après
         ## ~110 mm (banc du 12 nov. : reculs de 78 à 108 mm pour 150 demandés). La distance de recul est imposée, et la ligne
@@ -36,6 +37,7 @@ class ReculLigne:
         self.point_virtuel_mm = 0.0
         self.gain_recul = 0.0
         self.ligne_perdue_recul_s = 0.0
+        self.vitesse_min_loi_mm_s = 0.0
         self.finir_sans_ligne = False
         self.ligne_perdue_en_route = False   # diagnostic : la fin du recul s'est faite sans la ligne
         self.reprendre_apres_recul = False
@@ -59,7 +61,7 @@ class ReculLigne:
 
     def calculer(self, somme, n, dt, v_mm_s):
         """Retourne Vec2(angle servo, vitesse cible). Regarder `fin` ensuite."""
-        restante = self._distance_mm - self._odo.parcours
+        restante = self._distance_mm - self._odo.parcours - self._odo.distance_glissement_mm()   # moins la roue libre
         if n > 0:
             self._suivi.derniere_erreur = somme / n
             self._t_ligne_perdue = 0.0
@@ -87,7 +89,7 @@ class ReculLigne:
           loi : delta = L / B * (cap + gain_recul * e_p / |v|)  =>  P converge vers la ligne
         et, contrairement aux sondes, garder P sur la ligne est stable en marche arrière."""
         e_p = erreur_mm + (self._robot.distance_sondes_mm + self.point_virtuel_mm) * gd.sin(self._odo.cap)
-        v = gd.maxf(gd.absf(v_mm_s), 20.0)        # évite la division par ~0 au démarrage
+        v = gd.maxf(gd.absf(v_mm_s), self.vitesse_min_loi_mm_s)
         delta = gd.div_reel(self._robot.empattement_mm, self.point_virtuel_mm) * (self._odo.cap + self.gain_recul * e_p / v)
         servo = self._robot.roues_vers_servo(gd.rad_to_deg(delta))
         return 90.0 + gd.clampf(servo, -45.0, 45.0)

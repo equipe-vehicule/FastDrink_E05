@@ -1,7 +1,7 @@
 """Odométrie Python contre les traces Godot.
 
 Dans Controleur._appliquer (Godot), à chaque tour et dans cet ordre : suivre_servo(angle envoyé, dt),
-integrer_global(vitesse_odometrie_mm_s(cmd), dt), puis integrer(...) pendant les manœuvres ; dt = maxf(dt, 0.001).
+v = estimer_vitesse(vitesse_odometrie_mm_s(cmd), dt), integrer_global(v, dt), puis integrer(v, dt) pendant les manœuvres ; dt = maxf(dt, 0.001).
 L'odométrie globale n'est jamais remise à zéro : on la rejoue sur toute la trace, cumulée.
 """
 import pytest
@@ -25,7 +25,7 @@ def test_odometrie_globale_cumulee(chemin):
     for i, tour in enumerate(t.tours):
         dt = gd.maxf(tour["dt"], 0.001)
         odo.suivre_servo(float(tour["angle"]), dt)
-        odo.integrer_global(robot.vitesse_odometrie_mm_s(tour["cmd"]), dt)
+        odo.integrer_global(odo.estimer_vitesse(robot.vitesse_odometrie_mm_s(tour["cmd"]), dt), dt)
         assert odo.servo_estime == tour["servo_estime"], i
         for nom, godot in (("x_global", tour["glob_x"]), ("y_global", tour["glob_y"]), ("cap_global", tour["glob_cap"])):
             python = getattr(odo, nom)
@@ -41,13 +41,19 @@ def test_odometrie_de_manoeuvre_pas_a_pas(chemin):
     t = lire_trace(chemin)
     robot = ReglagesRobot()
     robot.appliquer_champs(t.entete["robot"])
+    moteur = Odometrie(robot)          # vitesse estimée : dépend de tous les tours depuis le début
+    vitesses = [moteur.estimer_vitesse(robot.vitesse_odometrie_mm_s(c["cmd"]), gd.maxf(c["dt"], 0.001)) for c in t.tours]
     n = 0
     for i in range(1, len(t.tours)):
         prec, tour = t.tours[i - 1], t.tours[i]
         if tour["etat"] not in ETATS_MANOEUVRE_ODO:
             continue
+        # Entrée du contournement fluide : demarrer() fixe x et cap avant le pas (roue libre encore en cours) ;
+        # état de départ non déductible de la trace, ce tour est couvert par test_rejeu.
+        if tour["etat"] == "CONTOURNEMENT_FLUIDE" and prec["etat"] != tour["etat"]:
+            continue
         dt = gd.maxf(tour["dt"], 0.001)
-        v = robot.vitesse_odometrie_mm_s(tour["cmd"])
+        v = vitesses[i]
         resultats = []
         for depart in ((prec["odo_x"], prec["odo_y"], prec["odo_cap"], prec["odo_parcours"]), (0.0, 0.0, 0.0, 0.0)):
             odo = Odometrie(robot)

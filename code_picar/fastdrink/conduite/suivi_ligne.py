@@ -33,7 +33,6 @@ class SuiviLigne:
     POSITIONS_SONDES_MM = [-38.0, -19.0, 0.0, 19.0, 38.0]
     ERREUR_MAX_MM = constantes.ERREUR_MAX_MM    # écart maximal mesurable avec la ligne visible
     INTEGRALE_MAX = 60.0              # anti-windup (mm*s)
-    FILTRE_DERIVEE = 0.3              # 0..1 : plus petit = dérivée plus lissée
 
     ## Réglages : les valeurs sont dans reglages_algorithmes.json (objet « suivi »), lues au démarrage ; ici : type
     ## et justification seulement.
@@ -42,6 +41,7 @@ class SuiviLigne:
         "kp": float,                  # degrés par mm d'écart
         "ki": float,                  # degrés par (mm*s). Essai à 0 (12 nov.) : plus de pertes de ligne dans les virages serrés
         "kd": float,                  # degrés par (mm/s)
+        "constante_derivee_s": float, # constante de temps du filtre de la dérivée (s)
         # Candidats C2 à C4 (limiteur, zone neutre, gain au centre) essayés et rejetés le 13 nov. : voir
         # LISEZMOI_SIMULATION.md, étape 5.
         # ----- Vitesses (mm/s ; le contrôleur les convertit en commande par la table du moteur)
@@ -63,6 +63,7 @@ class SuiviLigne:
         self.kp = 0.0
         self.ki = 0.0
         self.kd = 0.0
+        self.constante_derivee_s = 0.0
         self.vitesse_max_mm_s = 0.0
         self.vitesse_virage_mm_s = 0.0
         self.delai_entre_sondes_s = 0.0
@@ -188,7 +189,7 @@ class SuiviLigne:
             # Terme D (filtre, car les sondes 0/1 donnent des sauts d'erreur)
             if self._ligne_visible_avant:
                 brute = gd.div_reel(erreur - self._erreur_prec, dt)
-                self._derivee = gd.lerpf(self._derivee, brute, SuiviLigne.FILTRE_DERIVEE)
+                self._derivee = gd.lerpf(self._derivee, brute, 1.0 - gd.exp(-dt / self.constante_derivee_s))
             else:
                 self._derivee = 0.0
             self._erreur_prec = erreur

@@ -18,6 +18,7 @@ enum Reaction { AUCUNE, RATTRAPER, ARRETER, FIN_LIGNE }
 @export var pause_s: float           # arret avant et apres la marche arriere (bille : pas d'aller-retour brusque)
 @export var vitesse_mm_s: float      # (= ancienne commande 15 a 4 mm/s par commande) vitesse de recul, en valeur absolue
 @export var distance_max_mm: float   # recul maximal par tentative
+@export var glissement_max_mm: float # roue libre maximale du moteur apres l ordre d arret (mm) : plafonne la vitesse de recul a glissement_max_mm / constante de temps du moteur (HYPOTHESE : 9 mm = 35 mm/s a 0,26 s ; sans plafond la voiture depasse la ligne revue)
 ## Tentatives sans retrouver la ligne durablement. Etape 10 (14 nov., #75, retenu par l'equipe) : avec
 ## garder_cote = true et 4 tentatives (HYPOTHESE : plus petite valeur qui passe), la graine 47515 des pistes libres
 ## passe (epingles de rayon 125 a 140 mm, sous le rayon minimal de la voiture, 138 mm) ; garder_cote seul ou 5 tentatives seules : BLOQUE. Change aussi le modele ideal.
@@ -122,4 +123,4 @@ func calculer(sondes: Array, somme: float, n: int, v_mm_s: float, t_etat: float,
 		_fini = true
 		_t_fin = 0.0
 		return Vector2(90.0, 0.0)
-	return Vector2(90.0 - 45.0 * _cote, -vitesse_mm_s)
+	return Vector2(90.0 - 45.0 * _cote, -minf(vitesse_mm_s, _odo.vitesse_max_pour_glissement(glissement_max_mm)))

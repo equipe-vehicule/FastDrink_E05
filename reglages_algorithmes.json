@@ -20,21 +20,22 @@
 		"distance_recul_mm": 150.0,
 		"pause_avant_recul_s": 0.3,
 		"pause_avant_contournement_s": 0.3,
-		"largeur_obstacle_mm": 100.0,
-		"hauteur_obstacle_mm": 150.0,
-		"profondeur_obstacle_mm": 50.0,
+		"largeur_obstacle_mm": 75.0,
+		"hauteur_obstacle_mm": 114.0,
+		"profondeur_obstacle_mm": 62.0,
 		"tolerance_centrage_mm": 10.0
 	},
 	"suivi": {
 		"kp": 1.8,
 		"ki": 0.5,
 		"kd": 0.08,
+		"constante_derivee_s": 0.056,
 		"vitesse_max_mm_s": 220.0,
 		"vitesse_virage_mm_s": 60.0,
 		"delai_entre_sondes_s": 0.15,
 		"abandon_s": 40.0,
 		"aligne_avant_arrivee_s": 0.5,
-		"pas_arrivee": 3
+		"pas_arrivee": 1
 	},
 	"ultrason": {
 		"portee_max_mm": 1500.0,
@@ -49,7 +50,8 @@
 	"arret": {
 		"recul_autorise": true,
 		"seuil_recul_mm": 15.0,
-		"vitesse_recul_mm_s": 40.0
+		"vitesse_recul_mm_s": 40.0,
+		"hysteresis_mm": 15.0
 	},
 	"contournement": {
 		"actif": true,
@@ -119,6 +121,7 @@
 		"apres_s": 0.6,
 		"pause_s": 0.3,
 		"vitesse_mm_s": 60.0,
+		"glissement_max_mm": 9.0,
 		"distance_max_mm": 250.0,
 		"tentatives_max": 4,
 		"ligne_retrouvee_s": 1.0,

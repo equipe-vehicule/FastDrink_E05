@@ -272,7 +272,7 @@ func _placer_obstacles() -> void:
 			if s_max < s_min: continue
 			var s_face := _rng.randf_range(s_min, s_max)
 			_ajouter_obstacle_libre(k, s_face, taille, _rng.randf_range(-p.decalage_obstacle_max, p.decalage_obstacle_max))
-			s_libre = s_face + taille.z + p.droite_apres_min + avant
+			s_libre = s_face + taille.z + (p.ecart_obstacles_min if p.ecart_obstacles_court else p.droite_apres_min + avant)
 
 func _vider_obstacles() -> void:
 	obstacles.clear()
@@ -408,7 +408,7 @@ func _placer_obstacles_trace(desc: Dictionary) -> bool:
 			return false
 		var longueur := _longueur_utile(k)
 		var debut := _debut_permis(k)
-		var mm: Array = o.get("taille_mm", [100, 150, 50])
+		var mm: Array = o.get("taille_mm", [75, 114, 62])
 		var taille := Vector3(mm[0], mm[1], mm[2]) / 1000.0
 		var face = o.get("face", "min")
 		var s_face := 0.0
@@ -420,7 +420,7 @@ func _placer_obstacles_trace(desc: Dictionary) -> bool:
 					if troncon_prec != k:
 						push_error("Scenario %s : « apres_precedent » sans obstacle precedent sur ce troncon." % desc["nom"])
 						return false
-					s_face = fin_prec + p.droite_apres_min + avant
+					s_face = fin_prec + (float(o["ecart_mm"]) / 1000.0 if o.has("ecart_mm") else p.droite_apres_min + avant)
 				_:
 					push_error("Scenario %s : face « %s » inconnue." % [desc["nom"], face])
 					return false

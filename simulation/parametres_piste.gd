@@ -30,15 +30,17 @@ extends Resource
 @export var autoriser_cases_voisines := true
 
 @export_group("Obstacles")
-## Precisions du professeur : obstacles de 100 x 150 x 50 mm, droits et centres sur la ligne, seulement sur des lignes
+## Precisions du professeur : obstacles de 75 x 114 x 62 mm (mesures sur l obstacle reel, #20 ; le professeur avait dit 100 x 150 x 50), droits et centres sur la ligne, seulement sur des lignes
 ## droites (juste avant ou apres un virage possible), toujours avec la place pour l'arret, le recul et le contournement.
 @export_range(0.0, 1.0, 0.01) var proba_obstacle := 0.15 ## probabilite qu'une case droite recoive un obstacle
 @export_range(0, 100) var nb_obstacles := 100 ## maximum par piste
-@export var taille_obstacle := Vector3(0.10, 0.15, 0.05) ## largeur, hauteur, profondeur (m) : obstacle reel
-@export var taille_obstacle_max := Vector3(0.10, 0.15, 0.05) ## taille maximale, tiree au hasard (= taille : toujours la meme)
-## Precision du 13 nov. : le bloc peut etre pose sur n'importe quelle face. Vrai : une des 6 poses (permutation de
-## largeur, hauteur, profondeur) tiree au hasard pour chaque obstacle. Faux : toujours debout (pistes d'avant le 13 nov.).
-@export var faces_aleatoires := true
+@export var taille_obstacle := Vector3(0.075, 0.114, 0.062) ## largeur, hauteur, profondeur (m) : obstacle reel
+@export var taille_obstacle_max := Vector3(0.075, 0.114, 0.062) ## taille maximale, tiree au hasard (= taille : toujours la meme)
+## Obstacles verticaux, droits et centres seulement (selon Mehdi, date non precisee, ~19 nov. : boites de carton ; remplace la
+## precision du 13 nov. sur les differentes faces). Faux (defaut) : toujours debout. Vrai : OPTION DE ROBUSTESSE hors verdict
+## d'epreuve (--parametre-piste=faces_aleatoires=true) : une des 6 poses (permutation de largeur, hauteur, profondeur) tiree
+## au hasard pour chaque obstacle.
+@export var faces_aleatoires := false
 ## Obstacle pose a la main : ecart maximal de son centre a la ligne (ReglagesEpreuve.tolerance_centrage_mm).
 @export_range(0.0, 0.05, 0.005, "suffix:m") var decalage_obstacle_max := 0.01
 @export_range(2, 20) var cases_libres_depart := 2 ## pas d'obstacle sous la voiture au depart
@@ -49,6 +51,14 @@ extends Resource
 ## Ligne droite exigee apres l'arriere de l'obstacle : retour du contournement fluide sur la ligne
 ## (arriere de la voiture degage de 135 mm puis retour de 450 mm, ligne revue par les sondes) = ~0,58 m.
 @export_range(0.0, 2.0, 0.01, "suffix:m") var droite_apres_min := 0.60
+## Ecart de face a face entre deux obstacles (de l'arriere du premier a la face avant du second). HYPOTHESE : selon Mehdi
+## (date non precisee, ~19 nov.), le professeur a dit « plus de 15 a 20 cm » entre deux obstacles ; on prend 150 mm (borne
+## basse). Utilise par le scenario deux_obstacles_proches (150 puis 200 mm) et, si ecart_obstacles_court est vrai, par les
+## generateurs aleatoires (a la place de droite_apres_min + place avant).
+@export_range(0.0, 1.0, 0.005, "suffix:m") var ecart_obstacles_min := 0.15
+## Vrai : le 2e obstacle d'une droite est place a ecart_obstacles_min de l'arriere du precedent. Faux par defaut : le cas serre
+## n'est teste que par scenario (la place d'arret et de recul calculee est conservee).
+@export var ecart_obstacles_court := false
 
 @export_group("Generateur libre")
 ## grille = virages de 90 deg seulement (GenerateurPiste) ; libre = virages de angle_min_deg a angle_max_deg, sans grille

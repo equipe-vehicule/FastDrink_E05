@@ -49,7 +49,7 @@ class FiltreUltrason:
         ## en 0,35 s alors que le capteur lisait 547 à 559 mm).
         "prediction_sur_echo_manque": bool,
         ## Étape 10 : redémarrer le Kalman sur la mesure si sa vitesse estimée dépasse la vitesse maximale du robot
-        ## (ReglagesRobot.vitesse_max_mm_s(), 614 mm/s : hypothèse, #18). Les obstacles sont fixes
+        ## (ReglagesRobot.vitesse_max_mm_s(), 655 mm/s : mesure du coéquipier, #18). Les obstacles sont fixes
         ## (précision du professeur) : la distance ne peut pas varier plus vite que la voiture. Graine 300923 : première
         ## mise à jour sur un bord d'obstacle balayé par le cône en virage (660 -> 572 mm en 62 ms) : vitesse estimée
         ## -1400 mm/s.

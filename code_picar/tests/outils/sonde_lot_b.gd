@@ -65,9 +65,9 @@ func _variante() -> Dictionary:
 	elif _alea.randf() < 0.3:
 		robot["vitesse_servo_deg_s"] = _alea_f(150.0, 600.0)
 	if _alea.randf() < 0.4:
-		epreuve["largeur_obstacle_mm"] = [100.0, 150.0, 50.0][_alea.randi_range(0, 2)]
-		epreuve["hauteur_obstacle_mm"] = [100.0, 150.0, 50.0][_alea.randi_range(0, 2)]
-		epreuve["profondeur_obstacle_mm"] = [100.0, 150.0, 50.0][_alea.randi_range(0, 2)]
+		epreuve["largeur_obstacle_mm"] = [75.0, 114.0, 62.0][_alea.randi_range(0, 2)]
+		epreuve["hauteur_obstacle_mm"] = [75.0, 114.0, 62.0][_alea.randi_range(0, 2)]
+		epreuve["profondeur_obstacle_mm"] = [75.0, 114.0, 62.0][_alea.randi_range(0, 2)]
 	if _alea.randf() < 0.4:
 		fluide["marge_obstacle_mm"] = _alea_f(0.0, 40.0)
 	if _alea.randf() < 0.2:

@@ -18,6 +18,7 @@ const CLES_JSON := {
 	"arriere_voiture_mm": "arriere_voiture_mm",
 	"angle_roues_max_deg": "angle_roues_max_deg",
 	"vitesse_servo_deg_s": "vitesse_servo_deg_s",
+	"constante_temps_moteur_s": "constante_temps_moteur_s",
 	"demi_angle_ultrason_deg": "demi_angle_ultrason_deg",
 	"frequence_controle_hz": "frequence_controle_hz",
 	"erreur_vitesse_odometrie": "erreur_vitesse_odometrie",
@@ -34,6 +35,7 @@ var largeur_voiture_mm := 0.0     # largeur hors tout
 var arriere_voiture_mm := 0.0     # depassement derriere l'essieu arriere
 var angle_roues_max_deg := 0.0    # angle reel des roues quand le servo est a 45 ou 135
 var vitesse_servo_deg_s := 0.0    # vitesse du servo de direction (deg de servo par s ; 0 = instantane)
+var constante_temps_moteur_s := 0.0  # temps de reponse du moteur (s, premier ordre ; 0 = instantane) : l odometrie le modelise comme le servo
 var demi_angle_ultrason_deg := 0.0  # demi-ouverture du cone de l'ultrason
 var erreur_vitesse_odometrie := 0.0  # erreur relative de l'odometrie sur la vitesse (0 = etalonnage parfait)
 ## Table de vitesse [[commande, mm/s], ...] (commandes croissantes, marche avant ; l'arriere est symetrique : hypothese).
@@ -98,8 +100,8 @@ func avant_voiture_mm() -> float:
 func est_lineaire() -> bool:
 	return table_vitesse_mm_s.size() < 2
 
-## Vitesse maximale (mm/s) : vitesse a la commande maximale (100, plage -100 a 100). Avec la table actuelle, 614 mm/s =
-## point haut de la table (HYPOTHESE, #18).
+## Vitesse maximale (mm/s) : vitesse a la commande maximale (100, plage -100 a 100). Avec la table actuelle, 655 mm/s =
+## point haut de la table (mesure du coequipier, #18).
 func vitesse_max_mm_s() -> float:
 	return vitesse_mm_s(100.0)
 

@@ -31,13 +31,15 @@ const INTEGRALE_MAX := 60.0       # anti-windup (mm*s) ; reglage par essais, san
 ## A 50 Hz (provisoire, #64) : constante de temps ~ -0,02 / ln(0,7) = 56 ms. Si la frequence mesuree sur le Pi differe,
 ## garder ~56 ms : FILTRE_DERIVEE = 1 - exp(-dt / 0,056). Reglage par essais, sans source ecrite.
 ## A deplacer dans reglages_algorithmes.json avec INTEGRALE_MAX quand le Python reprendra (revue de l'etape 2, P2 reportee).
-const FILTRE_DERIVEE := 0.3       # 0..1 : plus petit = derivee plus lissee
 
 ## Reglages : les valeurs sont dans reglages_algorithmes.json (objet « suivi »), lues au demarrage ; ici : type et justification seulement.
 # ----- Gains PID (a regler dans cet ordre : kp, puis kd, puis ki)
 @export var kp: float             # degres par mm d'ecart
 @export var ki: float             # degres par (mm*s). Essai a 0 (12 nov.) : plus de pertes de ligne dans les virages serres
 @export var kd: float             # degres par (mm/s)
+## Constante de temps du filtre de la derivee (s) : coefficient par tour = 1 - exp(-dt / constante), donc independant de la
+## frequence de la boucle. 0,056 s = l'ancien 0,3 par tour a 50 Hz (HYPOTHESE, reglage par essais, sans source ecrite).
+@export var constante_derivee_s: float
 
 # Candidats C2 a C4 (limiteur, zone neutre, gain au centre) essayes et rejetes le 13 nov. : voir LISEZMOI_SIMULATION.md, etape 5.
 
@@ -170,7 +172,7 @@ func _pid(erreur: float, dt: float) -> Vector2:
 		# Terme D (filtre, car les sondes 0/1 donnent des sauts d'erreur)
 		if _ligne_visible_avant:
 			var brute := (erreur - _erreur_prec) / dt
-			_derivee = lerpf(_derivee, brute, FILTRE_DERIVEE)
+			_derivee = lerpf(_derivee, brute, 1.0 - exp(-dt / constante_derivee_s))
 		else:
 			_derivee = 0.0
 		_erreur_prec = erreur

@@ -199,13 +199,14 @@ func _appliquer(angle: float, cible: float, somme: float, n: int, d_mm: float, d
 	var cmd := _commande_envoyee()                         # commande entiere reellement envoyee (zone morte comprise) ; meme valeur pour l'odometrie
 	var angle_servo := int(round(angle))
 	odo.suivre_servo(float(angle_servo), dt)              # toujours : angle reel du servo connu au debut d'une manoeuvre
-	odo.integrer_global(robot.vitesse_odometrie_mm_s(cmd), dt)    # toujours : position globale (sens de marche)
-	_avance_mm += robot.vitesse_odometrie_mm_s(cmd) * dt
+	var v_odo := odo.estimer_vitesse(robot.vitesse_odometrie_mm_s(cmd), dt)   # vitesse reelle estimee (retard du moteur)
+	odo.integrer_global(v_odo, dt)    # toujours : position globale (sens de marche)
+	_avance_mm += v_odo * dt
 	var a_contresens := _surveiller_sens(somme, n, dt)
 	if n > 0 and not a_contresens and (_etat == Etat.SUIVI or _ligne_de_sortie_visible()):
 		memoire.memoriser(somme / n)
 	if _en_manoeuvre():
-		odo.integrer(robot.vitesse_odometrie_mm_s(cmd), dt)
+		odo.integrer(v_odo, dt)
 	if _etat == Etat.SUIVI and absf(_v_mm_s) > SEUIL_MARCHE_MM_S:
 		_braquage_moyen = lerpf(_braquage_moyen, angle_servo - 90.0, minf(1.0, dt / LISSAGE_BRAQUAGE_S))
 	return {"vitesse": int(round(cmd)), "angle": angle_servo}
@@ -220,7 +221,7 @@ func _commande_envoyee() -> float:
 
 ## Vitesse (mm/s) que l'odometrie croit, pour la commande qui part vers le robot (table du moteur, zone morte comprise).
 func _vitesse_odometrie_mm_s() -> float:
-	return robot.vitesse_odometrie_mm_s(_commande_envoyee())
+	return odo.v_estimee
 
 
 ## En suivi : vrai si la voiture remonte un morceau de ligne deja parcouru. Au-dela de contresens_max_mm : demi-tour,
@@ -281,7 +282,7 @@ func _approche_obstacle(angle: float, cible: float, d_mm: float, dt: float) -> V
 	var portee := portee_hors_ligne_mm if hors_ligne else _portee_utile_mm()
 	var d_chemin := d_mm if d_mm >= 0.0 and d_mm <= portee else -1.0
 	if d_chemin >= 0.0:
-		cible = arret.limiter(d_chemin, cible, epreuve.distance_arret_mm)
+		cible = arret.limiter(d_chemin, cible, epreuve.distance_arret_mm, odo.distance_glissement_mm())
 	else:
 		arret.relacher()
 	if arret.arrete or arret.en_recul:

@@ -57,3 +57,26 @@ func integrer(v_mm_s: float, dt: float) -> void:
 	x += v_mm_s * sin(cap) * dt
 	y += v_mm_s * cos(cap) * dt
 	parcours -= v_mm_s * dt          # > 0 en marche arriere
+
+## Vitesse que le moteur a reellement atteinte (mm/s) : la commande (vitesse deja convertie par la table) est suivie avec
+## le meme premier ordre que le moteur (ReglagesRobot.constante_temps_moteur_s), comme servo_estime pour le servo.
+## A appeler une fois par pas ; l'integration de la position doit utiliser cette valeur.
+var v_estimee := 0.0
+func estimer_vitesse(v_commande_mm_s: float, dt: float) -> float:
+	var tau := _robot.constante_temps_moteur_s
+	if tau <= 0.0:
+		v_estimee = v_commande_mm_s
+	else:
+		v_estimee += (v_commande_mm_s - v_estimee) * (1.0 - exp(-dt / tau))
+	return v_estimee
+
+## Distance (mm) que la voiture parcourra encore si l'on commande l'arret maintenant : v x constante de temps du moteur.
+## Les modules d'arret et de recul la retirent de la distance restante.
+func distance_glissement_mm() -> float:
+	return absf(v_estimee) * _robot.constante_temps_moteur_s
+
+## Vitesse maximale (mm/s) pour que la roue libre du moteur (v x constante de temps) reste sous glissement_max_mm.
+## Sans retard du moteur : aucune limite (INF).
+func vitesse_max_pour_glissement(glissement_max_mm: float) -> float:
+	var tau := _robot.constante_temps_moteur_s
+	return INF if tau <= 0.0 else glissement_max_mm / tau

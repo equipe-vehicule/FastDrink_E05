@@ -213,7 +213,7 @@ func _fermer_perte(temps: float) -> void:
 static func _texte_recul(valeur) -> String:
 	return "" if valeur == null else str(snapped(float(valeur), 0.1))
 
-## Tailles des obstacles en mm, largeur x hauteur x profondeur, ex. « 150x100x50;100x50x150 ».
+## Tailles des obstacles en mm, largeur x hauteur x profondeur, ex. « 114x75x62;75x62x114 ».
 static func _texte_poses(g: GenerateurPiste) -> String:
 	var t: PackedStringArray = []
 	if g != null:

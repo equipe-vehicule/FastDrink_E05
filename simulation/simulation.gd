@@ -71,7 +71,7 @@ var _banc_actif := false
 var _cas_a_charger := false           # banc : charger le cas suivant au debut du prochain pas physique
 var _reglages_cas: Dictionary = {}    # reglages_essai propres au scenario en cours (ajoutes a reglages_essai)
 var _graine_cas := 0                  # graine de l'aleatoire du cas en cours (bruit de l'ultrason) : graine de la piste,
-                                      # ou hash du nom du scenario ; 0 hors banc
+									  # ou hash du nom du scenario ; 0 hors banc
 var _compteur_vu := 0                 # vehicule.compteur_mesures au dernier tour du programme du robot
 var _trace := TraceControleur.new()
 var _nom_cas := ""                    # nom du cas en cours (trace) : scenario, graine_<n> ou piste_<n>

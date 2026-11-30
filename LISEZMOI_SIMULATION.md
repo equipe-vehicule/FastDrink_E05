@@ -230,8 +230,8 @@ Godot_v4.7-stable_win64.exe --headless --path <dépôt> --fixed-fps 240 res://si
 - **Boucle du programme corrigée** (`simulation.gd`) :
   - Avant, le compteur était remis à 0 à chaque tour. La boucle « 50 Hz » tournait donc à 48 Hz au pas de 1/240 s, et à 30 Hz au pas de 1/60 s.
   - Il y a maintenant deux compteurs :
-    - `_t_cadence` décide quand le contrôleur tourne. On lui retire la période, ce qui donne exactement 50 Hz en moyenne, en alternant 4 et 5 pas, comme la gigue d'un vrai programme.
-    - `_t_ecoule` est le temps réellement écoulé : c'est lui que reçoit le contrôleur (odométrie, PID).
+	- `_t_cadence` décide quand le contrôleur tourne. On lui retire la période, ce qui donne exactement 50 Hz en moyenne, en alternant 4 et 5 pas, comme la gigue d'un vrai programme.
+	- `_t_ecoule` est le temps réellement écoulé : c'est lui que reçoit le contrôleur (odométrie, PID).
 - **Chaque cas du banc démarre de la même façon.** Le premier cas est chargé comme les suivants, au début d'un pas physique, et les compteurs de la boucle sont remis à 0. Avant, le premier cas partait un pas plus tôt que les autres. Le même scénario donnait donc 3,4 mm d'erreur d'arrêt en première position et 3,7 mm ensuite.
 - **Chiffres** (banc de 40 pistes, graine 1, D_arret 100 / D_recul 150) :
 
@@ -319,9 +319,9 @@ Ce sont des **choix de méthode**, pas des exigences : le guide ne chiffre pas l
 - **Contrôle sur des signaux connus** : une sinusoïde de 3° à 1,2 Hz est mesurée à 1,20 Hz et 2,62°. Le retrait de la moyenne glissante l'atténue d'environ 13 % ; au-dessus de 4 Hz, l'atténuation est de moins de 1 %. Une sinusoïde de 1° à 4 Hz est mesurée à 4,00 Hz et 0,99°.
 - **Contrôle avec le gain du PID × 3** (`--reglage=suivi:kp=5.4`) :
   - le braquage à f_bille monte nettement, ce qui montre que la mesure réagit :
-    - reference_droite : de 1,21 à 1,94° ;
-    - virage_serre : de 0,83 à 1,80° ;
-    - s_serre : de 1,28 à 3,42° ;
+	- reference_droite : de 1,21 à 1,94° ;
+	- virage_serre : de 0,83 à 1,80° ;
+	- s_serre : de 1,28 à 3,42° ;
   - l'oscillation en ligne droite change de forme : reference_droite passe de 5,35 Hz et 3,1° à 0,70 Hz et 3,5°.
 
 **Premier résultat, pour l'étape 5** (banc de référence, 40 pistes) :

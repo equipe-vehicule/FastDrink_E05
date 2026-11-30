@@ -26,6 +26,7 @@ class Rattrapage:
         "pause_s": float,             # arrêt avant et après la marche arrière (bille : pas d'aller-retour brusque)
         "vitesse_mm_s": float,        # (= ancienne commande 15 à 4 mm/s par commande) vitesse de recul, en valeur absolue
         "distance_max_mm": float,     # recul maximal par tentative
+        "glissement_max_mm": float,   # roue libre maximale après l'ordre d'arrêt : plafonne la vitesse de recul
         ## Tentatives sans retrouver la ligne durablement. Étape 10 (14 nov., #75, retenu par l'équipe) : avec
         ## garder_cote = true et 4 tentatives (HYPOTHÈSE : plus petite valeur qui passe), la graine 47515 des pistes libres
         ## passe (épingles de rayon 125 à 140 mm, sous le rayon minimal de la voiture, 138 mm) ; garder_cote seul ou 5
@@ -50,6 +51,7 @@ class Rattrapage:
         self.pause_s = 0.0
         self.vitesse_mm_s = 0.0
         self.distance_max_mm = 0.0
+        self.glissement_max_mm = 0.0
         self.tentatives_max = 0
         self.ligne_retrouvee_s = 0.0
         self.arret_si_introuvable = False
@@ -95,9 +97,9 @@ class Rattrapage:
         return self._ligne_suivie and self._suivi.ligne == SuiviLigne.Ligne.PERDUE
 
     def reaction(self):
-        """Que faire de la ligne perdue : rien (pas encore), rattraper en marche arrière, FIN_LIGNE (arrêt normal en bout
-        de ruban : HYPOTHÈSE, sans barre d'arrivée l'arrêt en fin de ligne vaut arrivée) ou ARRETER (tentatives épuisées :
-        échec, BLOQUE)."""
+        """Que faire de la ligne perdue : rien (pas encore), rattraper en marche arrière, ou s'arrêter :
+        FIN_LIGNE (bout de ruban : arrêt normal,
+        HYPOTHÈSE) ou ARRETER (tentatives épuisées : échec)."""
         if not (self.actif and self.ligne_perdue() and self._suivi.temps_sans_ligne() >= self.apres_s):
             return Rattrapage.Reaction.AUCUNE
         fin_de_ligne = (gd.absf(self._suivi.position_avant_perte()) <= self.fin_ligne_ecart_mm
@@ -141,4 +143,4 @@ class Rattrapage:
             self._fini = True
             self._t_fin = 0.0
             return Vec2(90.0, 0.0)
-        return Vec2(90.0 - 45.0 * self._cote, -self.vitesse_mm_s)
+        return Vec2(90.0 - 45.0 * self._cote, -gd.minf(self.vitesse_mm_s, self._odo.vitesse_max_pour_glissement(self.glissement_max_mm)))

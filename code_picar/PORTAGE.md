@@ -8,7 +8,7 @@ But : le Raspberry Pi exécute **la même logique** que la simulation validée s
 | --- | --- |
 | `fastdrink/conduite/godot.py` | Fonctions GDScript à l'identique (`roundf`, `move_toward`, `lerpf`, `clampf`, `wrapf`, `fposmod`, `signf`, `minf`/`maxf`, `deg_to_rad`, `pow_`, `sqrt`, division et `%` entiers…) et `Vec2` (Vector2 en float32). Vérifiés contre des valeurs calculées par Godot (`tests/test_godot.py`). |
 | `fastdrink/conduite/reglages.py` | `ReglagesRobot`, `ReglagesEpreuve`, lecture de `reglages_algorithmes.json` et `reglages_robot.json` (racine du dépôt par défaut, autre chemin en paramètre), `regler_controleur()`, table `MODULES`. |
-| `fastdrink/conduite/odometrie.py` | `Odometrie` (exemple de style ; identique au bit près sur les 6 traces). |
+| `fastdrink/conduite/odometrie.py` | `Odometrie` (exemple de style ; identique au bit près sur les traces de référence). |
 | `fastdrink/conduite/constantes.py` | Constantes et énumérations utilisées par plusieurs lots (`ERREUR_MAX_MM`, `Ligne`, `Fin`, `Reaction`, `Phase`) : les classes les reprennent (`SuiviLigne.Ligne = constantes.Ligne`). |
 | `fastdrink/conduite/rejeu.py` | Lecture des traces, réglage d'un contrôleur depuis l'en-tête, rejeu et comparaison tour par tour. |
 | `tests/traces/*.jsonl.gz` | Traces de référence Godot (option `--trace`). |
@@ -61,6 +61,13 @@ Non portés (simulation seulement) : `simulation.gd`, `vehicule.gd`, `bille_cuve
 11. **Bibliothèque mathématique** : `sin`, `cos`, `tan` de Godot (Windows) diffèrent de 1 ulp de CPython pour ~5 % des valeurs d'un échantillon large ; sur les traces de référence, aucun écart observé (odométrie identique au bit près). Le rejeu garde une petite tolérance (`rejeu.py`) ; sur le Pi (glibc), même ordre de grandeur, sans effet sur la conduite.
 12. **Sur le robot** : `mesure_nouvelle` doit venir du pilote ultrason (vrai si la mesure est arrivée depuis le tour précédent) ; `dt` = temps réellement écoulé depuis le tour précédent ; `distance_cm` = -1 sans écho. Le modèle idéal de la simulation n'existe pas en Python. Contrat d'appel (relecture du 14 nov.) : créer le contrôleur puis appeler `reglages.regler_controleur(c)` avant le premier `calculer` (sinon division par zéro) ; `sondes` = liste de 5 valeurs 0/1 de gauche à droite, 1 = ligne (seuiller les valeurs analogiques avant) ; `dt` fini et borné par le pilote (un `dt` très grand est intégré tel quel par l'odométrie ; borne à mesurer, #64) ; `distance_cm` NaN à remplacer par -1 ; `frequence_controle_hz` > 0 dans le JSON (boucles de prévision des contournements). Ces garde-fous relèvent du pilote du robot (#31) : le port reste identique au .gd.
 
+## Mise à niveau du 30 novembre (étape A de `PLAN_3_DECEMBRE.md`)
+
+- Réglages ajoutés : `suivi:constante_derivee_s`, `arret:hysteresis_mm`, `recul:vitesse_min_loi_mm_s`, `rattrapage:glissement_max_mm`, `demi_tour:angle_ligne_deg` et `angle_max_deg`, `constante_temps_moteur_s` (robot).
+- Comportement reporté du GDScript (20 nov. et #77) : retard du moteur dans l'odométrie, roue libre soustraite à l'arrêt et au recul, recul de rattrapage plafonné, filtre de la dérivée en temps, fin du demi-tour en marche avant, côté de reprise du contournement fluide, réaction `FIN_LIGNE` → ARRET, dimensions à contourner = largeur et profondeur.
+- Traces, `arret_urgence_godot.json.gz` et `lot_b_godot.json.gz` régénérés avec Godot ; `py -3 -m pytest -q tests` : 833 réussis (PC, Python 3.13).
+- Python 3.9 : analyse syntaxique (`ast`, `feature_version=(3, 9)`) sans erreur sur les 58 fichiers ; non exécuté sous 3.9, version du Pi non vérifiée.
+
 ## Rejeu
 
 - Une trace = une ligne d'en-tête (tous les réglages effectifs du contrôleur Godot et les valeurs physiques du robot), une ligne par tour (entrées de `calculer()`, sorties, puis état, consigne, distance filtrée, odométries), une ligne de fin.
@@ -70,13 +77,13 @@ Non portés (simulation seulement) : `simulation.gd`, `vehicule.gd`, `bille_cuve
 
 | Trace | Tours | Couvre |
 | --- | --- | --- |
-| `ideal_virage_serre` | 514 | suivi, arrivée |
-| `ideal_obstacle_avant_virage` | 1018 | arrêt, recul, contournement fluide, rattrapage |
-| `ideal_recul_court_debout` | 1055 | contournement par phases (ÉCART, LONGER, RETOUR, CROISEMENT, ALIGNEMENT) |
-| `realiste_reference_droite` | 830 | filtre médiane + Kalman, table de vitesse, arrêt, recul, fluide |
-| `realiste_parcours_fourni` | 2305 | suivi et rattrapages sur le parcours du cours |
-| `realiste_graine_79191_recul_50` | 3000 | D_recul 50 : contournements par phases enchaînés |
-| `realiste_epingle_180_retrouver` | 1322 | RETROUVER : rattrapage désactivé par réglages d'essai (enregistrés dans l'en-tête) |
+| `ideal_virage_serre` | 170 | suivi, arrivée |
+| `ideal_obstacle_avant_virage` | 322 | arrêt, recul, contournement fluide |
+| `ideal_recul_court_debout` | 356 | contournement par phases (ÉCART, LONGER, RETOUR, CROISEMENT, ALIGNEMENT) |
+| `realiste_reference_droite` | 280 | filtre médiane + Kalman, table de vitesse, arrêt, recul, fluide |
+| `realiste_parcours_fourni` | 799 | suivi et rattrapages sur le parcours du cours |
+| `realiste_graine_79191_recul_50` | 913 | D_recul 50 : arrêt, recul court, fluide |
+| `realiste_epingle_180_retrouver` | 442 | RETROUVER : rattrapage désactivé par réglages d'essai (enregistrés dans l'en-tête) |
 
 Arrêt d'urgence en manœuvre (`arret_urgence_max_s`, 14 nov.) : aucun banc ne l'atteint ; `tests/test_arret_urgence.py` rejoue 3 séries d'entrées enregistrées par `tests/outils/sonde_arret_urgence.gd` (états et sorties identiques à Godot, fin de manœuvre à 3 s, arrêt de 2,9 s sans effet). Une trace dont l'en-tête n'a pas cette clé la laisse à 0,0 en Python : toujours régénérer les traces après l'ajout d'un réglage.
 

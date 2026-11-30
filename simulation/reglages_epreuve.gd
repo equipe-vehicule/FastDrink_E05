@@ -4,7 +4,7 @@
 ## Guide (section 1) : arret a une distance predeterminee (+/- 30 mm), ruban de 18 mm, courbes de rayon >= 120 mm,
 ## contournement en quittant la ligne, recul en suivant la ligne sur moins de 200 mm.
 ## Precisions orales du professeur (12 nov.) : devant chaque obstacle, la voiture s'arrete a distance_arret_mm,
-## recule de distance_recul_mm en suivant la ligne, puis contourne. Obstacles de 100 x 150 x 50 mm, droits et centres
+## recule de distance_recul_mm en suivant la ligne, puis contourne. Obstacles de 75 x 114 x 62 mm (obstacle reel mesure, #20), droits et centres
 ## sur la ligne, seulement sur des lignes droites (juste avant ou apres un virage possible), toujours avec la place
 ## pour l'arret, le recul et le contournement.
 class_name ReglagesEpreuve
@@ -20,18 +20,18 @@ const TOLERANCE_ARRET_MM := 30.0         # guide : precision de l'arret
 @export var pause_avant_recul_s: float   # immobile apres l'arret (bille : pas d'aller-retour brusque)
 @export var pause_avant_contournement_s: float # immobile apres le recul
 
-# ----- Obstacle (precisions du professeur)
+# ----- Obstacle (precisions du professeur ; cotes mesurees, #20)
 @export var largeur_obstacle_mm: float   # en travers de la ligne
 @export var hauteur_obstacle_mm: float
 @export var profondeur_obstacle_mm: float # dans le sens de la marche
 @export var tolerance_centrage_mm: float # obstacle pose a la main : ecart possible de son centre a la ligne
 
-## Precision du 13 nov. : le bloc peut etre pose sur n'importe quelle face (debout, tourne, couche), toujours centre.
-## L'ultrason ne donne qu'une distance : le robot ne sait pas sur quelle face il est pose. Il contourne donc la plus
-## grande emprise au sol possible : la plus grande des 3 dimensions, en travers comme dans le sens de la marche
-## (100 x 150 x 50 -> 150 x 150). Calcule ici pour ne pas ecrire 150 a un second endroit.
+## Obstacles verticaux, droits et centres seulement (selon Mehdi, date non precisee, ~19 nov. ; remplace la precision du 13 nov.
+## sur les differentes faces). Emprise au sol a contourner = obstacle debout : largeur x profondeur (75 x 62 mm), lues des
+## cotes de l'obstacle ci-dessus (une seule source). Avant le 20 nov. : 114 x 114 (plus grande des 3 cotes, toutes poses).
+## Les poses couchees (groupe « robustesse » des scenarios) depassent cette emprise : hors verdict.
 func largeur_a_contourner_mm() -> float:
-	return maxf(largeur_obstacle_mm, maxf(hauteur_obstacle_mm, profondeur_obstacle_mm))
+	return largeur_obstacle_mm
 
 func profondeur_a_contourner_mm() -> float:
-	return maxf(largeur_obstacle_mm, maxf(hauteur_obstacle_mm, profondeur_obstacle_mm))
+	return profondeur_obstacle_mm

@@ -42,7 +42,7 @@ const V0_ECART_TYPE_MM_S := 1000.0  # P0 = diag(R, 1000^2), v0 = 0 : kalman.py _
 ## sortie derive (graine 300923 : 559 -> 0 mm en 0,35 s alors que le capteur lisait 547 a 559 mm).
 @export var prediction_sur_echo_manque: bool
 ## Etape 10 : redemarrer le Kalman sur la mesure si sa vitesse estimee depasse la vitesse maximale du robot
-## (ReglagesRobot.vitesse_max_mm_s(), 614 mm/s : hypothese, #18). Les obstacles sont fixes
+## (ReglagesRobot.vitesse_max_mm_s(), 655 mm/s : mesure du coequipier, #18). Les obstacles sont fixes
 ## (precision du professeur) : la distance ne peut pas varier plus vite que la voiture. Graine 300923 : premiere mise a
 ## jour sur un bord d'obstacle balaye par le cone en virage (660 -> 572 mm en 62 ms) : vitesse estimee -1400 mm/s.
 @export var redemarrer_si_vitesse_impossible: bool

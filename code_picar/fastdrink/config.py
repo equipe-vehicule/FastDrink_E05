@@ -10,12 +10,19 @@ ULTRASON_TIMEOUT_S = 0.05      # attente maximale d'un front, valeur du pilote d
 ULTRASON_PERIODE_MIN_S = 0.06  # au moins 60 ms entre deux mesures (manuel PiCar-S v2.0)
 
 VITESSE_SON_M_S = 343.0        # dans l'air à environ 20 °C
-CAPTEUR_AVANT_MM = 35.3        # distance face du capteur -> avant du véhicule (moyenne de 1000 mesures, 9 nov.)
+CAPTEUR_AVANT_MM = 30.0        # face du capteur -> avant du robot (= capteur de ligne) ; règle, 19 nov. : 30, 30, 30 mm (avant : 35,3, 9 nov.)
 # Alias gardé pour ne pas casser ultrasonic_stop_test.py et essai_ultrason.py (Sarah, 12 nov.) : même grandeur.
 ULTRASONIC_OFFSET = CAPTEUR_AVANT_MM
 
 # Géométrie du train avant (ajout de Sarah, 12 nov., venu de main)
-FW_WHEEL_OFFSET = 17           # Front Wheels offset to the right.
+FW_WHEEL_OFFSET = 21           # décalage des roues avant ; essais sur le robot le 19 nov. (17, 18, 23 écartés)
+# À vérifier sur le robot avec verifier_materiel.py. HYPOTHÈSES : angle > 90 = vers la droite (convention de la
+# bibliothèque picar) ; sonde 0 du module = sonde de gauche (ordre supposé par line_follower.py de SunFounder).
+SERVO_SENS = 1                 # -1 si les roues tournent à gauche pour un angle > 90
+SONDES_INVERSEES = False       # True si la sonde 0 du module est à droite
+
+# Filtre A (médiane de 3 + exponentiel) : utilisé robot IMMOBILE dans le filtre final
+FILTRE_A_TAU_S = 0.17          # constante de temps de l'exponentiel (s) : alpha = 0,30 à 62 ms
 
 # Filtre de Kalman (distance + vitesse). Valeurs PROVISOIRES, à remplacer par les mesures :
 # sigma_z = écart type du capteur robot immobile, sigma_a = variation de vitesse possible.
@@ -31,5 +38,5 @@ DISTANCE_MIN_MM = 20.0         # plage acceptée ; en dehors = mesure ignorée
 DISTANCE_MAX_MM = 2000.0
 
 # Vitesse maximale du robot (mm/s) : au-delà, la vitesse estimée par le Kalman est impossible (obstacle fixe).
-# HYPOTHESE, point 100 de table_vitesse_mm_s de reglages_robot.json, #18 ; à remplacer quand le contrôleur lira le JSON.
-VITESSE_MAX_MM_S = 614.0
+# Point 100 de table_vitesse_mm_s de reglages_robot.json (655 mm/s, mesuré par le coéquipier, #18, méthode non notée) ; à remplacer quand le contrôleur lira le JSON.
+VITESSE_MAX_MM_S = 655.0

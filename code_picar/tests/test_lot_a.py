@@ -85,6 +85,7 @@ def test_mediane3_absence_longue_si_obstacle_proche():
 def _suivi():
     s = SuiviLigne()
     s.kp, s.ki, s.kd = 1.0, 0.0, 0.0
+    s.constante_derivee_s = 0.056
     s.vitesse_max_mm_s, s.vitesse_virage_mm_s = 100.0, 20.0
     s.delai_entre_sondes_s = 0.1
     s.abandon_s = 8.0
@@ -170,6 +171,7 @@ def _robot():
 def test_arret_obstacle():
     a = ArretObstacle(_robot())
     a.recul_autorise, a.seuil_recul_mm, a.vitesse_recul_mm_s = True, 15.0, 8.0
+    a.hysteresis_mm = 30.0                            # valeur propre à ce test
     # restante = 400 - 10 - 100 = 290 > 30 : pas arrêté, vitesse limitée par la cible
     assert a.limiter(400.0, 50.0, 100.0) == 50.0 and not a.arrete
     # restante = 100 : vitesse de freinage sqrt(2 x 200 x 0,5 x 100) = sqrt(20000)
@@ -220,6 +222,7 @@ def _recul(finir_sans_ligne=False):
     rl = ReculLigne(robot, odo, suivi)
     rl.vitesse_recul_ligne_mm_s, rl.point_virtuel_mm, rl.gain_recul = 30.0, 100.0, 2.0
     rl.ligne_perdue_recul_s, rl.finir_sans_ligne = 0.5, finir_sans_ligne
+    rl.vitesse_min_loi_mm_s = 20.0
     return rl, odo, suivi
 
 
@@ -300,7 +303,7 @@ def test_rattrapage_reaction_virage_et_fin_de_ligne():
     for _ in range(40):
         suivi2.calculer([0, 0, 0, 0, 0], 0.02)
         r2.observer(0.02)
-    assert r2.reaction() == Rattrapage.Reaction.FIN_LIGNE    # revue 08 : fin de ligne = arrêt normal (ARRET)
+    assert r2.reaction() == Rattrapage.Reaction.FIN_LIGNE
     r2.arret_si_introuvable = False
     assert r2.reaction() == Rattrapage.Reaction.AUCUNE
 

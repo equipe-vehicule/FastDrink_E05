@@ -61,7 +61,7 @@ class ReculLigne:
 
     def calculer(self, somme, n, dt, v_mm_s):
         """Retourne Vec2(angle servo, vitesse cible). Regarder `fin` ensuite."""
-        restante = self._distance_mm - self._odo.parcours
+        restante = self._distance_mm - self._odo.parcours - self._odo.distance_glissement_mm()   # moins la roue libre
         if n > 0:
             self._suivi.derniere_erreur = somme / n
             self._t_ligne_perdue = 0.0
@@ -87,14 +87,9 @@ class ReculLigne:
         """On asservit un point P situé point_virtuel_mm (B) derrière l'essieu :
           écart de P à la ligne : e_p = e + (D + B) * sin(cap)        (D = distance_sondes_mm)
           loi : delta = L / B * (cap + gain_recul * e_p / |v|)  =>  P converge vers la ligne
-        et, contrairement aux sondes, garder P sur la ligne est stable en marche arrière.
-        Limite (revue 04, 14 nov.) : le cap de départ sert de direction de la ligne. Après un virage de 90 deg, la voiture
-        s'arrête à ~6 deg de la ligne, essieu à ~29 mm, sondes presque dessus ; en 150 mm de recul, la loi garde les sondes
-        sur la ligne et l'essieu finit à ~38 mm. Essayé et rejeté : estimer la direction de la ligne (correction intégrale)
-        ramène un peu l'essieu mais les sondes perdent la ligne."""
-        cap = self._odo.cap
-        e_p = erreur_mm + (self._robot.distance_sondes_mm + self.point_virtuel_mm) * gd.sin(cap)
+        et, contrairement aux sondes, garder P sur la ligne est stable en marche arrière."""
+        e_p = erreur_mm + (self._robot.distance_sondes_mm + self.point_virtuel_mm) * gd.sin(self._odo.cap)
         v = gd.maxf(gd.absf(v_mm_s), self.vitesse_min_loi_mm_s)
-        delta = gd.div_reel(self._robot.empattement_mm, self.point_virtuel_mm) * (cap + self.gain_recul * e_p / v)
+        delta = gd.div_reel(self._robot.empattement_mm, self.point_virtuel_mm) * (self._odo.cap + self.gain_recul * e_p / v)
         servo = self._robot.roues_vers_servo(gd.rad_to_deg(delta))
         return 90.0 + gd.clampf(servo, -45.0, 45.0)

@@ -5,9 +5,9 @@ class_name ArretObstacle
 extends RefCounted
 
 const ARRET_TOLERANCE_MM := 1.0   # arret declenche a 1 mm de la cible
-const HYSTERESIS_MM := 30.0       # l'obstacle doit s'eloigner de plus que ca pour repartir (= tolerance exigee)
 
 ## Reglages : les valeurs sont dans reglages_algorithmes.json (objet « arret »), lues au demarrage ; ici : type et justification seulement.
+@export var hysteresis_mm: float  # l'obstacle doit s'eloigner de plus que ca (distance restante) pour repartir apres l'arret (20 nov. : etait la constante 30 mm = tolerance ; un seul echo trop court arretait la voiture jusqu'a 27 mm trop tot, graine 293004)
 @export var recul_autorise: bool  # recule si on s'est arrete trop pres (depassement)
 @export var seuil_recul_mm: float # recule si on est plus pres que cible - seuil (moitie de la tolerance)
 @export var vitesse_recul_mm_s: float # (= ancienne commande 10 a 4 mm/s par commande) vitesse de recul, en valeur absolue
@@ -27,8 +27,9 @@ func relacher() -> void:
 
 ## Vitesse permettant de s'arreter a d_voulue_mm de l'obstacle (au plus `cible`).
 ## Retourne une vitesse negative si l'on doit reculer (arret trop pres).
-func limiter(d_mm: float, cible: float, d_voulue_mm: float) -> float:
-	var restante := d_mm - _robot.ultrason_avant_mm - d_voulue_mm      # mm, < 0 = trop pres
+## glissement_mm : distance encore parcourue apres la commande d arret (retard du moteur, Odometrie.distance_glissement_mm).
+func limiter(d_mm: float, cible: float, d_voulue_mm: float, glissement_mm := 0.0) -> float:
+	var restante := d_mm - _robot.ultrason_avant_mm - d_voulue_mm - glissement_mm   # mm, < 0 = trop pres ; glissement = roue libre du moteur
 	if recul_autorise and restante < -seuil_recul_mm:
 		en_recul = true
 		# Revue 03 (14 nov.) : sans cela, arrete restait vrai depuis l'arret precedent ; le Controleur voyait
@@ -42,7 +43,7 @@ func limiter(d_mm: float, cible: float, d_voulue_mm: float) -> float:
 			return -vitesse_recul_mm_s
 	if restante <= ARRET_TOLERANCE_MM:
 		arrete = true
-	elif restante > HYSTERESIS_MM:
+	elif restante > hysteresis_mm:
 		arrete = false
 	if arrete:
 		return 0.0

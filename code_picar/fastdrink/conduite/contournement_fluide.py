@@ -64,12 +64,9 @@ class ContournementFluide:
         ## anticipation à 100 mm : marges min 20,3 mm (D_recul 50) et 28,1 mm (40 pistes) au lieu de 10,6 et 20,0, mais
         ## bille plus haute en idéal (pire_cas_avant_virage 0,64 -> 0,86) et oscillation en droite 3,6 -> 8,6 deg.
         self.anticipation_mm = 0.0
-        ## Le PID reprend dès que les sondes voient la ligne à moins de cette distance de la fin du retour.
+        ## Le PID reprend dès que les sondes voient la ligne dans la 2e moitié du retour.
         ## 0 (attendre la fin) : sur une piste aléatoire, la ligne tournait avant la fin du retour et était perdue ;
-        ## 225 testé sans chute de bille (pistes 4 et 7). 260 (revue 05, 14 nov., Mehdi) : la ligne est vue dès
-        ## y3 - 290 environ ; à 225, graine libre 269247 (réaliste), la voiture l'avait déjà croisée avant l'ouverture de
-        ## la reprise et finissait sans ligne. 300 corrige 269247 mais la bille de la graine 7920 (réaliste) monte de
-        ## 0,61 à 0,87 (reprise encore inclinée) ; 260 : 0,63 et 269247 OK. Essayé sur ces 2 graines seulement (hypothèse).
+        ## 225 testé sans chute de bille (pistes 4 et 7)
         self.reprise_avant_fin_mm = 0.0
         ## Vitesse : la plus grande qui garde l'accélération latérale v^2 / R sous acceleration_laterale_max, plafonnée.
         ## 0,3 m/s^2 : sous la décélération de freinage utilisée en ligne droite (500 mm/s^2, soit 0,5 m/s^2), car la
@@ -84,7 +81,7 @@ class ContournementFluide:
         self.e_reprise = 0.0
         self._e_vu_retour = 0.0            # dernier écart vu par les sondes pendant le retour (mm)
         self._vue_retour = False           # les sondes ont vu la ligne pendant le retour
-        self.vitesse_mm_s = 260.0         # vitesse choisie pour la manœuvre en cours (mm/s)
+        self.vitesse_mm_s = 260.0          # vitesse choisie pour la manœuvre en cours (mm/s)
         self.rayon_choisi_mm = 0.0         # journal / banc d'essai
 
         self._robot = robot
@@ -229,9 +226,8 @@ class ContournementFluide:
             # Ligne non revue : elle est du côté opposé à la position latérale de la voiture (x = 0 sur la ligne).
             # Avant : toujours -cote, faux si la voiture a déjà croisé la ligne (elle braquait alors à fond du mauvais
             # côté).
-            # Si les sondes ont vu la ligne pendant le retour (croisée trop tôt), elle est du côté où elles l'ont vue en
-            # dernier : plus sûr que l'odométrie, qui dérive (revue 05 : x = -4,6 mm prévu, 53 mm réels, graine 269247).
             signe = -gd.signf(self._odo.x) if gd.absf(self._odo.x) > 10.0 else float(-self.cote)
+            # Ligne croisée pendant le retour : côté où les sondes l'ont vue en dernier (revue 05).
             if self._vue_retour and gd.absf(self._e_vu_retour) > 0.0:
                 signe = gd.signf(self._e_vu_retour)
             self.e_reprise = signe * constantes.ERREUR_MAX_MM

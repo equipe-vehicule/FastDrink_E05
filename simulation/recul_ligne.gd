@@ -48,7 +48,7 @@ func demarrer(distance_mm: float, attente_ligne_s := 0.0) -> void:
 
 ## Retourne Vector2(angle servo, vitesse cible). Regarder `fin` ensuite.
 func calculer(somme: float, n: int, dt: float, v_mm_s: float) -> Vector2:
-	var restante := _distance_mm - _odo.parcours
+	var restante := _distance_mm - _odo.parcours - _odo.distance_glissement_mm()   # moins la roue libre du moteur
 	if n > 0:
 		_suivi.derniere_erreur = somme / n
 		_t_ligne_perdue = 0.0

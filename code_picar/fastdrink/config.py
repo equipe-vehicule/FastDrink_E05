@@ -15,7 +15,10 @@ CAPTEUR_AVANT_MM = 30.0        # face du capteur -> avant du robot (= capteur de
 ULTRASONIC_OFFSET = CAPTEUR_AVANT_MM
 
 # Géométrie du train avant (ajout de Sarah, 12 nov., venu de main)
-FW_WHEEL_OFFSET = 17           # Front Wheels offset to the right.
+FW_WHEEL_OFFSET = 21           # décalage des roues avant ; essais sur le robot le 19 nov. (17, 18, 23 écartés)
+
+# Filtre A (médiane de 3 + exponentiel) : utilisé robot IMMOBILE dans le filtre final
+FILTRE_A_TAU_S = 0.17          # constante de temps de l'exponentiel (s) : alpha = 0,30 à 62 ms
 
 # Filtre de Kalman (distance + vitesse). Valeurs PROVISOIRES, à remplacer par les mesures :
 # sigma_z = écart type du capteur robot immobile, sigma_a = variation de vitesse possible.

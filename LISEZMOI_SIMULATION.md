@@ -163,7 +163,7 @@ Ce qui a changé :
 - `contournement_fluide.gd` : `choisir(d, côté, x0, cap0)` choisit le rayon le plus doux qui passe sans toucher l'obstacle (vérification géométrique voiture / obstacle), en partant de la position réelle. Sinon, repli sur le contournement par phases.
 - `recul_ligne.gd` : si la ligne sort des sondes pendant le recul, la voiture finit la distance tout droit (`finir_sans_ligne`).
 - `memoire_parcours.gd` : `derniere_droite()` ajuste une droite sur la dernière partie droite de la ligne vue (sans les points du virage).
-- Pistes aléatoires (`generateur_piste.gd`, `parametres_piste.gd`) : obstacle de 100 × 150 × 50 mm, centré à ± 10 mm, seulement sur les lignes droites, juste avant ou après un virage possible, obstacles enchaînés possibles. Ligne droite avant l'obstacle = `place_avant_obstacle_mm()` (D_arret + 193 mm capteur → essieu + D_recul) + `marge_droite_avant` (140 mm, hypothèse : le temps de s'aligner en sortie de virage). Elle suit donc D_arret et D_recul.
+- Pistes aléatoires (`generateur_piste.gd`, `parametres_piste.gd`) : obstacle de 75 × 114 × 62 mm (mesures sur l’obstacle réel, 19 nov.), centré à ± 10 mm, seulement sur les lignes droites, juste avant ou après un virage possible, obstacles enchaînés possibles. Ligne droite avant l'obstacle = `place_avant_obstacle_mm()` (D_arret + 193 mm capteur → essieu + D_recul) + `marge_droite_avant` (140 mm, hypothèse : le temps de s'aligner en sortie de virage). Elle suit donc D_arret et D_recul.
 - Pistes de test `test_01_arret` et `test_04_contournement` : obstacle remis aux vraies cotes (100 × 50 × 150 mm, avant 200 × 60 × 200) dans les .blend, réexportées.
 - `banc_essai.gd` : nouvelles colonnes `arrets`, `erreur_arret_max_mm`, `recul_min_mm`, `recul_max_mm`, `pertes_ligne_apres_contournement`, `perte_ligne_apres_max_s`, `perte_ligne_ailleurs_max_s`, `fluide_fin_sans_ligne`.
 
@@ -218,7 +218,7 @@ Godot_v4.7-stable_win64.exe --headless --path <dépôt> --fixed-fps 240 res://si
 
 Écarts relevés (valeurs inchangées, à trancher par la mesure) :
 - dépassement arrière : 45 mm (LISEZMOI Blender) contre 56 mm selon la boîte d'encombrement ;
-- ultrason → avant du robot : 36 mm contre 35,3 dans `config.py` (branche `main`) ;
+- ultrason → avant du robot : 36 mm (**remplacé par 30 mm, mesuré le 19 nov.**) contre 35,3 dans `config.py` (branche `main`) ;
 - cadence de l'ultrason : 20 mesures/s alors que le manuel conseille au plus 16,7 ;
 - rayon de la bille : non donné par le plan du support.
 
@@ -334,7 +334,9 @@ Le zigzag est loin de la fréquence de la bille et ne la fait pas tomber en simu
 
 ## Obstacles posés sur différentes faces (13 novembre, étape 4)
 
-Source : précision du professeur du 13 nov. Le bloc de 100 × 150 × 50 mm peut être posé sur n'importe quelle face (debout, tourné, couché), toujours centré sur la ligne.
+> **Remplacé le 20 nov.** : selon Mehdi (date non précisée, ~19 nov.), les obstacles sont verticaux, droits et centrés seulement (boîtes de carton). Depuis, `faces_aleatoires` est faux par défaut ; les poses couchées ou tournées sont un groupe de robustesse hors verdict (`--scenarios=robustesse`, `--parametre-piste=faces_aleatoires=true`) ; l'emprise à contourner est 75 × 62 mm. Le texte ci-dessous reste l'historique de l'étape 4.
+
+Source (périmée, voir la note ci-dessus) : précision du professeur du 13 nov. Le bloc (alors donné à 100 × 150 × 50 mm ; 75 × 114 × 62 mm depuis les mesures du 19 nov.) peut être posé sur n'importe quelle face (debout, tourné, couché), toujours centré sur la ligne.
 
 ### Ce qui a changé
 
@@ -546,7 +548,7 @@ Jusqu'à l'étape 8, la simulation était **idéale** : ultrason sans bruit ni r
 - **Ultrason (`vehicule.gd`)** : mesure = `gain_ultrason` × distance réelle (depuis la face du capteur) + `biais_ultrason_mm`, plus un bruit gaussien (`bruit_ultrason_mm`), plus une valeur aberrante rare (`proba_aberrante_ultrason`, écart de signe aléatoire, amplitude uniforme dans `aberrante_ultrason_mm`), livrée après un **retard pur** `retard_ultrason_s` (une mesure prise à t est livrée à t + retard : file d'attente `_en_transit`). Cadence `frequence_ultrason_hz` = 16,13. Le véhicule expose `compteur_mesures` (nombre de mesures livrées) : `simulation.gd` le compare à la valeur du tour précédent et passe `mesure_nouvelle` au contrôleur (`Controleur.calculer(..., mesure_nouvelle)`).
 - **Aléatoire reproductible** : le véhicule a ses propres `RandomNumberGenerator` (ultrason, sondes), réensemencés à chaque `placer()` avec `vehicule.graine_aleatoire` : graine de la piste au banc, hash du nom du scénario (`String.hash()`) en scénario, 0 ailleurs. Deux exécutions identiques donnent le même CSV.
 - **Filtre (#65, `filtre_ultrason.gd`)** : choix par `filtre_ultrason` : `mediane3` (filtre d'origine) ou `mediane_kalman` (médiane de 3 + Kalman à vitesse constante, reproduction de `mediane_kalman.py`, `kalman.py` et `config.py` : σ_z 2,4 mm, σ_a 400 mm/s², rejet si ν²/S > 9, reset après 5 rejets, plage 20–2000 mm, P0 = diag(R, 1000²)). Le Kalman n'est mis à jour qu'à l'arrivée d'une mesure ; entre deux, la sortie est projetée avec la vitesse estimée. Les règles de sécurité (absence d'écho 0,15 s, zone proche, portée 1500 mm) sont gardées. Ni le contrôleur ni `arret_obstacle.gd` ne compensent un retard du filtre : rien n'a été adapté.
-- **Moteurs** : `table_vitesse_mm_s` = [[0, 0], [13, 0], [20, 50], [30, 113], [50, 256], [100, 614]] (interpolation linéaire, même table en arrière : hypothèse). La zone morte (13) découle de la table ; `zone_morte_moteur_cmd` et `vitesse_mm_s_par_cmd` sont supprimées du fichier. `ReglagesRobot.vitesse_mm_s(cmd)` et `commande_pour_vitesse(mm_s)` remplacent partout `mm_s_par_cmd` / `vitesse_max` (`vehicule.gd`, `controleur.gd`, `contournement.gd`, `contournement_fluide.gd`, `recul_ligne.gd`, `vitesse_freinage`). `vitesse_freinage(d)` = sqrt(2 × décélération × marge × d).
+- **Moteurs** : `table_vitesse_mm_s` = [[0, 0], [13, 0], [20, 50], [30, 113], [50, 256], [100, 614]] (valeurs du 13 nov., **remplacées le 20 nov.** : voir « Mesures du robot du 19-20 novembre » ; interpolation linéaire, même table en arrière : hypothèse). La zone morte (13) découle de la table ; `zone_morte_moteur_cmd` et `vitesse_mm_s_par_cmd` sont supprimées du fichier. `ReglagesRobot.vitesse_mm_s(cmd)` et `commande_pour_vitesse(mm_s)` remplacent partout `mm_s_par_cmd` / `vitesse_max` (`vehicule.gd`, `controleur.gd`, `contournement.gd`, `contournement_fluide.gd`, `recul_ligne.gd`, `vitesse_freinage`). `vitesse_freinage(d)` = sqrt(2 × décélération × marge × d).
 - **Odométrie** : même table que le modèle, multipliée par (1 + `erreur_vitesse_odometrie`), clé à 0,0 (hypothèse, pour les essais de sensibilité). Appliquée dans `controleur.gd` (position, contresens, vitesse donnée au contournement) ; `odometrie.gd` ne change pas.
 
 ### Algorithmes en unités physiques
@@ -569,7 +571,7 @@ Contrôle : `--modele=ideal` redonne `essais/scenarios_reference.csv` ligne pour
 | `gain_ultrason`, `biais_ultrason_mm` | 0,971 ; 8,3 | mesuré | TEX section 6.5 |
 | `retard_ultrason_s` | 0,0 | hypothèse | 0,3 s observé avec l'ancien pilote, 0 avec `fastdrink` : à tester en sensibilité |
 | `filtre_ultrason` | `mediane_kalman` | provisoire | choix de l'équipe (#65) |
-| `table_vitesse_mm_s` | voir ci-dessus | hypothèse | essais en mouvement du 9 nov. (20, 30, 50) ; 13 et 100 : hypothèses |
+| `table_vitesse_mm_s` | voir `reglages_robot.json` (depuis le 20 nov. : 9 points, 20 → 51,6 … 100 → 655, zone morte 15) | mesuré (méthode non notée) | coéquipier, #18, 18 nov. ; vitesse à 15 et interpolation : hypothèses |
 | `erreur_vitesse_odometrie` | 0,0 | hypothèse | essais de sensibilité |
 
 ### Écarts du filtre avec le Python et cadence de l'ultrason
@@ -629,7 +631,7 @@ L'erreur d'arrêt n'est plus la dernière lecture de l'ultrason (qui portait le 
 **Cause** (bille tombée sur la graine 300923 des pistes libres) : un obstacle vu par le cône en virage donne des échos alternés avec des manques. Une première mise à jour sur un bord d'obstacle balayé par le cône (660 → 572 mm en 62 ms) donne une vitesse estimée de −1400 mm/s. De plus, la prédiction sur écho manqué avançait l'instant du Kalman (`_kt`) ; la médiane suivante, datée au milieu de sa fenêtre (~62 ms plus tôt), échouait au test de date et n'était jamais prise : plus aucune mise à jour. Distance filtrée : 559 → 0 mm en 0,35 s alors que le capteur lisait 547 à 559 mm ; recul brusque, bille tombée.
 
 **Corrections** (`filtre_ultrason.gd`) :
-- `redemarrer_si_vitesse_impossible` (vrai) : le Kalman redémarre sur la mesure si |v| > `ReglagesRobot.vitesse_max_mm_s()` (614 mm/s, **HYPOTHÈSE**, #18) ; les obstacles sont fixes (précision du professeur), la distance ne peut pas varier plus vite que la voiture.
+- `redemarrer_si_vitesse_impossible` (vrai) : le Kalman redémarre sur la mesure si |v| > `ReglagesRobot.vitesse_max_mm_s()` (614 mm/s, **HYPOTHÈSE**, #18 ; **remplacé le 20 nov.** par 655 mm/s, table de vitesse mesurée) ; les obstacles sont fixes (précision du professeur), la distance ne peut pas varier plus vite que la voiture.
 - `prediction_sur_echo_manque` (faux) : un écho manqué ne touche plus l'état du Kalman (le Python fait une prédiction seule).
 
 Ces deux écarts avec `09_Code-PiCar/fastdrink/filtres/mediane_kalman.py` sont **voulus** ; le Python avait le même défaut ; corrigé à l'étape 11 (commit d16c792).
@@ -702,7 +704,7 @@ Vérification : les 8 bancs (idéal et réaliste : 40 pistes, 15 pistes à D_rec
 
 ## Trace du contrôleur pour le portage Python (14 novembre, étape 11)
 
-**Ce qui change :** option `--trace` (ou `trace_controleur` sur le nœud Simulation) et nouveau fichier `simulation/trace_controleur.gd`. À chaque tour du programme du robot (50 Hz, pas à chaque pas physique), un fichier `journaux/trace_<date>_<pid>_<cas>.jsonl` par cas reçoit en pleine précision les entrées exactes de `Controleur.calculer()` (5 sondes, distance brute avant correction, `dt`, `mesure_nouvelle`), les sorties (vitesse, angle), puis l'état, la phase, la consigne, la distance filtrée et les odométries. L'en-tête porte tous les réglages effectifs du contrôleur (après `reglages_essai`, réglages du scénario et mode de la piste) et les valeurs physiques du robot : une trace se rejoue seule. La console imprime `TRACE <chemin>`. Lecture seule : `controleur.gd` n'est pas modifié ; `simulation.gd` n'appelle la trace qu'autour de `calculer()`.
+**Ce qui change :** option `--trace` (ou `trace_controleur` sur le nœud Simulation) et nouveau fichier `simulation/trace_controleur.gd`. À chaque tour du programme du robot (50 Hz à l'époque ; **remplacé le 20 nov.** par 16,6 Hz mesurés ; pas à chaque pas physique), un fichier `journaux/trace_<date>_<pid>_<cas>.jsonl` par cas reçoit en pleine précision les entrées exactes de `Controleur.calculer()` (5 sondes, distance brute avant correction, `dt`, `mesure_nouvelle`), les sorties (vitesse, angle), puis l'état, la phase, la consigne, la distance filtrée et les odométries. L'en-tête porte tous les réglages effectifs du contrôleur (après `reglages_essai`, réglages du scénario et mode de la piste) et les valeurs physiques du robot : une trace se rejoue seule. La console imprime `TRACE <chemin>`. Lecture seule : `controleur.gd` n'est pas modifié ; `simulation.gd` n'appelle la trace qu'autour de `calculer()`.
 
 **Vérification (aucun résultat ne change) :** banc de 5 pistes en modèle réaliste et 25 scénarios en modèle idéal, chacun avec `--journal`, avec et sans `--trace` : fichiers de résultats (`banc_*.csv`, `scenarios_*.csv`) et journaux détaillés (`essai_*.csv`, 76 097 et 117 888 lignes) identiques octet pour octet ; 5/5 et 25/25 OK.
 
@@ -885,3 +887,54 @@ Revue complète : `Claude outputs/REVUE_07_ENSEMBLE_2026-11-15.md`. Périmètre 
 - **Fin de ligne** : `Rattrapage.Reaction.FIN_LIGNE` mène à ARRET (arrêt normal, HYPOTHÈSE : sans barre d'arrivée, l'arrêt en bout de ruban vaut arrivée). BLOQUE ne reste que pour les tentatives de rattrapage épuisées.
 - **Manœuvre** : le rattrapage en marche arrière n'a pas changé (rayon minimal 138 mm = empattement 138 / tan 45°). Essais de `apres_s`, `pause_s`, vitesse de recul et `reprise:duree_s` : aucun mieux que les valeurs actuelles.
 - **Banc** : 8 bancs identiques aux références, sauf `courbes_120` (ARRET au lieu de BLOQUE). Références `scenarios_reference*.csv` régénérées (anciennes : `*_avant_revue08.csv`). Détail : `Claude outputs/REVUE_08_MANOEUVRE_SERREE_2026-11-15.md`.
+
+### Obstacle réel mesuré (19 novembre)
+- **Changement** : cotes de l'obstacle 100 × 150 × 50 → **75 × 114 × 62 mm** (largeur × hauteur × profondeur), mesurées par l'équipe sur la boîte réelle (tâche #20, commentaire de lemr2071 du 19 nov.). Mises à jour : `reglages_algorithmes.json` (`epreuve`), `parametres_piste.gd` (pistes aléatoires), `scenarios.gd` (`OBSTACLE_DEBOUT` et les 5 autres poses, permutations des mêmes cotes). Emprise à contourner : 114 × 114 mm (au lieu de 150 × 150).
+- **Selon Mehdi (date non précisée, ~19 nov.)** : obstacles debout, droits et centrés seulement. Les scénarios couchés ou tournés sont gardés comme cas de robustesse.
+- **Essais** : syntaxe vérifiée ; scénarios 25/25 (idéal et réaliste) ; banc de 40 pistes réaliste 40/40, 0 collision. Références `essais/*.csv` non régénérées (elles gardent les anciennes cotes).
+
+## Mesures du robot du 19-20 novembre : valeurs appliquées (20 nov.)
+Source : `06_Livrables/04_Calcule-tes-distances_19-nov/MESURES_A_MODIFIER.md` (décisions de Mehdi, une par une) et fiche `FICHE_MESURES_ROBOT_2026-11-19.xlsx`. Changements dans `reglages_robot.json` : `ultrason_avant_mm` 36 → 30 ; `longueur_mm` 285 → 280 ; `frequence_controle_hz` 50 → 16,6 (mesuré) ; `biais_ultrason_mm` 8,3 → 8,2 (recalculé avec 30 mm). `CAPTEUR_AVANT_MM` 35,3 → 30,0 dans `code_picar/fastdrink/config.py` (branche godot). Rayon de braquage : on garde 45° (écart de 7 mm noté). Arrêt (+7,6 mm) et recul (+15,6 mm) : pas de compensation, à observer.
+**Non appliqué le 20 nov. (appliqué le 20 nov. : voir « Réglage des algorithmes avec les mesures ») :** `constante_temps_moteur_s` 0,26 s (décision de Mehdi) : le moteur lent fait échouer le banc (0 cas sur 4 : collisions et ligne perdue ; chaque autre changement, seul, ne casse rien). Valeur laissée à 0 jusqu'au réglage de l'arrêt et du contournement avec le moteur lent. Essais ciblés avec les valeurs appliquées (moteur à 0) : `reference_droite`, `obstacle_apres_virage`, `deux_obstacles`, `courbes_120` : 4/4 OK, erreur d'arrêt 9,6 à 12,2 mm (avant 1,7 à 7,3 mm). Banc complet de 40 pistes **pas encore rejoué** ; références `essais/` pas régénérées.
+
+**Banc complet du 20 nov. (valeurs appliquées, moteur à 0) :** servo instantané : 32/40 pistes (8 billes tombées, dont 2 sans obstacle : oscillation de la direction à 6,6 Hz avec la boucle à 16,6 Hz) et 24/25 scénarios. Servo remis à **300 °/s** (provisoire) : **37/40** et **24/25** (`parcours_fourni` : ARRET, marge de bille 0,93). Échecs restants : graines 31677, 63353, 308842 (billes tombées, pistes avec obstacle) ; chacune réussit si la boucle repasse à 50 Hz **ou** si `ultrason_avant_mm` repasse à 36 (la longueur 280 n'y est pour rien). Les valeurs mesurées sont gardées ; reste à régler l'arrêt et le contournement pour 16,6 Hz et 30 mm. Références `essais/` non régénérées.
+
+**Table de vitesse du coéquipier intégrée (20 nov.).** `table_vitesse_mm_s` : [[0, 0], [13, 0], [20, 50], [30, 113], [50, 256], [100, 614]] → [[0, 0], [15, 0], [20, 51,6], [30, 127,9], [40, 212,1], [50, 267,3], [60, 337,1], [80, 488,1], [100, 655]] (ZaikosLorandaf, #18 et #51, 18 nov. ; **méthode non notée**, « bien faites » selon Mehdi ; marche arrière : « idem », même table ; vitesse nulle à 15 et interpolation : hypothèses). `VITESSE_MAX_MM_S` de `code_picar/fastdrink/config.py` : 614 → 655 (même point). Écarts avec l'ancienne table : +3 % (20), +13 % (30), +4 % (50), +7 % (100). Essais ciblés (pas le banc complet) : syntaxe OK ; 6 pistes (`--banc=6`) : 5/6 (avant : 5/6 avec d'autres graines en échec) : **graine 1 échoue** (bille max 1,00, sans obstacle ; OK avant : 0,60) et **31677 réussit** (échouait avant) ; 25 scénarios : 24/25, inchangé (`parcours_fourni`, bille 0,94 contre 0,93). La table change donc le banc cas par cas ; banc complet et références `essais/` à refaire après le réglage de l'arrêt et du contournement. Tests Python `test_reglages.py` : 3 échecs étrangers à la table (clés algorithmes et largeur d'obstacle 75 contre 100 : modifications non commitées d'une autre tâche).
+
+## Réglage des algorithmes avec les mesures (20 nov.)
+**But :** que le banc (40 pistes) et les 25 scénarios réussissent avec les valeurs mesurées, dont le moteur à 0,26 s (`constante_temps_moteur_s`, avant : 0 s), sans toucher aux valeurs mesurées.
+**Changements de code :**
+- `odometrie.gd` : `estimer_vitesse` (moteur du premier ordre), `distance_glissement_mm` (roue libre = vitesse × 0,26 s), `vitesse_max_pour_glissement`. Le contrôleur intègre la vitesse estimée.
+- `arret_obstacle.gd` (`limiter` : paramètre `glissement_mm`) et `recul_ligne.gd` : la roue libre est soustraite de la distance restante (sans cela : recul à 160 mm, erreur d'arrêt 32,8 mm).
+- `rattrapage.gd` : vitesse plafonnée par `glissement_max_mm` 9 mm (≈ 35 mm/s ; hypothèse). Vitesse fixe de 35 : échec en idéal (`courbes_120`, `epingle_180`) ; 60 fixe : collisions en réaliste ; 40/45/52 fragiles.
+- `suivi_ligne.gd` : `FILTRE_DERIVEE` 0,3 par tour → `constante_derivee_s` 0,056 s (coefficient 1 − exp(−dt / constante), indépendant de la fréquence ; équivalent à 50 Hz).
+- `reglages_algorithmes.json` : `suivi.constante_derivee_s` 0,056 ; `suivi.pas_arrivee` 3 → 1 (à 16,6 Hz, la barre n'est lue que sur 1 tour) ; `rattrapage.glissement_max_mm` 9. `reglages_robot.json` : `constante_temps_moteur_s` 0 → 0,26.
+- Générateurs de pistes : taille d'obstacle par défaut 100 × 150 × 50 → 75 × 114 × 62 mm.
+**Résultats (graine de départ 1, références `essais/` régénérées) :** banc 40/40, recul 50 mm 15/15, pistes libres 40/40, scénarios 25/25 ; en modèle idéal (moteur instantané) **et** en modèle réaliste.
+**À reporter en Python (non fait, consigne de Mehdi) :** les fichiers ci-dessus et les clés `constante_derivee_s`, `glissement_max_mm` ; le chargeur Python de `suivi_ligne` refuse encore la clé.
+**Résolu le 20 nov. :** obstacles Blender (`obstacle.glb`, 75 × 114 × 62 mm vérifié sur les sommets) et `07_Modelisation-Blender/LISEZMOI.md` corrigés ; anciens fichiers dans `_A-supprimer/obstacles_100x50x150_avant_2026-11-19/`.
+
+## Corrections de l'audit d'intégration (20 nov.)
+Source : `Claude outputs/AUDIT_INTEGRATION_2026-11-20.md` ; décisions de Mehdi du 20 nov. (obstacles debout par défaut ; emprise 75 × 62 mm ; écart de 150 mm puis 200 mm à simuler ; moteur 0,26 s confirmé ; générateur libre 20°–180° inchangé, question ouverte ; pas de Python).
+- **S1** `parametres_piste.gd` : `faces_aleatoires` faux par défaut (option `--parametre-piste=faces_aleatoires=true` conservée, robustesse).
+- **S2** `scenarios.gd` : clé `"groupe": "robustesse"` (9 poses non debout + 3 cas d'écart serré) ; `--scenarios=tous` = verdict d'épreuve sans ce groupe ; `--scenarios=robustesse` le lance ; en-têtes et « but » corrigés.
+- **S4** `reglages_epreuve.gd` : `largeur_a_contourner_mm()` et `profondeur_a_contourner_mm()` = largeur et profondeur de l'obstacle (75 × 62 ; avant 114 × 114), lues des cotes (une seule source). Aucun réglage du contournement n'a eu besoin d'être modifié.
+- **S3** `parametres_piste.gd` : `ecart_obstacles_min` 0,15 m (HYPOTHÈSE : « plus de 15 à 20 cm », selon Mehdi, ~19 nov.) et `ecart_obstacles_court` (faux par défaut) pour les générateurs aléatoires ; scénarios `deux_obstacles_proches` (150 puis 200 mm), `deux_obstacles_ecart_150` et `_200` (clé `ecart_mm` de « apres_precedent »). **Échec** : le robot ne s'arrête qu'une fois pour deux obstacles ; à 150 ou 200 mm, l'arrêt à D_arret du 2e obstacle tomberait à côté du 1er. Question ouverte, pas un réglage de module.
+- **S9** `reglages_robot.json` : `voie_mm` 135 (mesuré, fiche du 19 nov., information seulement) ; `frequence_ultrason_hz` 16,13 reste HYPOTHÈSE (mesuré : 16,6) ; le gain de l'ultrason reste provisoire.
+- **S8** `code_picar/tests/outils/sonde_lot_b.gd` : déjà à 75/114/62. **S7** : `obstacle.glb` vérifié à 75 × 114 × 62 mm.
+- **Valeurs historiques périmées** (gardées plus haut, notes « remplacé par » ajoutées) : 36 mm (capteur → avant) remplacé par 30 mm ; 614 mm/s remplacé par 655 mm/s ; boucle 50 Hz remplacée par 16,6 Hz ; « 21 nov. » partout devenu « 20 nov. ».
+- Résultats du 20 nov. (après les corrections de l'audit, obstacles debout, emprise 75 × 62 mm, graine de départ 1) : **réaliste et idéal** : banc 40 pistes **40/40**, 0 collision (42 obstacles ; avant : 47, 6 poses) ; pistes libres **40/40** (89 obstacles ; marge min 14,3 mm, avant 3,4) ; recul 50 mm **15/15** ; scénarios d'épreuve **16/16** ; groupe robustesse **9/12** (les 9 poses couchées ou tournées réussissent même avec l'emprise 75 × 62 ; échecs : `deux_obstacles_proches`, `deux_obstacles_ecart_150` et `_200`). Option `faces_aleatoires=true` : 40/40. Références : `essais/*.csv` (anciennes : `*_avant_debout.csv`) ; robustesse : `essais/scenarios_robustesse*.csv`, `essais/reference_faces_1-240.csv`.
+
+## Erreur d'arrêt : hystérésis du verrou (20 nov.)
+- **Constat** : avec le modèle réaliste, l'erreur d'arrêt max du banc 40 était passée de 17,1 à 26,5 mm (tolérance ± 30 mm), graine 293004.
+- **Cause** : un seul écho filtré trop court (175 mm pour ≈ 200 réels) donnait `restante` < 1 mm et verrouillait `arrete`. Le verrou ne se libérait que si `restante` dépassait 30 mm (constante `HYSTERESIS_MM`, égale à la tolérance, sans source) ; les mesures suivantes (28, 24, 22, 17 mm…) restaient sous 30 : arrêt 20 à 26 mm trop tôt. Le retard du moteur n'est pas en cause (glissement prédit 24 mm, réel 20,4 mm).
+- **Correction** : `arret_obstacle.gd`, constante devenue réglage `arret:hysteresis_mm` = 15 mm (HYPOTHESE, `MESURES_ROBOT.md`).
+- **Résultats (graine de départ 1)** : réaliste, banc 40 : 40/40, 0 collision, erreur d'arrêt max **16,5 mm** (avant 26,5) ; scénarios 16/16 ; robustesse 9/12 (échecs inchangés : les 3 cas `deux_obstacles_*`). Idéal : banc 40/40, erreur max 18,8 mm ; scénarios 16/16 ; robustesse 9/12. Graine 293004 : 26,5 → 3,9 mm.
+- **Reste** : 16 mm sur deux graines (166300, 308842) : filtré à l'arrêt 133-135 mm pour 130 visés ; cause probable géométrique (cap et décalage latéral), non vérifiée. Python (`arret_obstacle.py`) non touché : à reporter.
+
+## Cas « deux obstacles rapprochés » écartés (20 nov.)
+- Décision de Mehdi : selon Mehdi, le professeur (date non précisée) a dit : aucune distance de recul imposée, distance d'arrêt libre (avec tolérance), toujours largement la place pour manœuvrer entre obstacles enchaînés. Les cas à 150 et 200 mm de face à face sont donc hors périmètre (géométriquement impossibles : voiture de 280 mm, arrêt à D_arret du 2e + recul + retour ≥ 529 mm).
+- `scenarios.gd` : `deux_obstacles_proches`, `_ecart_150` et `_ecart_200` passent du groupe `robustesse` au groupe `hors_perimetre` (exclu de `--scenarios=tous` et de `--scenarios=robustesse`, rejouable par son nom). Résultats : `tous` 16/16, `robustesse` 9/9 ; `deux_obstacles_ecart_150` seul : échec, comme attendu. Aucun changement de comportement du robot.
+
+## Mesures du contournement (20 nov.)
+- Aucune modification de code. Mesures en modèle idéal (face_debout, obstacle_avant_virage, obstacle_apres_virage_30) : voir SUIVI_SIMULATION.md section 0. Références essais/ régénérées avec hysteresis_mm = 15 (anciennes : *_avant_hysteresis15.csv).

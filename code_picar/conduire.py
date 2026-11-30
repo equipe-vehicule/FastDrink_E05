@@ -33,10 +33,18 @@ from fastdrink.conduite.controleur import Controleur
 DT_MAX_S = 0.1            # dt passé au contrôleur borné à ça (un tour très long ne doit pas fausser l'odométrie)
 SEUIL_SONDE = 300         # valeur analogique sous laquelle une sonde voit la ligne (noire), à régler avec --sondes
 
-# Bibliothèque SunFounder du suiveur de ligne (installée avec l'image du PiCar-S, dossier example/).
-for chemin in (os.path.expanduser("~/SunFounder_PiCar-S/example"), "/home/pi/SunFounder_PiCar-S/example"):
-    if os.path.isdir(chemin) and chemin not in sys.path:
+# Bibliothèque SunFounder du suiveur de ligne (dossier example/ du dépôt SunFounder_PiCar-S, pas installée par pip).
+# Robot n° 05 (30 nov.) : ~/SunFounder/... et ~/Documents/... ; ~/PiCarTest/... a le dossier mais pas le fichier.
+# Autre emplacement : variable d'environnement LINE_FOLLOWER_DIR = le dossier example/ qui contient SunFounder_Line_Follower.
+CHEMINS_LINE_FOLLOWER = [os.environ.get("LINE_FOLLOWER_DIR", "")] + [os.path.expanduser(c) for c in (
+    "~/SunFounder/SunFounder_PiCar-S/example",
+    "~/Documents/SunFounder_PiCar-S/example",
+    "~/SunFounder_PiCar-S/example",
+)]
+for chemin in CHEMINS_LINE_FOLLOWER:
+    if chemin and os.path.isfile(os.path.join(chemin, "SunFounder_Line_Follower", "Line_Follower.py")):
         sys.path.append(chemin)
+        break
 
 
 class UltrasonEnContinu:
@@ -78,7 +86,13 @@ class Sondes:
     seuil : la ligne noire renvoie moins de lumière)."""
 
     def __init__(self, seuil, inverser):
-        from SunFounder_Line_Follower import Line_Follower
+        try:
+            from SunFounder_Line_Follower import Line_Follower
+        except ImportError:
+            raise SystemExit("Bibliothèque SunFounder_Line_Follower introuvable. Cherchée dans : %s\n"
+                             "Trouver Line_Follower.py (find / -name Line_Follower.py 2>/dev/null) puis lancer avec\n"
+                             "LINE_FOLLOWER_DIR=<dossier example/> python3 conduire.py ..."
+                             % ", ".join(c for c in CHEMINS_LINE_FOLLOWER if c))
         self._lf = Line_Follower.Line_Follower()
         self.seuil = seuil
         self.inverser = inverser               # True si la sonde 0 de la bibliothèque est à droite

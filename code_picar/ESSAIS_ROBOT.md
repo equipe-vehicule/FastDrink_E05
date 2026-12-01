@@ -233,6 +233,23 @@ que prévu mais le robot avance. Non mesuré : démarrage depuis l'arrêt à ces
 l'empêcher). Points [13, 18] et [14, 26] (moyennes) ajoutés à la table le 1er déc. (décision de Mehdi) ; la vitesse
 d'approche minimale (32 mm/s) correspond maintenant à la commande 14,3.
 
+**Démarrage depuis l'arrêt, 22:12** (`mesures/mesure_demarrage.py`, `demarrage_20261201_221208.csv`, resté sur le Pi ;
+valeurs lues sur le résumé affiché). Robot immobile à ~600 mm, commande pendant 3 s, 2 essais par commande. Mouvement
+détecté quand la distance baisse de plus de 10 mm (HYPOTHÈSE de seuil) ; vitesse = régression sur la dernière seconde.
+
+| Commande | Démarre | Parcouru en 3 s | Mouvement détecté après | Vitesse (dernière s) | Table |
+|---|---|---|---|---|---|
+| 13 % | oui, oui | 67, 105 mm | 0,42, 0,42 s | 17, 38 mm/s | 18 mm/s |
+| 14 % | oui, oui | 109, 103 mm | 0,42, 0,36 s | 37, 33 mm/s | 26 mm/s |
+| 15 % | oui, oui | 119, 125 mm | 0,24, 0,36 s | 50, 42 mm/s | 44 mm/s |
+
+Lecture : le robot démarre depuis l'arrêt à 13, 14 et 15 % (pas de blocage par le frottement statique à ces
+commandes). Le délai affiché inclut le trajet jusqu'au seuil de 10 mm (≈ 0,3 s à 35 mm/s) : le retard réel au
+démarrage est court. Depuis l'arrêt, la vitesse à 13-14 % (≈ 33 à 38 mm/s, sauf un essai à 17) dépasse celle mesurée
+en ralentissant (18 et 26) ; cause non vérifiée (HYPOTHÈSES : état de la batterie, vitesse pas stabilisée dans la
+mesure en ralentissant). Dispersion forte à basse commande (13 % : 17 et 38 mm/s). Table non modifiée (décision de
+Mehdi) : 2 essais par commande ne suffisent pas.
+
 Toutes dans la tolérance, mais à la commande 50 sans compensation, à la limite (25 à 30 mm). Le dépassement croît plus
 vite que la vitesse (3,0 ; 11,6 ; 27,0 mm) : un `t_r` fixe ne suffit pas. Au démarrage, toujours 4 rejets au plus.
 D'où l'option `--compensation` (1er déc.) : l'arrêt est avancé du dépassement mesuré, interpolé selon la vitesse

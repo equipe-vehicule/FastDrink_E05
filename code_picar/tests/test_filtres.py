@@ -5,6 +5,7 @@
 import math
 import random
 
+from fastdrink import config
 from fastdrink.filtres import FiltreA, FiltreFinal
 
 T = 0.062
@@ -65,3 +66,20 @@ def test_filtre_final_stable_a_l_arret():
     moy = sum(sorties) / len(sorties)
     ecart_type = (sum((s - moy) ** 2 for s in sorties) / len(sorties)) ** 0.5
     assert ecart_type < 1.5
+
+
+def test_filtre_final_refuse_une_vitesse_impossible():
+    """Écho parasite au départ (500 puis 350 mm en 62 ms) : le robot ne peut pas aller aussi vite."""
+    f = FiltreFinal()
+    f.mettre_a_jour(500.0, 0.0, en_mouvement=True)
+    d = f.mettre_a_jour(350.0, T, en_mouvement=True)
+    assert abs(f.vitesse()) <= config.VITESSE_MAX_MM_S
+    assert d == 350.0                          # repart de la mesure
+    assert f.delai_avant(130.0, 0.06) is None  # pas d'arrêt programmé sur cette vitesse
+
+
+def test_filtre_final_sans_garde_si_none():
+    f = FiltreFinal(vitesse_max_mm_s=None)
+    f.mettre_a_jour(500.0, 0.0, en_mouvement=True)
+    f.mettre_a_jour(350.0, T, en_mouvement=True)
+    assert abs(f.vitesse()) > config.VITESSE_MAX_MM_S

@@ -25,7 +25,10 @@ python3 mesures/essai_arret_ultrason.py
 Obstacle droit devant, à environ 500 mm ; 5 essais à 100 mm (`-d`, `-n`). La première ligne affichée donne le biais et
 le gain lus dans `reglages_robot.json` (attendu : 13.4 et 0.971). Après chaque arrêt, saisir la distance à la règle
 depuis le capteur de ligne. Résultats dans `mesures/arret_ultrason_<date>.csv`. Essayé sur PC avec un faux robot
-seulement. Filtre : `FiltreFinal` (comme `mesure_arret.py`), pas celui de `conduire.py`.
+seulement. Filtre retenu au livrable du 10 nov. : Kalman avec arrêt programmé en mouvement, médiane + exponentiel à
+l'arrêt (`FiltreFinal`) ; `conduire.py` en utilise un autre. Temps de réaction `--tr` : 0 par défaut (hypothèse).
+Ajout du 1er déc. au filtre du rapport : garde de vitesse (si |v estimée| > 655 mm/s, le Kalman repart de la mesure),
+contre les faux arrêts sur écho parasite. Testée sur PC seulement.
 
 ## Commandes, dans l'ordre
 

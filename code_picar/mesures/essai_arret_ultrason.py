@@ -9,6 +9,10 @@ atteint D_arret. Filtre retenu au livrable « Filtre tes connaissances » (10 no
   - à l'arrêt, filtre A (médiane de 3 + exponentiel).
 t_r reste à mesurer : 0 par défaut (hypothèse), réglable avec --tr.
 
+Deux fichiers : arret_ultrason_<date>.csv (une ligne par essai) et arret_ultrason_journal_<date>.csv (une ligne
+par mesure du capteur : amorcage, roulage, apres_arret). Dans le journal, les distances sont prises depuis la
+face du CAPTEUR (avant du robot = CAPTEUR_AVANT_MM de moins).
+
     python3 mesures/essai_arret_ultrason.py              # 5 essais, D_arret 100 mm, commande 30 %
     python3 mesures/essai_arret_ultrason.py -d 150 -n 3
 
@@ -25,15 +29,28 @@ from fastdrink.conduite.reglages import ReglagesRobot, lire_reglages_robot
 from fastdrink.filtres import FiltreFinal
 
 
+COLONNES_JOURNAL = ["phase", "t_s", "brut_mm", "corrige_mm", "filtre_capteur_mm", "v_mm_s", "acceptee"]
+
+
+def noter(journal, phase, t_s, capteur, z, filtre):
+    """Ajoute au journal (liste, ou None) la mesure qui vient d'être traitée par le filtre."""
+    if journal is None:
+        return
+    journal.append({"phase": phase, "t_s": t_s, "brut_mm": capteur.dernier_brut, "corrige_mm": z,
+                    "filtre_capteur_mm": filtre.sortie, "v_mm_s": filtre.vitesse(),
+                    "acceptee": int(filtre.filtre_b.derniere_mesure_acceptee)})
+
+
 class CapteurCorrige:
     """Le capteur, avec le gain et le biais appliqués à chaque lecture (mm). Un écho manqué reste -1."""
 
     def __init__(self, capteur, reglages):
         self.capteur = capteur
         self.reglages = reglages
+        self.dernier_brut = None
 
     def mesurer_mm(self):
-        z = self.capteur.mesurer_mm()
+        z = self.dernier_brut = self.capteur.mesurer_mm()
         if z < 0:
             return z
         return self.reglages.corriger_ultrason_cm(z / 10.0) * 10.0
@@ -47,23 +64,28 @@ def reglages_ultrason():
     return reglages
 
 
-def distance_immobile(capteur, n=10):
+def distance_immobile(capteur, n=10, journal=None, phase="immobile"):
     """Distance avant -> obstacle (mm) robot arrêté, ou None si aucun écho."""
     filtre = FiltreFinal()
     sortie = None
     for i in range(n):
-        sortie = filtre.mettre_a_jour(capteur.mesurer_mm(), i * 0.06, en_mouvement=False)
+        z = capteur.mesurer_mm()
+        sortie = filtre.mettre_a_jour(z, i * 0.06, en_mouvement=False)
+        noter(journal, phase, i * 0.06, capteur, z, filtre)
     return None if sortie is None else sortie - CAPTEUR_AVANT_MM
 
 
-def un_essai(bw, capteur, d_arret, vitesse, t_r=0.0):
+def un_essai(bw, capteur, d_arret, vitesse, t_r=0.0, journal=None):
     """Avance puis arrêt programmé. Renvoie (distance avant estimée à la commande d'arrêt, durée),
     ou (None, None) si D_arret n'est pas atteinte en DUREE_MAX_S."""
     filtre = FiltreFinal()
     cible = d_arret + CAPTEUR_AVANT_MM          # le filtre travaille en distance depuis le capteur
     t0 = time.perf_counter()
     for _ in range(5):                          # amorçage immobile
-        filtre.mettre_a_jour(capteur.mesurer_mm(), time.perf_counter() - t0, en_mouvement=False)
+        z = capteur.mesurer_mm()
+        t_s = time.perf_counter() - t0
+        filtre.mettre_a_jour(z, t_s, en_mouvement=False)
+        noter(journal, "amorcage", t_s, capteur, z, filtre)
 
     bw.speed = vitesse
     bw.forward()
@@ -73,6 +95,7 @@ def un_essai(bw, capteur, d_arret, vitesse, t_r=0.0):
             z = capteur.mesurer_mm()
             t_mesure = time.perf_counter()
             sortie = filtre.mettre_a_jour(z, t_mesure - t0, en_mouvement=True)
+            noter(journal, "roulage", t_mesure - t0, capteur, z, filtre)
             if sortie is None:
                 continue
             delai = filtre.delai_avant(cible, ULTRASON_PERIODE_MIN_S + t_r)
@@ -102,6 +125,7 @@ def main():
     f, w = ouvrir_csv("arret_ultrason", ["essai", "d_arret_mm", "commande_pct", "t_r_s", "biais_mm", "gain",
                                          "d_depart_mm", "d_filtree_au_stop_mm", "duree_s",
                                          "d_reelle_regle_mm", "depassement_mm"])
+    fj, wj = ouvrir_csv("arret_ultrason_journal", ["essai"] + COLONNES_JOURNAL)
     resultats = []
     try:
         with robot() as (bw, fw), Ultrason() as brut:
@@ -113,11 +137,18 @@ def main():
                     print("Aucun écho : vérifier l'obstacle et le capteur. Essai ignoré.")
                     continue
                 print(f"  distance lue avant le départ : {d_depart:.0f} mm")
-                d_stop, duree = un_essai(bw, capteur, args.d, args.v, args.tr)
+                journal = []
+                d_stop, duree = un_essai(bw, capteur, args.d, args.v, args.tr, journal=journal)
+                attendre(1.0)   # le robot finit de glisser
+                distance_immobile(capteur, journal=journal, phase="apres_arret")
+                for ligne in journal:
+                    wj.writerow([i] + ["" if ligne[c] is None else
+                                       f"{ligne[c]:.3f}" if isinstance(ligne[c], float) else ligne[c]
+                                       for c in COLONNES_JOURNAL])
+                fj.flush()
                 if d_stop is None:
                     print("Obstacle non atteint dans le temps permis : essai ignoré.")
                     continue
-                attendre(1.0)   # le robot finit de glisser
                 d_reelle = demander_mm("Distance réelle avant du robot -> obstacle, à la règle")
                 depassement = None if d_reelle is None else args.d - d_reelle
                 w.writerow([i, args.d, args.v, args.tr, reglages.biais_ultrason_mm, reglages.gain_ultrason,
@@ -130,12 +161,14 @@ def main():
                 print(f"  filtre au stop : {d_stop:.1f} mm ; réel : {d_reelle} mm")
     finally:
         f.close()
+        fj.close()
     if resultats:
         erreurs = [d - args.d for d in resultats]
         pire = max(erreurs, key=abs)
         print(f"\nRésumé ({len(resultats)} essais) : distance réelle moyenne {sum(resultats)/len(resultats):.1f} mm "
               f"pour {args.d:.0f} demandés ; pire écart {pire:+.1f} mm (tolérance ± 30 mm).")
     print(f"Fichier : {f.chemin}")
+    print(f"Journal : {fj.chemin}")
 
 
 if __name__ == "__main__":

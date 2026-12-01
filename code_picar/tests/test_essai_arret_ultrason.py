@@ -1,4 +1,5 @@
 """Journal des mesures de l'essai d'arrêt à l'ultrason seul (faux capteur, fausse horloge)."""
+import math
 import os
 import sys
 
@@ -105,3 +106,83 @@ def test_journal_apres_arret(monkeypatch):
     essai.distance_immobile(capteur, journal=journal, phase="apres_arret")
 
     assert [l["phase"] for l in journal] == ["apres_arret"] * 10
+
+
+# ----- Mode --freinage : mêmes algorithmes que la simulation (Controleur porté : ArretObstacle, rampe, odométrie)
+
+class MoteurTable:
+    """Moteur qui suit la table commande -> vitesse du robot avec le retard du premier ordre que l'odométrie suppose
+    (constante_temps_moteur_s, comme vehicule.gd) ; marche avant et arrière."""
+
+    def __init__(self, robot):
+        self.robot = robot
+        self.speed = 0
+        self.sens = 0
+        self.vitesses = []          # vitesse réelle (mm/s, signée) à chaque mesure
+        self.v = 0.0
+        self.consignes = []         # vitesse commandée (mm/s, signée, selon la table) à chaque mesure
+
+    def forward(self):
+        self.sens = 1
+
+    def backward(self):
+        self.sens = -1
+
+    def stop(self):
+        self.sens = 0
+
+    def avancer(self, dt):
+        cible = self.sens * self.robot.vitesse_mm_s(self.speed)
+        self.consignes.append(cible)
+        self.v += (cible - self.v) * (1.0 - math.exp(-dt / self.robot.constante_temps_moteur_s))
+        return self.v
+
+
+class BrutSuit:
+    """Obstacle à 500 mm de la face du capteur ; la distance suit le moteur ; une mesure toutes les 62 ms."""
+
+    def __init__(self, horloge, moteur):
+        self.horloge, self.moteur = horloge, moteur
+        self.d = 500.0
+        self.lectures = 0
+
+    def mesurer_mm(self):
+        self.horloge.t += 0.062
+        v = self.moteur.avancer(0.062)
+        self.moteur.vitesses.append(v)
+        self.d -= v * 0.062
+        self.lectures += 1
+        return self.d * 0.971 + 13.4
+
+
+def monter_freinage(monkeypatch, d_arret=100.0):
+    horloge = Horloge()
+    monkeypatch.setattr(essai, "time", horloge)
+    controleur = essai.controleur_arret(d_arret)
+    moteur = MoteurTable(controleur.robot)
+    reglages = essai.ReglagesRobot()
+    reglages.gain_ultrason, reglages.biais_ultrason_mm = 0.971, 13.4
+    brut = BrutSuit(horloge, moteur)
+    return moteur, brut, essai.CapteurCorrige(brut, reglages), controleur
+
+
+def test_freinage_s_arrete_a_d_arret(monkeypatch):
+    moteur, brut, capteur, controleur = monter_freinage(monkeypatch)
+    d_fin, _ = essai.un_essai_freinage(moteur, capteur, controleur, 40)
+    for _ in range(20):                           # le robot finit de glisser (roue libre du moteur)
+        capteur.mesurer_mm()
+
+    assert d_fin is not None
+    assert brut.d - essai.CAPTEUR_AVANT_MM == pytest.approx(100.0, abs=10.0)
+    assert moteur.speed == 0
+
+
+def test_freinage_progressif_avant_l_arret(monkeypatch):
+    moteur, _, capteur, controleur = monter_freinage(monkeypatch)
+    essai.un_essai_freinage(moteur, capteur, controleur, 40)
+
+    avant = [v for v in moteur.consignes if v > 0.0]
+    assert max(avant) > 200.0                     # croisière (commande 40)
+    assert avant[-1] < 60.0                       # dernière consigne avant l'arrêt : basse (32 mm/s visés)
+    pas_max = controleur.robot.deceleration_freinage_mm_s2 * 0.062 + 10.0   # rampe + arrondi de la commande
+    assert all(a - b <= pas_max for a, b in zip(avant, avant[1:]))

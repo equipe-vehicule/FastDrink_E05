@@ -16,6 +16,7 @@ face du CAPTEUR (avant du robot = CAPTEUR_AVANT_MM de moins).
     python3 mesures/essai_arret_ultrason.py              # 5 essais, D_arret 100 mm, commande 30 %
     python3 mesures/essai_arret_ultrason.py -d 150 -n 3
     python3 mesures/essai_arret_ultrason.py -v 40 --compensation   # arrêt avancé selon la vitesse estimée
+    python3 mesures/essai_arret_ultrason.py -v 40 --freinage       # freinage progressif de la simulation (bille)
 
 Obstacle droit devant, à au moins 500 mm. Ctrl+C = arrêt immédiat.
 """
@@ -27,7 +28,9 @@ from mesure_arret import DUREE_MAX_S
 from fastdrink.capteurs import Ultrason
 from fastdrink.config import AVANCE_ARRET_MM, CAPTEUR_AVANT_MM, ULTRASON_PERIODE_MIN_S
 from fastdrink.conduite.reglages import ReglagesRobot, lire_reglages_robot
+from fastdrink.conduite import godot as gd
 from fastdrink.filtres import FiltreFinal
+from fastdrink.robot.boucle import creer_controleur
 
 
 COLONNES_JOURNAL = ["phase", "t_s", "brut_mm", "corrige_mm", "filtre_capteur_mm", "v_mm_s", "acceptee"]
@@ -126,6 +129,71 @@ def un_essai(bw, capteur, d_arret, vitesse, t_r=0.0, journal=None, table_avance=
         bw.stop()
 
 
+def controleur_arret(d_arret):
+    """Contrôleur porté de la simulation, réglé comme pour `conduire.py arret` (reglages_algorithmes.json, puis
+    reglages_robot.json, D_arret imposé). Seuls ses réglages et ses modules robot, arret et odo servent ici."""
+    return creer_controleur("arret", d_arret)
+
+
+def un_essai_freinage(bw, capteur, controleur, commande, journal=None):
+    """Avance puis arrêt avec les MÊMES ALGORITHMES que la simulation (Controleur.mettre_a_jour, partie vitesse) :
+      - cible = ArretObstacle.limiter(distance filtrée, vitesse de croisière, D_arret, roue libre de l'odométrie) :
+        freinage à décélération constante, vitesse d'approche minimale, recul si arrêté trop près ;
+      - vitesse de consigne : rampe move_toward (acceleration_montee_mm_s2 en accélération,
+        deceleration_freinage_mm_s2 sinon) ;
+      - commande = table vitesse -> commande, arrondie ; odométrie (retard du moteur) avec la commande envoyée.
+    Différence voulue : distance filtrée par FiltreFinal (décision de Mehdi, 1er déc.), pas par filtre_ultrason.
+    Renvoie (distance avant -> obstacle filtrée à la fin, durée), ou (None, None) si l'arrêt n'est pas atteint."""
+    robot, arret, odo = controleur.robot, controleur.arret, controleur.odo
+    d_arret = controleur.epreuve.distance_arret_mm
+    v_croisiere = robot.vitesse_mm_s(commande)
+    arret.relacher()
+    odo.v_estimee = 0.0
+    filtre = FiltreFinal()
+    t0 = time.perf_counter()
+    for _ in range(5):                          # amorçage immobile
+        z = capteur.mesurer_mm()
+        t_s = time.perf_counter() - t0
+        filtre.mettre_a_jour(z, t_s, en_mouvement=False)
+        noter(journal, "amorcage", t_s, capteur, z, filtre)
+
+    v = 0.0                                     # vitesse de consigne (mm/s), après rampe
+    sortie = filtre.sortie
+    t_prec = t_depart = time.perf_counter()
+    try:
+        while time.perf_counter() - t_depart < DUREE_MAX_S:
+            z = capteur.mesurer_mm()
+            t_mesure = time.perf_counter()
+            dt = t_mesure - t_prec
+            t_prec = t_mesure
+            en_mouvement = v != 0.0 or abs(odo.v_estimee) > 1.0
+            sortie = filtre.mettre_a_jour(z, t_mesure - t0, en_mouvement=en_mouvement)
+            noter(journal, "roulage", t_mesure - t0, capteur, z, filtre)
+            cible = v
+            if sortie is not None:
+                cible = arret.limiter(sortie, v_croisiere, d_arret, odo.distance_glissement_mm())
+            acceleration = robot.deceleration_freinage_mm_s2
+            if robot.acceleration_montee_mm_s2 > 0.0 and abs(cible) > abs(v) and cible * v >= 0.0:
+                acceleration = robot.acceleration_montee_mm_s2
+            v = gd.move_toward(v, cible, acceleration * dt)
+            cmd = int(round(robot.commande_pour_vitesse(v)))
+            odo.estimer_vitesse(robot.vitesse_odometrie_mm_s(cmd if v >= 0.0 else -cmd), dt)
+            if cmd == 0:
+                bw.speed = 0
+                bw.stop()
+                if arret.arrete and v == 0.0:
+                    break
+            else:
+                bw.speed = cmd
+                bw.forward() if v > 0.0 else bw.backward()
+        else:
+            return None, None
+        return (None if sortie is None else sortie - CAPTEUR_AVANT_MM), time.perf_counter() - t_depart
+    finally:
+        bw.speed = 0
+        bw.stop()
+
+
 def main():
     p = argparse.ArgumentParser(description="Arrêt devant l'obstacle, ultrason seul")
     p.add_argument("-d", type=float, default=100.0, help="D_arret (mm), valeur de test 100")
@@ -134,13 +202,24 @@ def main():
     p.add_argument("--tr", type=float, default=0.0, help="temps de réaction du robot (s), à mesurer")
     p.add_argument("--compensation", action="store_true",
                    help="avance l'arrêt selon la vitesse estimée (AVANCE_ARRET_MM, config.py) ; garder --tr à 0")
+    p.add_argument("--freinage", action="store_true",
+                   help="freinage progressif de la simulation (ArretObstacle, rampe, odométrie du Controleur porté) ;"
+                        " ne pas combiner avec --tr ni --compensation")
     args = p.parse_args()
+    if args.freinage and (args.compensation or args.tr):
+        p.error("--freinage remplace --tr et --compensation")
     table = AVANCE_ARRET_MM if args.compensation else None
 
     reglages = reglages_ultrason()
     print(f"Correction utilisée : biais {reglages.biais_ultrason_mm} mm, gain {reglages.gain_ultrason}")
     if table:
         print(f"Compensation selon la vitesse (mm/s -> mm) : {table}")
+    controleur = controleur_arret(args.d) if args.freinage else None
+    if controleur:
+        r = controleur.robot
+        print(f"Freinage de la simulation : décélération {r.deceleration_freinage_mm_s2} mm/s² x marge "
+              f"{r.marge_freinage}, approche min {r.vitesse_approche_min_mm_s} mm/s, montée "
+              f"{r.acceleration_montee_mm_s2} mm/s², retard du moteur {r.constante_temps_moteur_s} s")
 
     f, w = ouvrir_csv("arret_ultrason", ["essai", "d_arret_mm", "commande_pct", "t_r_s", "biais_mm", "gain",
                                          "d_depart_mm", "d_filtree_au_stop_mm", "duree_s",
@@ -158,8 +237,11 @@ def main():
                     continue
                 print(f"  distance lue avant le départ : {d_depart:.0f} mm")
                 journal = []
-                d_stop, duree = un_essai(bw, capteur, args.d, args.v, args.tr, journal=journal,
-                                         table_avance=table)
+                if controleur:
+                    d_stop, duree = un_essai_freinage(bw, capteur, controleur, args.v, journal=journal)
+                else:
+                    d_stop, duree = un_essai(bw, capteur, args.d, args.v, args.tr, journal=journal,
+                                             table_avance=table)
                 attendre(1.0)   # le robot finit de glisser
                 distance_immobile(capteur, journal=journal, phase="apres_arret")
                 for ligne in journal:
@@ -176,7 +258,7 @@ def main():
                             f"{d_depart:.1f}", f"{d_stop:.1f}", f"{duree:.2f}",
                             "" if d_reelle is None else d_reelle,
                             "" if depassement is None else f"{depassement:.1f}",
-                            "table" if table else ""])
+                            "freinage" if controleur else "table" if table else ""])
                 f.flush()
                 if d_reelle is not None:
                     resultats.append(d_reelle)

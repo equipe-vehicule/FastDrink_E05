@@ -27,7 +27,7 @@ Obstacle droit devant, à environ 500 mm ; 5 essais à 100 mm (`-d`, `-n`). La p
 le gain lus dans `reglages_robot.json` (attendu : 13.4 et 0.971). Après chaque arrêt, saisir la distance à la règle
 depuis le capteur de ligne. Résultats dans `mesures/arret_ultrason_<date>.csv` ; chaque mesure du capteur (distances
 depuis la face du capteur) dans `mesures/arret_ultrason_journal_<date>.csv`. Résultats du 1er déc. gardés dans
-`mesures/` : séries de 17:19, 17:25, 17:42, 18:38, 18:39, 18:40, 18:50, 19:10, 19:18 et 19:29, journal à partir de 17:42.
+`mesures/` : séries de 17:19, 17:25, 17:42, 18:38, 18:39, 18:40, 18:50, 19:10, 19:18, 19:29, 19:51, 19:56, 19:59, 20:02 et 20:06, journal à partir de 17:42.
 
 Série du 1er déc., 17:25 (commande 30, `--tr` 0, 100 mm demandés) : 203, 90, 62, 97, 100 mm à la règle, soit 3 essais
 sur 5 dans la tolérance de ± 30 mm. Cause des deux écarts non connue ; le robot dévie un peu de sa trajectoire (effet
@@ -56,6 +56,28 @@ Vitesse plus élevée (même boîte, départ à environ 500 mm, 100 mm demandés
 | 19:10, `--tr` 0 | 40 | 222 mm/s | 91, 90, 83, 83, 95 | 88,4 |
 | 19:18, `--tr` 0 | 50 | 299 mm/s | 70, 75, 70, 75, 75 | 73,0 |
 | 19:29, `--tr 0.05` | 40 | 224 mm/s | 100, 100, 97, 95, 100 | 98,4 |
+| 19:51, `--compensation` | 30 | 143 mm/s | 100, 100, 100, 95, 103 | 99,6 |
+| 19:56, `--compensation` | 40 | 222 mm/s | 85, 110, 100, 100, 105 | 100,0 |
+| 19:59, `--compensation` | 40 | 218 mm/s | 95, 100, 105, 100, 105 | 101,0 |
+| 20:02, `--compensation`, **150 mm demandés** | 40 | 222 mm/s | 147, 147, 146, 145, 150 | 147,0 |
+| 20:06, `--compensation`, **bille dans la cuvette** | 40 | — | 95, 101, 100 | 98,7 |
+
+Série de 20:06 (bille) : arrêt juste, mais **à chaque essai la bille sort de la cuvette** ; elle n'est retenue que par
+le capteur ultrason placé devant (selon Mehdi ; sans lui, elle tomberait). L'arrêt d'un coup (moteurs coupés à
+220 mm/s, robot arrêté en 15 à 25 mm) est trop brusque pour la bille.
+
+D'où l'option `--freinage` (1er déc.) : **les mêmes algorithmes que la simulation**, appelés depuis le code porté
+(`ArretObstacle.limiter`, rampe de la vitesse de consigne et odométrie du `Controleur`, réglages de
+`reglages_algorithmes.json` et `reglages_robot.json` comme `conduire.py arret`). Freinage à décélération constante
+(500 mm/s² × 0,6), vitesse d'approche minimale 32 mm/s, recul si arrêté trop près. Seule différence voulue : la
+distance est filtrée par `FiltreFinal`. Testé sur PC seulement (faux robot avec le retard de 0,26 s de la
+simulation). À essayer avec la bille :
+```
+python3 mesures/essai_arret_ultrason.py -v 40 --freinage -n 3
+```
+À savoir : le retard du moteur de la simulation (`constante_temps_moteur_s` 0,26 s, provisoire) prévoit environ
+57 mm de roue libre à 220 mm/s ; le robot s'arrête en 15 à 25 mm (journaux du 1er déc.). L'arrêt risque donc d'être
+un peu tôt ; valeur à remesurer.
 
 Toutes dans la tolérance, mais à la commande 50 sans compensation, à la limite (25 à 30 mm). Le dépassement croît plus
 vite que la vitesse (3,0 ; 11,6 ; 27,0 mm) : un `t_r` fixe ne suffit pas. Au démarrage, toujours 4 rejets au plus.
@@ -65,6 +87,10 @@ estimée par le filtre (`AVANCE_ARRET_MM`, `config.py`) ; garder `--tr` à 0. À
 python3 mesures/essai_arret_ultrason.py -v 30 --compensation
 python3 mesures/essai_arret_ultrason.py -v 40 --compensation
 ```
+Résultat (19:51, 19:56, 19:59) : 15 sur 15 dans la tolérance. Commande 40, 10 essais : moyenne 100,5 mm, de 85 à
+110 mm ; la reprise de 19:59 est resserrée (95 à 105), l'essai à 85 mm de 19:56 semble isolé (cause non connue).
+Au démarrage, toujours 4 rejets au plus. À 19:59, essai 4 : au repos après l'arrêt, le capteur lit de 55 à 90 mm
+(brut) pour 100 mm à la règle (environ 130 mm depuis le capteur) ; écho parasite probable, sans effet sur l'arrêt.
 
 Bilan du 1er déc. (22 essais en roulant) : 20 dans la tolérance, écart médian 3 mm. **À refaire avec l'obstacle réel
 de 75 mm de large** (pas disponible le 1er déc.) ; `t_r` non mesuré.

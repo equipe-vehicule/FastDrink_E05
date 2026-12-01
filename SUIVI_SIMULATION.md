@@ -6,7 +6,8 @@ Mis à jour le 20 novembre 2026 (corrections de l'audit : obstacles debout seule
 
 ### Mise à jour du 1er décembre (branche essai/ultrason)
 
-- **Arrêt à l'ultrason seul, essayé sur le robot** (D_arret de test 100 mm, commande 30, `--tr` 0, sans suivi de ligne) : 11 essais en roulant, **9 dans la tolérance de ± 30 mm**, écart médian 5 mm, pires écarts +103 et −38 mm (même série, sans journal, cause non connue) ; dernière série 5/5 (92 à 97 mm). **Limite : boîte d'essai de 175 × 140 mm (supposé largeur × hauteur), alors que l'obstacle de l'épreuve fait 75 × 114 mm ; pas de petite boîte disponible. Reste : refaire avec l'obstacle réel, mesurer `t_r`.** Détail : `code_picar/ESSAIS_ROBOT.md`.
+- **Arrêt à l'ultrason seul, essayé sur le robot** (D_arret de test 100 mm, commande 30, `--tr` 0, sans suivi de ligne) : 11 essais en roulant, **9 dans la tolérance de ± 30 mm**, écart médian 5 mm, pires écarts +103 et −38 mm (même série, sans journal, cause non connue) ; dernière série 5/5 (92 à 97 mm). **Limite : boîte d'essai de 175 × 140 mm (supposé largeur × hauteur), alors que l'obstacle de l'épreuve fait 75 × 114 mm ; pas de petite boîte disponible. Reste : refaire avec l'obstacle réel, vérifier `t_r`.** Détail : `code_picar/ESSAIS_ROBOT.md`.
+- **Décision de Mehdi : `FiltreFinal` pour l'arrêt devant l'obstacle** (meilleur que `mediane_kalman` sur le journal réel). Simulation et `conduire.py` inchangés (`mediane_kalman`), à revoir après les essais de suivi de ligne. `t_r` estimé à environ 0,07 s, non vérifié.
 
 ### Mise à jour du 30 novembre (branche essai/materiel)
 

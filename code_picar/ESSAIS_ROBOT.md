@@ -44,7 +44,16 @@ Bilan du 1er déc. (11 essais en roulant) : 9 dans la tolérance, écart médian
 75 mm de large** (pas disponible le 1er déc.) ; `t_r` non mesuré.
 
 Filtre retenu au livrable du 10 nov. : Kalman avec arrêt programmé en mouvement, médiane + exponentiel à
-l'arrêt (`FiltreFinal`) ; `conduire.py` en utilise un autre. Temps de réaction `--tr` : 0 par défaut (hypothèse).
+l'arrêt (`FiltreFinal`) ; `conduire.py` en utilise un autre.
+
+**Décision de Mehdi, 1er déc. : `FiltreFinal` pour l'arrêt devant l'obstacle.** Rejeu du journal de 17:42 (5 approches,
+175 mesures, écart à une droite ajustée sur ces mêmes mesures, pas une référence indépendante) : écart type 2,8 mm et
+pire 7,8 mm, contre 4,9 et 13,1 mm pour `mediane_kalman`. Vitesse presque constante seulement : pas essayé pendant un
+freinage progressif. `conduire.py` et la simulation ne sont pas changés (à revoir après le suivi de ligne).
+
+Temps de réaction `--tr` : 0 par défaut. **Estimé à environ 0,07 s, non vérifié** : après la commande d'arrêt, le
+capteur voit encore 9,8 mm de parcours en moyenne (2 à 13,5 mm), à 147 mm/s. Au repos, il lit environ 5 mm de moins que
+la règle : à la commande 30, `--tr 0.07` devrait donner environ 105 mm à la règle au lieu de 95.
 Ajout du 1er déc. au filtre du rapport : garde de vitesse (si |v estimée| > 655 mm/s, le Kalman repart de la mesure),
 contre les faux arrêts sur écho parasite. Testée sur PC seulement.
 

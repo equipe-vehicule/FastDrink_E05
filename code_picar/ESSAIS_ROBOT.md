@@ -27,7 +27,7 @@ Obstacle droit devant, à environ 500 mm ; 5 essais à 100 mm (`-d`, `-n`). La p
 le gain lus dans `reglages_robot.json` (attendu : 13.4 et 0.971). Après chaque arrêt, saisir la distance à la règle
 depuis le capteur de ligne. Résultats dans `mesures/arret_ultrason_<date>.csv` ; chaque mesure du capteur (distances
 depuis la face du capteur) dans `mesures/arret_ultrason_journal_<date>.csv`. Résultats du 1er déc. gardés dans
-`mesures/` : séries de 17:19, 17:25 et 17:42, journal pour celle de 17:42 seulement.
+`mesures/` : séries de 17:19, 17:25, 17:42 et 18:40, journal pour celles de 17:42 et 18:40 seulement.
 
 Série du 1er déc., 17:25 (commande 30, `--tr` 0, 100 mm demandés) : 203, 90, 62, 97, 100 mm à la règle, soit 3 essais
 sur 5 dans la tolérance de ± 30 mm. Cause des deux écarts non connue ; le robot dévie un peu de sa trajectoire (effet
@@ -40,8 +40,13 @@ Kalman (5 le feraient repartir) ; vitesse réelle environ 147 mm/s à la command
 le capteur lit en moyenne 5 mm de moins que la règle. Le robot dévie à gauche ou à droite selon son placement
 (robot toujours placé le plus droit possible ; incertitudes de placement, de mécanique et de mesure non séparées).
 
-Bilan du 1er déc. (11 essais en roulant) : 9 dans la tolérance, écart médian 5 mm. **À refaire avec l'obstacle réel de
-75 mm de large** (pas disponible le 1er déc.) ; `t_r` non mesuré.
+Série du 1er déc., 18:40 (mêmes réglages, `--tr` 0, même boîte, départ à environ 500 mm) : 96, 96, 100, 100, 98 mm,
+5 sur 5 (moyenne 98,0). Aucun écho manqué ; au démarrage, de nouveau jusqu'à 4 rejets de suite. Au repos après l'arrêt,
+le capteur lit de 3 à 19 mm de moins que la règle. Rejeu du journal : écart type 2,0 mm (`FiltreFinal`) contre 4,6 mm
+(`mediane_kalman`).
+
+Bilan du 1er déc. (16 essais en roulant) : 14 dans la tolérance, écart médian 3,5 mm. **À refaire avec l'obstacle réel
+de 75 mm de large** (pas disponible le 1er déc.) ; `t_r` non mesuré.
 
 Filtre retenu au livrable du 10 nov. : Kalman avec arrêt programmé en mouvement, médiane + exponentiel à
 l'arrêt (`FiltreFinal`) ; `conduire.py` en utilise un autre.
@@ -54,6 +59,8 @@ freinage progressif. `conduire.py` et la simulation ne sont pas changés (à rev
 Temps de réaction `--tr` : 0 par défaut. **Estimé à environ 0,07 s, non vérifié** : après la commande d'arrêt, le
 capteur voit encore 9,8 mm de parcours en moyenne (2 à 13,5 mm), à 147 mm/s. Au repos, il lit environ 5 mm de moins que
 la règle : à la commande 30, `--tr 0.07` devrait donner environ 105 mm à la règle au lieu de 95.
+Avec la série de 18:40 (10 essais avec journal), l'estimation reste incertaine : environ 0,07 s d'après le capteur,
+environ 0,02 s d'après la règle (arrêt en moyenne 3,4 mm sous la distance prévue à la commande). `--tr` reste à 0.
 Ajout du 1er déc. au filtre du rapport : garde de vitesse (si |v estimée| > 655 mm/s, le Kalman repart de la mesure),
 contre les faux arrêts sur écho parasite. Testée sur PC seulement.
 

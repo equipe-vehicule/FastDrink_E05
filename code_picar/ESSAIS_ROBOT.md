@@ -217,6 +217,22 @@ dans cette zone incertaine (13,6 calculé ; 40 mm/s → 14,5). **Appliquée le 1
 7 traces) : les 7 cas des traces réussissent en simulation ; tests Python : 861 réussis. Simulation non validée au-delà
 de ces 7 cas (banc complet non relancé).
 
+**Zone incertaine, 21:57** (`ralentissement_20261201_215725.csv` : 40 → 13, 2 essais ; `_215750.csv` : 40 → 14,
+2 essais ; 1,5 s à la commande basse). Le robot **roule encore** à 13 et 14 % après un freinage depuis 40 %, mais plus
+lentement que la table. Vitesse lue sur la pente de 0,4 à 1,4 s après la bascule (environ 16 points ; la régression sur
+les 0,4 dernières seconde, 7 points, donne 8 à 20 mm/s et reste trop bruitée à ces vitesses) :
+
+| Commande | Essai 1 | Essai 2 | Table appliquée |
+|---|---|---|---|
+| 13 % | 653 → 633 mm : ≈ 20 mm/s | 651 → 635 mm : ≈ 16 mm/s | 26,4 mm/s |
+| 14 % | 649 → 621 mm : ≈ 28 mm/s | 652 → 627 mm : ≈ 25 mm/s | 35,2 mm/s |
+
+Lecture : la table surestime la vitesse d'environ 25 à 35 % à 13-14 % ; la zone morte est donc sous 13 (entre 10 et 13).
+Conséquence : la vitesse d'approche minimale (32 mm/s → commande 13,6) donnerait environ 20 à 25 mm/s réels, plus lent
+que prévu mais le robot avance. Non mesuré : démarrage depuis l'arrêt à ces commandes (le frottement statique peut
+l'empêcher). Points [13, 18] et [14, 26] (moyennes) ajoutés à la table le 1er déc. (décision de Mehdi) ; la vitesse
+d'approche minimale (32 mm/s) correspond maintenant à la commande 14,3.
+
 Toutes dans la tolérance, mais à la commande 50 sans compensation, à la limite (25 à 30 mm). Le dépassement croît plus
 vite que la vitesse (3,0 ; 11,6 ; 27,0 mm) : un `t_r` fixe ne suffit pas. Au démarrage, toujours 4 rejets au plus.
 D'où l'option `--compensation` (1er déc.) : l'arrêt est avancé du dépassement mesuré, interpolé selon la vitesse

@@ -21,8 +21,9 @@ DOSSIER_MESURES = os.path.dirname(os.path.abspath(__file__))   # les CSV sont é
 VITESSE_DEFAUT = 30   # % de commande : basse, pour qu'une erreur ne casse rien (choix de prudence)
 
 # Vitesse mesurée le 1er déc. (mesure_ralentissement.py, ESSAIS_ROBOT.md ; commande % -> m/s), même table que
-# table_vitesse_mm_s de reglages_robot.json. Le robot s'arrête à 10 % ; zone morte entre 10 et 15 % (non mesurée).
-TABLE_VITESSE = [(10, 0.0), (15, 0.044), (20, 0.071), (25, 0.106), (30, 0.129), (35, 0.191), (40, 0.237),
+# table_vitesse_mm_s de reglages_robot.json. Le robot s'arrête à 10 % et roule à 13 % (en ralentissant) ;
+# zone morte entre 10 et 13 %.
+TABLE_VITESSE = [(10, 0.0), (13, 0.018), (14, 0.026), (15, 0.044), (20, 0.071), (25, 0.106), (30, 0.129), (35, 0.191), (40, 0.237),
                  (45, 0.245), (50, 0.277), (60, 0.375), (80, 0.537), (100, 0.635)]
 
 

@@ -17,6 +17,7 @@ face du CAPTEUR (avant du robot = CAPTEUR_AVANT_MM de moins).
     python3 mesures/essai_arret_ultrason.py -d 150 -n 3
     python3 mesures/essai_arret_ultrason.py -v 40 --compensation   # arrêt avancé selon la vitesse estimée
     python3 mesures/essai_arret_ultrason.py -v 40 --freinage       # freinage progressif de la simulation (bille)
+    python3 mesures/essai_arret_ultrason.py -v 40 --freinage --tau 0.08   # retard du moteur remplacé pour l'essai
 
 Obstacle droit devant, à au moins 500 mm. Ctrl+C = arrêt immédiat.
 """
@@ -129,10 +130,15 @@ def un_essai(bw, capteur, d_arret, vitesse, t_r=0.0, journal=None, table_avance=
         bw.stop()
 
 
-def controleur_arret(d_arret):
+def controleur_arret(d_arret, tau=None):
     """Contrôleur porté de la simulation, réglé comme pour `conduire.py arret` (reglages_algorithmes.json, puis
-    reglages_robot.json, D_arret imposé). Seuls ses réglages et ses modules robot, arret et odo servent ici."""
-    return creer_controleur("arret", d_arret)
+    reglages_robot.json, D_arret imposé). Seuls ses réglages et ses modules robot, arret et odo servent ici.
+    tau (s) : remplace constante_temps_moteur_s POUR CET ESSAI seulement (le JSON, partagé avec la simulation,
+    n'est pas modifié) ; l'odométrie lit la même valeur."""
+    controleur = creer_controleur("arret", d_arret)
+    if tau is not None:
+        controleur.robot.constante_temps_moteur_s = tau
+    return controleur
 
 
 def un_essai_freinage(bw, capteur, controleur, commande, journal=None):
@@ -205,16 +211,21 @@ def main():
     p.add_argument("--freinage", action="store_true",
                    help="freinage progressif de la simulation (ArretObstacle, rampe, odométrie du Controleur porté) ;"
                         " ne pas combiner avec --tr ni --compensation")
+    p.add_argument("--tau", type=float, default=None,
+                   help="avec --freinage : retard du moteur (s) pour cet essai, à la place de constante_temps_moteur_s"
+                        " de reglages_robot.json (fichier non modifié)")
     args = p.parse_args()
     if args.freinage and (args.compensation or args.tr):
         p.error("--freinage remplace --tr et --compensation")
+    if args.tau is not None and (not args.freinage or args.tau <= 0.0):
+        p.error("--tau s'utilise avec --freinage et doit être > 0")
     table = AVANCE_ARRET_MM if args.compensation else None
 
     reglages = reglages_ultrason()
     print(f"Correction utilisée : biais {reglages.biais_ultrason_mm} mm, gain {reglages.gain_ultrason}")
     if table:
         print(f"Compensation selon la vitesse (mm/s -> mm) : {table}")
-    controleur = controleur_arret(args.d) if args.freinage else None
+    controleur = controleur_arret(args.d, args.tau) if args.freinage else None
     if controleur:
         r = controleur.robot
         print(f"Freinage de la simulation : décélération {r.deceleration_freinage_mm_s2} mm/s² x marge "
@@ -258,7 +269,7 @@ def main():
                             f"{d_depart:.1f}", f"{d_stop:.1f}", f"{duree:.2f}",
                             "" if d_reelle is None else d_reelle,
                             "" if depassement is None else f"{depassement:.1f}",
-                            "freinage" if controleur else "table" if table else ""])
+                            f"freinage tau {controleur.robot.constante_temps_moteur_s}" if controleur else "table" if table else ""])
                 f.flush()
                 if d_reelle is not None:
                     resultats.append(d_reelle)

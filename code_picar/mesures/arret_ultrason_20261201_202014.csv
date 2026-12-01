@@ -1,0 +1,4 @@
+essai,d_arret_mm,commande_pct,t_r_s,biais_mm,gain,d_depart_mm,d_filtree_au_stop_mm,duree_s,d_reelle_regle_mm,depassement_mm,compensation
+1,100.0,40,0.0,13.4,0.971,497.7,120.7,2.36,125.0,-25.0,freinage
+2,100.0,40,0.0,13.4,0.971,494.7,113.0,2.30,130.0,-30.0,freinage
+3,100.0,40,0.0,13.4,0.971,496.6,121.4,2.36,125.0,-25.0,freinage

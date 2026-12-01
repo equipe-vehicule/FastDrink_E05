@@ -186,3 +186,26 @@ def test_freinage_progressif_avant_l_arret(monkeypatch):
     assert avant[-1] < 60.0                       # dernière consigne avant l'arrêt : basse (32 mm/s visés)
     pas_max = controleur.robot.deceleration_freinage_mm_s2 * 0.062 + 10.0   # rampe + arrondi de la commande
     assert all(a - b <= pas_max for a, b in zip(avant, avant[1:]))
+
+
+def test_tau_remplace_le_retard_du_moteur_pour_l_essai():
+    controleur = essai.controleur_arret(100.0, tau=0.08)
+    assert controleur.robot.constante_temps_moteur_s == pytest.approx(0.08)
+    controleur.odo.v_estimee = 100.0
+    assert controleur.odo.distance_glissement_mm() == pytest.approx(8.0)   # l'odométrie lit la même valeur
+    assert essai.controleur_arret(100.0).robot.constante_temps_moteur_s != pytest.approx(0.08)  # JSON inchangé
+
+
+def test_freinage_avec_tau_court_s_arrete_a_d_arret(monkeypatch):
+    horloge = Horloge()
+    monkeypatch.setattr(essai, "time", horloge)
+    controleur = essai.controleur_arret(100.0, tau=0.08)
+    moteur = MoteurTable(controleur.robot)                 # moteur réel au retard court (0,08 s)
+    reglages = essai.ReglagesRobot()
+    reglages.gain_ultrason, reglages.biais_ultrason_mm = 0.971, 13.4
+    brut = BrutSuit(horloge, moteur)
+    essai.un_essai_freinage(moteur, essai.CapteurCorrige(brut, reglages), controleur, 40)
+    for _ in range(20):
+        brut.mesurer_mm()
+
+    assert brut.d - essai.CAPTEUR_AVANT_MM == pytest.approx(100.0, abs=10.0)

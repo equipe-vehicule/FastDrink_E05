@@ -15,6 +15,7 @@ face du CAPTEUR (avant du robot = CAPTEUR_AVANT_MM de moins).
 
     python3 mesures/essai_arret_ultrason.py              # 5 essais, D_arret 100 mm, commande 30 %
     python3 mesures/essai_arret_ultrason.py -d 150 -n 3
+    python3 mesures/essai_arret_ultrason.py -v 40 --compensation   # arrêt avancé selon la vitesse estimée
 
 Obstacle droit devant, à au moins 500 mm. Ctrl+C = arrêt immédiat.
 """
@@ -24,7 +25,7 @@ import time
 from commun import robot, ouvrir_csv, demander_mm, VITESSE_DEFAUT, attendre
 from mesure_arret import DUREE_MAX_S
 from fastdrink.capteurs import Ultrason
-from fastdrink.config import CAPTEUR_AVANT_MM, ULTRASON_PERIODE_MIN_S
+from fastdrink.config import AVANCE_ARRET_MM, CAPTEUR_AVANT_MM, ULTRASON_PERIODE_MIN_S
 from fastdrink.conduite.reglages import ReglagesRobot, lire_reglages_robot
 from fastdrink.filtres import FiltreFinal
 
@@ -75,9 +76,22 @@ def distance_immobile(capteur, n=10, journal=None, phase="immobile"):
     return None if sortie is None else sortie - CAPTEUR_AVANT_MM
 
 
-def un_essai(bw, capteur, d_arret, vitesse, t_r=0.0, journal=None):
+def avance_arret_mm(v_mm_s, table):
+    """Avance de l'arrêt (mm) pour la vitesse |v_mm_s|, interpolée dans table [(vitesse, avance), ...] croissante.
+    Au-delà du dernier point : dernière valeur."""
+    v = abs(v_mm_s)
+    if v >= table[-1][0]:
+        return table[-1][1]
+    for (v0, a0), (v1, a1) in zip(table, table[1:]):
+        if v <= v1:
+            return a0 + (a1 - a0) * (v - v0) / (v1 - v0)
+    return table[0][1]
+
+
+def un_essai(bw, capteur, d_arret, vitesse, t_r=0.0, journal=None, table_avance=None):
     """Avance puis arrêt programmé. Renvoie (distance avant estimée à la commande d'arrêt, durée),
-    ou (None, None) si D_arret n'est pas atteinte en DUREE_MAX_S."""
+    ou (None, None) si D_arret n'est pas atteinte en DUREE_MAX_S.
+    table_avance : si donnée, l'arrêt est avancé de avance_arret_mm(vitesse estimée) (compensation du glissement)."""
     filtre = FiltreFinal()
     cible = d_arret + CAPTEUR_AVANT_MM          # le filtre travaille en distance depuis le capteur
     t0 = time.perf_counter()
@@ -98,7 +112,8 @@ def un_essai(bw, capteur, d_arret, vitesse, t_r=0.0, journal=None):
             noter(journal, "roulage", t_mesure - t0, capteur, z, filtre)
             if sortie is None:
                 continue
-            delai = filtre.delai_avant(cible, ULTRASON_PERIODE_MIN_S + t_r)
+            avance = 0.0 if table_avance is None else avance_arret_mm(filtre.vitesse(), table_avance)
+            delai = filtre.delai_avant(cible + avance, ULTRASON_PERIODE_MIN_S + t_r)
             if delai is None:
                 continue
             attente = max(delai - t_r, 0.0)
@@ -117,14 +132,19 @@ def main():
     p.add_argument("-n", type=int, default=5, help="nombre d'essais")
     p.add_argument("-v", type=int, default=VITESSE_DEFAUT, help="commande moteur (%%)")
     p.add_argument("--tr", type=float, default=0.0, help="temps de réaction du robot (s), à mesurer")
+    p.add_argument("--compensation", action="store_true",
+                   help="avance l'arrêt selon la vitesse estimée (AVANCE_ARRET_MM, config.py) ; garder --tr à 0")
     args = p.parse_args()
+    table = AVANCE_ARRET_MM if args.compensation else None
 
     reglages = reglages_ultrason()
     print(f"Correction utilisée : biais {reglages.biais_ultrason_mm} mm, gain {reglages.gain_ultrason}")
+    if table:
+        print(f"Compensation selon la vitesse (mm/s -> mm) : {table}")
 
     f, w = ouvrir_csv("arret_ultrason", ["essai", "d_arret_mm", "commande_pct", "t_r_s", "biais_mm", "gain",
                                          "d_depart_mm", "d_filtree_au_stop_mm", "duree_s",
-                                         "d_reelle_regle_mm", "depassement_mm"])
+                                         "d_reelle_regle_mm", "depassement_mm", "compensation"])
     fj, wj = ouvrir_csv("arret_ultrason_journal", ["essai"] + COLONNES_JOURNAL)
     resultats = []
     try:
@@ -138,7 +158,8 @@ def main():
                     continue
                 print(f"  distance lue avant le départ : {d_depart:.0f} mm")
                 journal = []
-                d_stop, duree = un_essai(bw, capteur, args.d, args.v, args.tr, journal=journal)
+                d_stop, duree = un_essai(bw, capteur, args.d, args.v, args.tr, journal=journal,
+                                         table_avance=table)
                 attendre(1.0)   # le robot finit de glisser
                 distance_immobile(capteur, journal=journal, phase="apres_arret")
                 for ligne in journal:
@@ -154,7 +175,8 @@ def main():
                 w.writerow([i, args.d, args.v, args.tr, reglages.biais_ultrason_mm, reglages.gain_ultrason,
                             f"{d_depart:.1f}", f"{d_stop:.1f}", f"{duree:.2f}",
                             "" if d_reelle is None else d_reelle,
-                            "" if depassement is None else f"{depassement:.1f}"])
+                            "" if depassement is None else f"{depassement:.1f}",
+                            "table" if table else ""])
                 f.flush()
                 if d_reelle is not None:
                     resultats.append(d_reelle)

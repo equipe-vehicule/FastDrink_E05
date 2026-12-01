@@ -27,7 +27,7 @@ Obstacle droit devant, à environ 500 mm ; 5 essais à 100 mm (`-d`, `-n`). La p
 le gain lus dans `reglages_robot.json` (attendu : 13.4 et 0.971). Après chaque arrêt, saisir la distance à la règle
 depuis le capteur de ligne. Résultats dans `mesures/arret_ultrason_<date>.csv` ; chaque mesure du capteur (distances
 depuis la face du capteur) dans `mesures/arret_ultrason_journal_<date>.csv`. Résultats du 1er déc. gardés dans
-`mesures/` : séries de 17:19, 17:25, 17:42, 18:38, 18:39, 18:40 et 18:50, journal à partir de 17:42.
+`mesures/` : séries de 17:19, 17:25, 17:42, 18:38, 18:39, 18:40, 18:50, 19:10, 19:18 et 19:29, journal à partir de 17:42.
 
 Série du 1er déc., 17:25 (commande 30, `--tr` 0, 100 mm demandés) : 203, 90, 62, 97, 100 mm à la règle, soit 3 essais
 sur 5 dans la tolérance de ± 30 mm. Cause des deux écarts non connue ; le robot dévie un peu de sa trajectoire (effet
@@ -48,6 +48,23 @@ le capteur lit de 3 à 19 mm de moins que la règle. Rejeu du journal : écart t
 Départ rapproché (environ 250 mm, mêmes réglages) : à 18:50, 95, 97, 100, 98, 99 mm, 5 sur 5 (moyenne 97,8) ; à 18:38,
 un essai à 97 mm (à 18:39, un essai sans distance saisie à la règle, non compté). L'arrêt arrive environ 1,1 s après le
 départ, pendant que le filtre se cale : jusqu'à 4 rejets de suite (5 le feraient repartir).
+
+Vitesse plus élevée (même boîte, départ à environ 500 mm, 100 mm demandés) :
+
+| Série | Commande | Vitesse (pente des mesures) | Règle (mm) | Moyenne |
+|---|---|---|---|---|
+| 19:10, `--tr` 0 | 40 | 222 mm/s | 91, 90, 83, 83, 95 | 88,4 |
+| 19:18, `--tr` 0 | 50 | 299 mm/s | 70, 75, 70, 75, 75 | 73,0 |
+| 19:29, `--tr 0.05` | 40 | 224 mm/s | 100, 100, 97, 95, 100 | 98,4 |
+
+Toutes dans la tolérance, mais à la commande 50 sans compensation, à la limite (25 à 30 mm). Le dépassement croît plus
+vite que la vitesse (3,0 ; 11,6 ; 27,0 mm) : un `t_r` fixe ne suffit pas. Au démarrage, toujours 4 rejets au plus.
+D'où l'option `--compensation` (1er déc.) : l'arrêt est avancé du dépassement mesuré, interpolé selon la vitesse
+estimée par le filtre (`AVANCE_ARRET_MM`, `config.py`) ; garder `--tr` à 0. À vérifier sur le robot :
+```
+python3 mesures/essai_arret_ultrason.py -v 30 --compensation
+python3 mesures/essai_arret_ultrason.py -v 40 --compensation
+```
 
 Bilan du 1er déc. (22 essais en roulant) : 20 dans la tolérance, écart médian 3 mm. **À refaire avec l'obstacle réel
 de 75 mm de large** (pas disponible le 1er déc.) ; `t_r` non mesuré.

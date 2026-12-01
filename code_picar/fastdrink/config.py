@@ -14,6 +14,12 @@ CAPTEUR_AVANT_MM = 30.0        # face du capteur -> avant du robot (= capteur de
 # Alias gardé pour ne pas casser ultrasonic_stop_test.py et essai_ultrason.py (Sarah, 12 nov.) : même grandeur.
 ULTRASONIC_OFFSET = CAPTEUR_AVANT_MM
 
+# Avance de l'arrêt devant l'obstacle selon la vitesse (mm/s -> mm), PROVISOIRE : dépassement moyen à la règle,
+# arrêt à l'ultrason seul sans compensation (1er déc., boîte de 175 mm, 100 mm demandés) : commande 30 -> 147 mm/s,
+# 3,0 mm ; commande 40 -> 222 mm/s, 11,6 mm ; commande 50 -> 299 mm/s, 27,0 mm. Point (0, 0) supposé (robot arrêté).
+# Entre deux points : interpolation linéaire ; au-delà de 299 mm/s : dernier point (non mesuré).
+AVANCE_ARRET_MM = [(0.0, 0.0), (147.0, 3.0), (222.0, 11.6), (299.0, 27.0)]
+
 # Géométrie du train avant (ajout de Sarah, 12 nov., venu de main)
 FW_WHEEL_OFFSET = 21           # décalage des roues avant ; essais sur le robot le 19 nov. (17, 18, 23 écartés)
 # À vérifier sur le robot avec verifier_materiel.py. HYPOTHÈSES : angle > 90 = vers la droite (convention de la

@@ -7,7 +7,7 @@ Mis à jour le 20 novembre 2026 (corrections de l'audit : obstacles debout seule
 ### Mise à jour du 1er décembre (branche essai/ultrason)
 
 - **Arrêt à l'ultrason seul, essayé sur le robot** (D_arret de test 100 mm, commande 30, `--tr` 0, sans suivi de ligne) : 22 essais en roulant (départs à environ 500 et 250 mm), **20 dans la tolérance de ± 30 mm**, écart médian 3 mm, pires écarts +103 et −38 mm (même série, sans journal, cause non connue) ; 16/16 depuis celle de 17:42 (92 à 100 mm). **Limite : boîte d'essai de 175 × 140 mm (supposé largeur × hauteur), alors que l'obstacle de l'épreuve fait 75 × 114 mm ; pas de petite boîte disponible. Reste : refaire avec l'obstacle réel, vérifier `t_r`.** Détail : `code_picar/ESSAIS_ROBOT.md`.
-- **Décision de Mehdi : `FiltreFinal` pour l'arrêt devant l'obstacle** (meilleur que `mediane_kalman` sur le journal réel). Simulation et `conduire.py` inchangés (`mediane_kalman`), à revoir après les essais de suivi de ligne. `t_r` incertain (0,02 à 0,07 s selon la référence), laissé à 0.
+- **Décision de Mehdi : `FiltreFinal` pour l'arrêt devant l'obstacle** (meilleur que `mediane_kalman` sur le journal réel). Simulation et `conduire.py` inchangés (`mediane_kalman`), à revoir après les essais de suivi de ligne. `t_r` incertain (0,02 à 0,07 s selon la référence), laissé à 0. Plus vite (commande 40 puis 50, 222 et 299 mm/s) : dépassement de 11,6 puis 27,0 mm, toujours dans la tolérance ; compensation selon la vitesse ajoutée (`--compensation`, à vérifier sur le robot). Le glissement de 0,26 s de la simulation est trop grand pour l'arrêt (`MESURES_ROBOT.md`).
 
 ### Mise à jour du 30 novembre (branche essai/materiel)
 

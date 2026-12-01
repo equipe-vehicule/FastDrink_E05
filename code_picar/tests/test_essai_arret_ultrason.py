@@ -82,6 +82,23 @@ def test_journal_ne_change_pas_l_arret(monkeypatch):
     assert avec == sans
 
 
+def test_avance_interpolee_dans_la_table():
+    table = [(0.0, 0.0), (150.0, 3.0), (222.0, 12.0)]
+    assert essai.avance_arret_mm(150.0, table) == pytest.approx(3.0)
+    assert essai.avance_arret_mm(186.0, table) == pytest.approx(7.5)
+    assert essai.avance_arret_mm(-186.0, table) == pytest.approx(7.5)   # vitesse du filtre < 0 en approche
+    assert essai.avance_arret_mm(400.0, table) == pytest.approx(12.0)   # au-delà : dernier point
+
+
+def test_compensation_avance_l_arret(monkeypatch):
+    moteur, _, capteur = monter(monkeypatch)
+    sans, _ = essai.un_essai(moteur, capteur, 100.0, 30)
+    moteur, _, capteur = monter(monkeypatch)
+    avec, _ = essai.un_essai(moteur, capteur, 100.0, 30, table_avance=[(0.0, 20.0), (1000.0, 20.0)])
+
+    assert avec - sans == pytest.approx(20.0, abs=3.0)
+
+
 def test_journal_apres_arret(monkeypatch):
     _, _, capteur = monter(monkeypatch)
     journal = []

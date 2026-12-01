@@ -35,7 +35,8 @@ from fastdrink.filtres import FiltreFinal
 from fastdrink.robot.boucle import creer_controleur
 
 
-COLONNES_JOURNAL = ["phase", "t_s", "brut_mm", "corrige_mm", "filtre_capteur_mm", "v_mm_s", "acceptee"]
+COLONNES_JOURNAL = ["phase", "t_s", "brut_mm", "corrige_mm", "filtre_capteur_mm", "v_mm_s", "acceptee",
+                    "cible_mm_s", "consigne_mm_s", "commande"]   # 3 dernières : --freinage seulement, vides sinon
 
 
 def noter(journal, phase, t_s, capteur, z, filtre):
@@ -44,7 +45,8 @@ def noter(journal, phase, t_s, capteur, z, filtre):
         return
     journal.append({"phase": phase, "t_s": t_s, "brut_mm": capteur.dernier_brut, "corrige_mm": z,
                     "filtre_capteur_mm": filtre.sortie, "v_mm_s": filtre.vitesse(),
-                    "acceptee": int(filtre.filtre_b.derniere_mesure_acceptee)})
+                    "acceptee": int(filtre.filtre_b.derniere_mesure_acceptee),
+                    "cible_mm_s": None, "consigne_mm_s": None, "commande": None})
 
 
 class CapteurCorrige:
@@ -187,6 +189,8 @@ def un_essai_freinage(bw, capteur, controleur, commande, journal=None, sigma_a=N
             v = gd.move_toward(v, cible, acceleration * dt)
             cmd = int(round(robot.commande_pour_vitesse(v)))     # signée, comme Controleur._commande_envoyee
             odo.estimer_vitesse(robot.vitesse_odometrie_mm_s(cmd), dt)
+            if journal is not None:                             # cible de limiter, consigne après rampe, commande
+                journal[-1].update(cible_mm_s=cible, consigne_mm_s=v, commande=cmd)
             if cmd == 0:
                 bw.speed = 0
                 bw.stop()

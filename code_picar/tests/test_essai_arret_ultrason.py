@@ -224,6 +224,27 @@ def test_freinage_avec_tau_court_s_arrete_a_d_arret(monkeypatch):
     assert brut.d - essai.CAPTEUR_AVANT_MM == pytest.approx(100.0, abs=10.0)
 
 
+def test_journal_du_freinage_note_cible_consigne_et_commande(monkeypatch):
+    """Chaque mesure du roulage porte la cible de limiter, la vitesse de consigne (après rampe) et la commande signée
+    envoyée ; l'amorçage (moteur arrêté) les laisse vides. Le journal ne change pas l'arrêt."""
+    moteur, brut, capteur, controleur = monter_freinage(monkeypatch)
+    sans, _ = essai.un_essai_freinage(moteur, capteur, controleur, 40)
+    moteur, brut, capteur, controleur = monter_freinage(monkeypatch)
+    journal = []
+    avec, _ = essai.un_essai_freinage(moteur, capteur, controleur, 40, journal=journal)
+
+    assert avec == sans
+    for c in ("cible_mm_s", "consigne_mm_s", "commande"):
+        assert c in essai.COLONNES_JOURNAL
+    assert all(l["commande"] is None for l in journal if l["phase"] == "amorcage")
+    roulage = [l for l in journal if l["phase"] == "roulage"]
+    assert max(l["commande"] for l in roulage) == 40
+    assert roulage[-1]["commande"] == 0 and roulage[-1]["consigne_mm_s"] == 0.0
+    r = controleur.robot
+    assert all(l["commande"] == int(round(r.commande_pour_vitesse(l["consigne_mm_s"]))) for l in roulage)
+    assert all(l["cible_mm_s"] is not None for l in roulage)
+
+
 def test_sigma_a_remplace_celui_du_kalman_pour_l_essai(monkeypatch):
     """--sigma-a : σa du Kalman de FiltreFinal pour cet essai seulement (config.py inchangé) ; l'arrêt reste juste."""
     crees = []

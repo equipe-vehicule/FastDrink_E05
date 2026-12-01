@@ -1,6 +1,7 @@
 ## Sonde de l'arret d'urgence (14 nov.) : un Controleur regle comme la simulation (reglages_algorithmes.json +
-## reglages_robot.json, modele realiste) est amene dans une manoeuvre, puis recoit une distance de 3 cm (30 mm, sous
-## distance_securite_mm = 40 mm) pendant plus de arret_urgence_max_s ; une 2e serie s'arrete a 2,9 s par un echo lointain.
+## reglages_robot.json, modele realiste) est amene dans une manoeuvre, puis recoit une distance brute de 3,5 cm (sous
+## distance_securite_mm = 40 mm une fois corrigee) pendant plus de arret_urgence_max_s ; une 2e serie s'arrete a 2,9 s
+## par un echo lointain.
 ## Enregistre, tour par tour : les entrees de calculer(), les sorties, l'etat, la duree continue de l'arret d'urgence
 ## (_t_urgence) et la distance filtree. tests/test_arret_urgence.py rejoue les memes entrees avec le port Python.
 ## Lancement (depuis la racine du depot ; chemin absolu, code_picar/ est ignore par Godot grace a .gdignore) :
@@ -15,7 +16,7 @@ const DT := 0.02                      # 50 Hz (frequence_controle_hz)
 const SUR_LIGNE := [0, 0, 1, 0, 0]
 const SANS_LIGNE := [0, 0, 0, 0, 0]
 const D_DEPART_MM := 300.0            # prelude : obstacle initialement a 300 mm ; la distance suit la vitesse du controleur
-const D_URGENCE_CM := 3.0
+const D_URGENCE_CM := 3.5             # brut ; 22 mm corriges : sous 40 mm, au-dessus du minimum de 20 mm du filtre
 const D_LOIN_CM := 60.0
 
 

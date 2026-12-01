@@ -16,6 +16,17 @@ FastDrink_E05/
 Il faut Python 3.9 ou plus (`python3 --version`) et les bibliothèques déjà utilisées par le code de départ
 (`picar`, `smbus`, `RPi.GPIO`). Fermer tout autre programme qui commande le robot. Lancer depuis `code_picar/`.
 
+## Arrêt devant l'obstacle, ultrason seul (sans suivi de ligne)
+
+Possible avant les étapes ci-dessous : le robot avance roues droites, sans sondes de ligne. Depuis `code_picar/` :
+```
+python3 mesures/essai_arret_ultrason.py
+```
+Obstacle droit devant, à environ 500 mm ; 5 essais à 100 mm (`-d`, `-n`). La première ligne affichée donne le biais et
+le gain lus dans `reglages_robot.json` (attendu : 13.4 et 0.971). Après chaque arrêt, saisir la distance à la règle
+depuis le capteur de ligne. Résultats dans `mesures/arret_ultrason_<date>.csv`. Essayé sur PC avec un faux robot
+seulement. Filtre : `FiltreFinal` (comme `mesure_arret.py`), pas celui de `conduire.py`.
+
 ## Commandes, dans l'ordre
 
 **Ctrl-C arrête les moteurs.** Si les roues continuent de tourner : couper l'alimentation.

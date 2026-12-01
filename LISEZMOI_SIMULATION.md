@@ -568,7 +568,7 @@ Contrôle : `--modele=ideal` redonne `essais/scenarios_reference.csv` ligne pour
 | `frequence_ultrason_hz` | 16,13 | mesuré | TEX « Filtre tes connaissances » (10 nov.) section 1 ; `config.py` |
 | `bruit_ultrason_mm` | 2,5 | mesuré | TEX tableau 1 (remplace `bruit_ultrason_cm`) |
 | `proba_aberrante_ultrason`, `aberrante_ultrason_mm` | 0,01 ; [10, 19] | mesuré | `Analyse_filtres_ultrason_E05.md` (9 nov.) |
-| `gain_ultrason`, `biais_ultrason_mm` | 0,971 ; 8,3 | mesuré | TEX section 6.5 |
+| `gain_ultrason`, `biais_ultrason_mm` | 0,971 ; 13,4 | provisoire | séries du 9 nov., décalage de 30 mm (voir « Biais de l'ultrason (30 nov.) ») |
 | `retard_ultrason_s` | 0,0 | hypothèse | 0,3 s observé avec l'ancien pilote, 0 avec `fastdrink` : à tester en sensibilité |
 | `filtre_ultrason` | `mediane_kalman` | provisoire | choix de l'équipe (#65) |
 | `table_vitesse_mm_s` | voir `reglages_robot.json` (depuis le 20 nov. : 9 points, 20 → 51,6 … 100 → 655, zone morte 15) | mesuré (méthode non notée) | coéquipier, #18, 18 nov. ; vitesse à 15 et interpolation : hypothèses |
@@ -938,3 +938,10 @@ Source : `Claude outputs/AUDIT_INTEGRATION_2026-11-20.md` ; décisions de Mehdi 
 
 ## Mesures du contournement (20 nov.)
 - Aucune modification de code. Mesures en modèle idéal (face_debout, obstacle_avant_virage, obstacle_apres_virage_30) : voir SUIVI_SIMULATION.md section 0. Références essais/ régénérées avec hysteresis_mm = 15 (anciennes : *_avant_hysteresis15.csv).
+
+## Biais de l'ultrason (30 nov.)
+- `biais_ultrason_mm` : 8,2 → **13,4** (accord de Mehdi). Les séries du 9 nov. retranchaient 35,3 mm ; le décalage mesuré est 30 mm. Avec 30 mm : lecture brute = 0,971 d + 42,57 mm (d depuis l'avant), donc biais = 13,4 mm. Gain inchangé. Statut : provisoire.
+- Code du robot appliqué aux séries du 9 nov. (erreur moyenne à 100 / 300 / 600 mm) : +6,7 / +3,2 / +6,4 mm avec 8,2 ; **+1,4 / −2,1 / +1,0 mm** avec 13,4. Mêmes données que le calcul : pas une preuve indépendante.
+- Simulation réaliste (graine de départ 1) : banc 40/40 et scénarios 16/16, 0 collision, résultats identiques à 8,2 (le biais est ajouté au capteur simulé puis retiré par le contrôleur : la simulation ne valide pas la valeur).
+- Traces réalistes et référence d'arrêt d'urgence régénérées ; `py -3 -m pytest -q tests` : 842 réussis. `sonde_arret_urgence.gd` : écho fictif 3,0 → 3,5 cm (3,0 cm donnait 17 mm corrigés, sous le minimum de 20 mm du filtre Kalman, donc ignoré). Références `essais/` non régénérées.
+- Conséquence à connaître : en filtre `mediane_kalman`, une lecture brute sous 33 mm (obstacle au-delà de l'avant du robot) est ignorée (avant : 28 mm).

@@ -27,7 +27,7 @@ Obstacle droit devant, à environ 500 mm ; 5 essais à 100 mm (`-d`, `-n`). La p
 le gain lus dans `reglages_robot.json` (attendu : 13.4 et 0.971). Après chaque arrêt, saisir la distance à la règle
 depuis le capteur de ligne. Résultats dans `mesures/arret_ultrason_<date>.csv` ; chaque mesure du capteur (distances
 depuis la face du capteur) dans `mesures/arret_ultrason_journal_<date>.csv`. Résultats du 1er déc. gardés dans
-`mesures/` : séries de 17:19, 17:25, 17:42, 18:38, 18:39, 18:40, 18:50, 19:10, 19:18, 19:29, 19:51, 19:56, 19:59, 20:02, 20:06, 20:20, 20:30, 20:35, 20:54 et 21:07, journal à partir de 17:42.
+`mesures/` : séries de 17:19, 17:25, 17:42, 18:38, 18:39, 18:40, 18:50, 19:10, 19:18, 19:29, 19:51, 19:56, 19:59, 20:02, 20:06, 20:20, 20:30, 20:35, 20:54, 21:07, 22:21 et 22:28, journal à partir de 17:42.
 
 Série du 1er déc., 17:25 (commande 30, `--tr` 0, 100 mm demandés) : 203, 90, 62, 97, 100 mm à la règle, soit 3 essais
 sur 5 dans la tolérance de ± 30 mm. Cause des deux écarts non connue ; le robot dévie un peu de sa trajectoire (effet
@@ -66,6 +66,8 @@ Vitesse plus élevée (même boîte, départ à environ 500 mm, 100 mm demandés
 | 20:35, `--freinage --tau 0.08`, **bille** | 40 | — | 120, 100, 120, 115, 115 (recul 4 sur 5) | 114,0 |
 | 20:54, `--freinage --tau 0.08 --sigma-a 1000`, **bille** | 40 | — | 95, 97, 120, 100, 97 (recul 1 sur 5) | 101,8 |
 | 21:07, `--freinage --tau 0.08 --sigma-a 1000`, **bille** | 40 | — | 100, 100, 100, 100, 100 (aucun recul) | 100,0 |
+| 22:21, mêmes options, table à 13-14 %, sans bille | 40 | — | 102, 100, 100, 100, 101 (aucun recul) | 100,6 |
+| 22:28, mêmes options, table à 13-14 %, **bille** | 40 | — | 97, 103, 102, 101, 99 (recul 1 sur 5) | 100,4 |
 
 Série de 20:06 (bille) : arrêt juste, mais **à chaque essai la bille sort de la cuvette** ; elle n'est retenue que par
 le capteur ultrason placé devant (selon Mehdi ; sans lui, elle tomberait). L'arrêt d'un coup (moteurs coupés à
@@ -249,6 +251,18 @@ démarrage est court. Depuis l'arrêt, la vitesse à 13-14 % (≈ 33 à 38 mm/s,
 en ralentissant (18 et 26) ; cause non vérifiée (HYPOTHÈSES : état de la batterie, vitesse pas stabilisée dans la
 mesure en ralentissant). Dispersion forte à basse commande (13 % : 17 et 38 mm/s). Table non modifiée (décision de
 Mehdi) : 2 essais par commande ne suffisent pas.
+
+**Arrêt avec la table à 13-14 %, 22:21 et 22:28** (`essai_arret_ultrason.py -v 40 --freinage --tau 0.08 --sigma-a 1000
+-n 5`, 100 mm demandés, départ à ~500 mm ; `arret_ultrason_20261201_222147.csv` et `_222815.csv`, avec journal ;
+obstacle utilisé non précisé). Sans bille (22:21) : 102, 100, 100, 100, 101 mm à la règle, aucun recul. Avec bille
+(22:28) : 97, 103, 102, 101, 99 mm ; **bille restée dans la cuvette aux 5 essais** (selon Mehdi), y compris l'essai 2.
+Essai 2 : le robot arrive à ~130 mm/s, l'ultrason lit 115 mm (avant du robot à ~85 mm, 15 mm trop près) ; le
+contrôleur commande alors −15 % pendant ~2,4 s et revient à 103 mm (durée 5,13 s au lieu de ~2,5 s). Journal : les
+commandes descendent maintenant jusqu'à 10-12 % avant la commande 0 (15-17 % à 21:07) et la durée passe de ~2,45 à
+~2,55 s ; mais **le robot ne suit toujours pas la consigne** (essai 2 de 22:21 : ~200 mm/s mesurés pour une consigne de
+33 mm/s) et roule encore à ~16 à 115 mm/s (vitesse du Kalman, bruitée) quand la commande tombe à 0 (~35 à 115 à 21:07).
+Lecture : arrêt dans la tolérance aux 10 essais et bille gardée, mais l'arrêt reste brusque à la fin et peut laisser
+le robot aller trop loin, puis reculer (1 cas sur 10).
 
 Toutes dans la tolérance, mais à la commande 50 sans compensation, à la limite (25 à 30 mm). Le dépassement croît plus
 vite que la vitesse (3,0 ; 11,6 ; 27,0 mm) : un `t_r` fixe ne suffit pas. Au démarrage, toujours 4 rejets au plus.

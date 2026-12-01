@@ -43,6 +43,10 @@ class Rattrapage:
         ## 3e tentative, prise de ce côté, ramenait la voiture au point de la 1re (boucle, puis BLOQUE). Comportement
         ## d'avant : essai par --reglage=rattrapage:garder_cote=false --reglage=rattrapage:tentatives_max=3.
         "garder_cote": bool,
+        ## Recul supplémentaire après que la sonde centrale a revu la ligne (mm, odométrie). 0 = s'arrêter dès qu'elle la
+        ## revoit (comportement d'origine, simulation). Ajout du 1er déc. pour le vrai robot : dans un virage plus serré que
+        ## lui, reculer plus loin avant de repartir (HYPOTHÈSE à mesurer : moins de tentatives ; risque : dépasser la ligne).
+        "recul_apres_ligne_mm": float,
     }
 
     def __init__(self, odo, suivi):
@@ -58,6 +62,7 @@ class Rattrapage:
         self.fin_ligne_ecart_mm = 0.0
         self.fin_ligne_vue_s = 0.0
         self.garder_cote = False
+        self.recul_apres_ligne_mm = 0.0
 
         self.termine = False                 # ligne revue et voiture arrêtée : le suivi peut reprendre
 
@@ -68,6 +73,7 @@ class Rattrapage:
         self._recule = False
         self._fini = False                   # ligne revue : arrêt avant de repartir en avant
         self._t_fin = 0.0
+        self._parcours_ligne = -1.0          # distance reculée quand la sonde centrale a revu la ligne (-1 : pas encore)
         # Surveillance de la ligne pendant le suivi
         self._ligne_suivie = False           # la ligne a été vue depuis le dernier passage en suivi
         self._t_ligne_vue = 0.0
@@ -119,6 +125,7 @@ class Rattrapage:
         self._cote = cote_ligne
         self._recule = False
         self._fini = False
+        self._parcours_ligne = -1.0
         self.termine = False
 
     def calculer(self, sondes, somme, n, v_mm_s, t_etat, dt):
@@ -136,10 +143,14 @@ class Rattrapage:
             if self._t_fin >= self.pause_s:
                 self.termine = True
             return Vec2(90.0, 0.0)
-        # 2) marche arrière jusqu'à ce que la sonde centrale revoie la ligne (lf.wait_tile_center() du code de départ)
+        # 2) marche arrière jusqu'à ce que la sonde centrale revoie la ligne (lf.wait_tile_center() du code de départ),
+        #    puis encore recul_apres_ligne_mm
         if n > 0:
             self._suivi.derniere_erreur = somme / n if somme != 0.0 else self._suivi.derniere_erreur
-        if sondes[2] == 1 or self._odo.parcours >= self.distance_max_mm:
+        if sondes[2] == 1 and self._parcours_ligne < 0.0:
+            self._parcours_ligne = self._odo.parcours
+        if ((self._parcours_ligne >= 0.0 and self._odo.parcours >= self._parcours_ligne + self.recul_apres_ligne_mm)
+                or self._odo.parcours >= self.distance_max_mm):
             self._fini = True
             self._t_fin = 0.0
             return Vec2(90.0, 0.0)

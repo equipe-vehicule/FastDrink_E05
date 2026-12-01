@@ -17,7 +17,7 @@
 	},
 	"epreuve": {
 		"distance_arret_mm": 100.0,
-		"distance_recul_mm": 150.0,
+		"distance_recul_mm": 500.0,
 		"pause_avant_recul_s": 0.3,
 		"pause_avant_contournement_s": 0.3,
 		"largeur_obstacle_mm": 75.0,

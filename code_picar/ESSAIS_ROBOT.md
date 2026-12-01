@@ -62,6 +62,7 @@ Vitesse plus élevée (même boîte, départ à environ 500 mm, 100 mm demandés
 | 20:02, `--compensation`, **150 mm demandés** | 40 | 222 mm/s | 147, 147, 146, 145, 150 | 147,0 |
 | 20:06, `--compensation`, **bille dans la cuvette** | 40 | — | 95, 101, 100 | 98,7 |
 | 20:20, `--freinage` (τ 0,26 s), **bille** | 40 | — | 125, 130, 125 | 126,7 |
+| `--freinage --tau 0.08`, **bille** | 40 | — | 97, 96 (3e essai interrompu) | 96,5 |
 
 Série de 20:06 (bille) : arrêt juste, mais **à chaque essai la bille sort de la cuvette** ; elle n'est retenue que par
 le capteur ultrason placé devant (selon Mehdi ; sans lui, elle tomberait). L'arrêt d'un coup (moteurs coupés à
@@ -90,6 +91,11 @@ HYPOTHÈSE : 0,08 s, estimée des arrêts brusques (15 à 25 mm de roue libre à
 ```
 python3 mesures/essai_arret_ultrason.py -v 40 --freinage --tau 0.08 -n 3
 ```
+Résultat (`--tau 0.08`) : 97 et 96 mm aux deux premiers essais. Au 3e, le robot a voulu reculer (`limiter` commande
+un recul si la distance filtrée passe 15 mm sous la cible) et le script s'est arrêté : vitesse −17 envoyée à `picar`,
+qui n'accepte que 0 à 100. Corrigé : |commande| et `backward()` selon le signe, comme `pilote.py` ; l'odométrie reçoit
+la commande signée, comme le `Controleur` (avant, son signe était inversé en marche arrière). Cause du recul non
+connue (journal du 3e essai perdu) ; HYPOTHÈSE : écho parasite à l'arrêt, déjà vu à 19:59.
 
 Toutes dans la tolérance, mais à la commande 50 sans compensation, à la limite (25 à 30 mm). Le dépassement croît plus
 vite que la vitesse (3,0 ; 11,6 ; 27,0 mm) : un `t_r` fixe ne suffit pas. Au démarrage, toujours 4 rejets au plus.

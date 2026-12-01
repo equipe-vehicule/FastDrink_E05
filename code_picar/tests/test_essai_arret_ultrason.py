@@ -116,17 +116,29 @@ class MoteurTable:
 
     def __init__(self, robot):
         self.robot = robot
-        self.speed = 0
+        self._speed = 0
         self.sens = 0
+        self.marche_arriere = False  # vrai si backward() a servi au moins une fois
         self.vitesses = []          # vitesse réelle (mm/s, signée) à chaque mesure
         self.v = 0.0
         self.consignes = []         # vitesse commandée (mm/s, signée, selon la table) à chaque mesure
+
+    @property
+    def speed(self):
+        return self._speed
+
+    @speed.setter
+    def speed(self, valeur):         # comme picar (TB6612.py) : 0 à 100 seulement
+        if not 0 <= valeur <= 100:
+            raise ValueError(f'speed ranges fron 0 to 100, not "{valeur}"')
+        self._speed = valeur
 
     def forward(self):
         self.sens = 1
 
     def backward(self):
         self.sens = -1
+        self.marche_arriere = True
 
     def stop(self):
         self.sens = 0
@@ -209,3 +221,17 @@ def test_freinage_avec_tau_court_s_arrete_a_d_arret(monkeypatch):
         brut.mesurer_mm()
 
     assert brut.d - essai.CAPTEUR_AVANT_MM == pytest.approx(100.0, abs=10.0)
+
+
+def test_freinage_recule_si_trop_pres(monkeypatch):
+    """Robot posé trop près (40 mm de l'avant, 100 demandés) : il recule (vitesse positive + backward(), comme
+    pilote.py) et finit dans la tolérance de ± 30 mm."""
+    moteur, brut, capteur, controleur = monter_freinage(monkeypatch)
+    brut.d = 40.0 + essai.CAPTEUR_AVANT_MM
+    d_fin, _ = essai.un_essai_freinage(moteur, capteur, controleur, 40)
+    for _ in range(20):
+        brut.mesurer_mm()
+
+    assert d_fin is not None
+    assert moteur.marche_arriere
+    assert brut.d - essai.CAPTEUR_AVANT_MM == pytest.approx(100.0, abs=30.0)

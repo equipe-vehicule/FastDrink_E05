@@ -147,7 +147,8 @@ def un_essai_freinage(bw, capteur, controleur, commande, journal=None):
         freinage à décélération constante, vitesse d'approche minimale, recul si arrêté trop près ;
       - vitesse de consigne : rampe move_toward (acceleration_montee_mm_s2 en accélération,
         deceleration_freinage_mm_s2 sinon) ;
-      - commande = table vitesse -> commande, arrondie ; odométrie (retard du moteur) avec la commande envoyée.
+      - commande = table vitesse -> commande, arrondie et signée ; odométrie (retard du moteur) avec cette commande ;
+        moteur : |commande| et forward()/backward() selon le signe, comme pilote.py.
     Différence voulue : distance filtrée par FiltreFinal (décision de Mehdi, 1er déc.), pas par filtre_ultrason.
     Renvoie (distance avant -> obstacle filtrée à la fin, durée), ou (None, None) si l'arrêt n'est pas atteint."""
     robot, arret, odo = controleur.robot, controleur.arret, controleur.odo
@@ -182,16 +183,16 @@ def un_essai_freinage(bw, capteur, controleur, commande, journal=None):
             if robot.acceleration_montee_mm_s2 > 0.0 and abs(cible) > abs(v) and cible * v >= 0.0:
                 acceleration = robot.acceleration_montee_mm_s2
             v = gd.move_toward(v, cible, acceleration * dt)
-            cmd = int(round(robot.commande_pour_vitesse(v)))
-            odo.estimer_vitesse(robot.vitesse_odometrie_mm_s(cmd if v >= 0.0 else -cmd), dt)
+            cmd = int(round(robot.commande_pour_vitesse(v)))     # signée, comme Controleur._commande_envoyee
+            odo.estimer_vitesse(robot.vitesse_odometrie_mm_s(cmd), dt)
             if cmd == 0:
                 bw.speed = 0
                 bw.stop()
                 if arret.arrete and v == 0.0:
                     break
             else:
-                bw.speed = cmd
-                bw.forward() if v > 0.0 else bw.backward()
+                bw.speed = abs(cmd)                             # picar : 0 à 100 ; sens donné à part (pilote.py)
+                bw.forward() if cmd > 0 else bw.backward()
         else:
             return None, None
         return (None if sortie is None else sortie - CAPTEUR_AVANT_MM), time.perf_counter() - t_depart

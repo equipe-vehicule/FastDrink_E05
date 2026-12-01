@@ -330,6 +330,25 @@ def test_rattrapage_manoeuvre_complete():
     assert r.termine
 
 
+def test_rattrapage_recul_apres_ligne():
+    """recul_apres_ligne_mm : le recul continue après que la sonde centrale a revu la ligne (vrai robot, 1er déc.)."""
+    r, odo, suivi = _rattrapage()
+    r.recul_apres_ligne_mm = 30.0
+    r.demarrer(1)
+    r.calculer([0, 0, 0, 0, 0], 0.0, 0, 0.0, 0.2, 0.02)            # arrêt -> marche arrière
+    assert r._recule
+    odo.parcours = 40.0
+    # sonde centrale à 40 mm : on continue à reculer (même angle), jusqu'à 40 + 30 mm
+    assert r.calculer([0, 0, 1, 0, 0], 0.0, 1, -30.0, 0.3, 0.02) == Vec2(45.0, -30.0) and not r._fini
+    odo.parcours = 69.0
+    assert r.calculer([0, 0, 0, 1, 0], 19.0, 1, -30.0, 0.4, 0.02) == Vec2(45.0, -30.0) and not r._fini
+    odo.parcours = 70.0
+    assert r.calculer([0, 0, 0, 1, 0], 19.0, 1, -30.0, 0.5, 0.02) == Vec2(90.0, 0.0) and r._fini
+    # distance_max_mm reste une limite, ligne revue ou non ; demarrer() oublie la ligne revue
+    r.demarrer(1)
+    assert r._parcours_ligne == -1.0
+
+
 def test_rattrapage_garder_cote_et_tentatives():
     r, odo, suivi = _rattrapage()
     r.demarrer(-1)

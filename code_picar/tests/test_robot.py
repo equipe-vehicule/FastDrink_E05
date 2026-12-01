@@ -192,6 +192,20 @@ def test_fichier_reglages_du_robot(tmp_path):
     assert conduire.reglages_essai(args) == {}
 
 
+def test_recul_max_pour_un_essai(monkeypatch):
+    from fastdrink.conduite.reglages import ReglagesEpreuve
+    monkeypatch.setattr(ReglagesEpreuve, "RECUL_MAX_MM", 200.0)   # remis à 200 après le test
+    args = conduire.lire_arguments(["recul-seul", "--d-recul", "300", "--sans-fichier-reglages"])
+    assert conduire.appliquer_recul_max(args) == 200.0
+    with pytest.raises(ValueError):                                # sans --recul-max : refusé (exigence < 200 mm)
+        creer_controleur("recul-seul", d_recul=300)
+    args = conduire.lire_arguments(["recul-seul", "--d-recul", "300", "--recul-max", "400", "--sans-fichier-reglages"])
+    assert conduire.appliquer_recul_max(args) == 400.0
+    c = creer_controleur("recul-seul", d_recul=300)
+    c.demarrer_recul(c.epreuve.distance_recul_mm)
+    assert c.recul._distance_mm == 300.0                           # plus de limite à 200 mm pour cet essai
+
+
 def test_fichier_reglages_du_depot_valide():
     """Le fichier livré ne contient que des réglages connus du contrôleur (sinon conduire.py refuserait de démarrer)."""
     essai = conduire.lire_fichier_reglages(conduire.FICHIER_REGLAGES_ROBOT)

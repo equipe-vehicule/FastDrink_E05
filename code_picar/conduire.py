@@ -13,6 +13,7 @@ import json
 import os
 import sys
 
+from fastdrink.conduite.reglages import ReglagesEpreuve
 from fastdrink.robot.boucle import ENTETES, MODES, boucle, creer_controleur
 from fastdrink.robot.pilote import ouvrir_pilote
 from fastdrink.robot.sondes import Etalonnage
@@ -27,7 +28,9 @@ def lire_arguments(argv=None):
     ap = argparse.ArgumentParser(description="Conduite du PiCar-S FastDrink")
     ap.add_argument("mode", choices=MODES)
     ap.add_argument("--d-arret", type=float, help="D_arret en mm (défaut : reglages_algorithmes.json)")
-    ap.add_argument("--d-recul", type=float, help="D_recul en mm, moins de 200")
+    ap.add_argument("--d-recul", type=float, help="D_recul en mm, moins de 200 (plus avec --recul-max)")
+    ap.add_argument("--recul-max", type=float, metavar="MM",
+                    help="ESSAI : recul maximal en suivant la ligne (défaut 200 mm, limite de l'exigence)")
     ap.add_argument("--roues-levees", action="store_true",
                     help="roues dans le vide : commande limitée à %d, 30 s au plus" % COMMANDE_ROUES_LEVEES)
     ap.add_argument("--vitesse-max", type=float, help="vitesse de suivi réduite (mm/s, réglage suivi:vitesse_max_mm_s)")
@@ -74,8 +77,21 @@ def reglages_essai(args):
     return essai
 
 
+def appliquer_recul_max(args):
+    """--recul-max : lève, pour cet essai seulement, la limite de 200 mm du recul en suivant la ligne (exigence du client :
+    recul de moins de 200 mm). Rend la limite en vigueur."""
+    if args.recul_max is not None:
+        if args.recul_max <= 0:
+            raise ValueError("--recul-max doit être positif")
+        ReglagesEpreuve.RECUL_MAX_MM = float(args.recul_max)
+    return ReglagesEpreuve.RECUL_MAX_MM
+
+
 def main(argv=None):
     args = lire_arguments(argv)
+    recul_max = appliquer_recul_max(args)
+    if args.recul_max is not None:
+        print("ESSAI : recul en suivant la ligne limité à %.0f mm (exigence : moins de 200 mm)" % recul_max)
     essai = reglages_essai(args)
     controleur = creer_controleur(args.mode, args.d_arret, args.d_recul, essai)
     etalonnage = Etalonnage.charger()

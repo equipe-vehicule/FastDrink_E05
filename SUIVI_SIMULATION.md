@@ -4,6 +4,10 @@ Mis à jour le 20 novembre 2026 (corrections de l'audit : obstacles debout seule
 
 ## 0. Où en est le projet et ce qu'il reste à faire (état au 20 novembre 2026)
 
+### Mise à jour du 1er décembre (branche essai/ultrason)
+
+- **Arrêt à l'ultrason seul, essayé sur le robot** (D_arret de test 100 mm, commande 30, `--tr` 0, sans suivi de ligne) : 11 essais en roulant, **9 dans la tolérance de ± 30 mm**, écart médian 5 mm, pires écarts +103 et −38 mm (même série, sans journal, cause non connue) ; dernière série 5/5 (92 à 97 mm). **Limite : boîte d'essai de 175 × 140 mm (supposé largeur × hauteur), alors que l'obstacle de l'épreuve fait 75 × 114 mm ; pas de petite boîte disponible. Reste : refaire avec l'obstacle réel, mesurer `t_r`.** Détail : `code_picar/ESSAIS_ROBOT.md`.
+
 ### Mise à jour du 30 novembre (branche essai/materiel)
 
 - **Biais de l'ultrason 8,2 → 13,4 mm** (séries du 9 nov. recalculées avec le décalage de 30 mm) : banc 40/40, scénarios 16/16, tests Python 842 réussis. **Vérifié sur le robot le 30 nov.** (boîte provisoire, une série par cas) : erreur après correction −2 mm à 150 mm et −1 mm à 300 mm ; mur à 150 mm −7 mm. **Reste : refaire sur l'obstacle final en carton, et copier le réglage sur le Pi.** Essai d'arrêt sans suivi de ligne prêt (`code_picar/mesures/essai_arret_ultrason.py`, essayé sur PC seulement). Détail : `LISEZMOI_SIMULATION.md`, « Biais de l'ultrason (30 nov.) ».

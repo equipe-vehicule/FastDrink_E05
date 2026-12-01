@@ -1,6 +1,7 @@
 # Essais sur le robot (étape B du plan du 3 décembre)
 
-**Rien de ce code n'a encore tourné sur le robot** : il est testé sur PC avec un faux matériel (`tests/test_robot.py`).
+**Essayé sur le robot (1er déc.) : seulement l'arrêt à l'ultrason seul** (section ci-dessous). Le suivi de ligne et
+`conduire.py` n'ont pas encore tourné sur le robot : ils sont testés sur PC avec un faux matériel (`tests/test_robot.py`).
 
 ## Quoi copier sur le Pi
 
@@ -25,12 +26,22 @@ python3 mesures/essai_arret_ultrason.py
 Obstacle droit devant, à environ 500 mm ; 5 essais à 100 mm (`-d`, `-n`). La première ligne affichée donne le biais et
 le gain lus dans `reglages_robot.json` (attendu : 13.4 et 0.971). Après chaque arrêt, saisir la distance à la règle
 depuis le capteur de ligne. Résultats dans `mesures/arret_ultrason_<date>.csv` ; chaque mesure du capteur (distances
-depuis la face du capteur) dans `mesures/arret_ultrason_journal_<date>.csv`. Le journal est essayé sur PC avec un faux
-robot seulement.
+depuis la face du capteur) dans `mesures/arret_ultrason_journal_<date>.csv`. Résultats du 1er déc. gardés dans
+`mesures/` : séries de 17:19, 17:25 et 17:42, journal pour celle de 17:42 seulement.
 
 Série du 1er déc., 17:25 (commande 30, `--tr` 0, 100 mm demandés) : 203, 90, 62, 97, 100 mm à la règle, soit 3 essais
 sur 5 dans la tolérance de ± 30 mm. Cause des deux écarts non connue ; le robot dévie un peu de sa trajectoire (effet
 à vérifier).
+
+Série du 1er déc., 17:42 (mêmes réglages, obstacle : boîte du robot, 175 × 140 mm selon Mehdi, supposé largeur × hauteur,
+plus large que l'obstacle de l'épreuve, 75 × 114 mm ; plus courte distance à la règle quand le robot est de travers) : 95, 95, 97, 97, 92 mm, 5 essais sur 5 dans la tolérance (moyenne 95,2).
+Au journal : une mesure toutes les 60 ms, aucun écho manqué ; au démarrage, jusqu'à 4 mesures de suite rejetées par le
+Kalman (5 le feraient repartir) ; vitesse réelle environ 147 mm/s à la commande 30 (pente des mesures) ; après l'arrêt,
+le capteur lit en moyenne 5 mm de moins que la règle. Le robot dévie à gauche ou à droite selon son placement
+(robot toujours placé le plus droit possible ; incertitudes de placement, de mécanique et de mesure non séparées).
+
+Bilan du 1er déc. (11 essais en roulant) : 9 dans la tolérance, écart médian 5 mm. **À refaire avec l'obstacle réel de
+75 mm de large** (pas disponible le 1er déc.) ; `t_r` non mesuré.
 
 Filtre retenu au livrable du 10 nov. : Kalman avec arrêt programmé en mouvement, médiane + exponentiel à
 l'arrêt (`FiltreFinal`) ; `conduire.py` en utilise un autre. Temps de réaction `--tr` : 0 par défaut (hypothèse).

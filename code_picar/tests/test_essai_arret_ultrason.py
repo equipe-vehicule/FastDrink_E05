@@ -7,6 +7,7 @@ import pytest
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "mesures"))
 import essai_arret_ultrason as essai  # noqa: E402
+from fastdrink import config  # noqa: E402
 
 
 class Horloge:
@@ -221,6 +222,28 @@ def test_freinage_avec_tau_court_s_arrete_a_d_arret(monkeypatch):
         brut.mesurer_mm()
 
     assert brut.d - essai.CAPTEUR_AVANT_MM == pytest.approx(100.0, abs=10.0)
+
+
+def test_sigma_a_remplace_celui_du_kalman_pour_l_essai(monkeypatch):
+    """--sigma-a : σa du Kalman de FiltreFinal pour cet essai seulement (config.py inchangé) ; l'arrêt reste juste."""
+    crees = []
+
+    class FiltreNote(essai.FiltreFinal):
+        def __init__(self, *a, **k):
+            super().__init__(*a, **k)
+            crees.append(self)
+
+    monkeypatch.setattr(essai, "FiltreFinal", FiltreNote)
+    moteur, brut, capteur, controleur = monter_freinage(monkeypatch)
+    essai.un_essai_freinage(moteur, capteur, controleur, 40, sigma_a=1000.0)
+    for _ in range(20):
+        brut.mesurer_mm()
+
+    assert crees[-1].filtre_b.sigma_a == pytest.approx(1000.0)
+    assert brut.d - essai.CAPTEUR_AVANT_MM == pytest.approx(100.0, abs=10.0)
+    moteur, _, capteur, controleur = monter_freinage(monkeypatch)
+    essai.un_essai_freinage(moteur, capteur, controleur, 40)
+    assert crees[-1].filtre_b.sigma_a == pytest.approx(config.KALMAN_SIGMA_A_MM_S2)   # défaut : config.py
 
 
 def test_freinage_recule_si_trop_pres(monkeypatch):

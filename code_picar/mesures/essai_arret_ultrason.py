@@ -18,6 +18,7 @@ face du CAPTEUR (avant du robot = CAPTEUR_AVANT_MM de moins).
     python3 mesures/essai_arret_ultrason.py -v 40 --compensation   # arrêt avancé selon la vitesse estimée
     python3 mesures/essai_arret_ultrason.py -v 40 --freinage       # freinage progressif de la simulation (bille)
     python3 mesures/essai_arret_ultrason.py -v 40 --freinage --tau 0.08   # retard du moteur remplacé pour l'essai
+    python3 mesures/essai_arret_ultrason.py -v 40 --freinage --tau 0.08 --sigma-a 1000   # σa du Kalman aussi
 
 Obstacle droit devant, à au moins 500 mm. Ctrl+C = arrêt immédiat.
 """
@@ -27,7 +28,7 @@ import time
 from commun import robot, ouvrir_csv, demander_mm, VITESSE_DEFAUT, attendre
 from mesure_arret import DUREE_MAX_S
 from fastdrink.capteurs import Ultrason
-from fastdrink.config import AVANCE_ARRET_MM, CAPTEUR_AVANT_MM, ULTRASON_PERIODE_MIN_S
+from fastdrink.config import AVANCE_ARRET_MM, CAPTEUR_AVANT_MM, KALMAN_SIGMA_A_MM_S2, ULTRASON_PERIODE_MIN_S
 from fastdrink.conduite.reglages import ReglagesRobot, lire_reglages_robot
 from fastdrink.conduite import godot as gd
 from fastdrink.filtres import FiltreFinal
@@ -141,7 +142,7 @@ def controleur_arret(d_arret, tau=None):
     return controleur
 
 
-def un_essai_freinage(bw, capteur, controleur, commande, journal=None):
+def un_essai_freinage(bw, capteur, controleur, commande, journal=None, sigma_a=None):
     """Avance puis arrêt avec les MÊMES ALGORITHMES que la simulation (Controleur.mettre_a_jour, partie vitesse) :
       - cible = ArretObstacle.limiter(distance filtrée, vitesse de croisière, D_arret, roue libre de l'odométrie) :
         freinage à décélération constante, vitesse d'approche minimale, recul si arrêté trop près ;
@@ -150,13 +151,14 @@ def un_essai_freinage(bw, capteur, controleur, commande, journal=None):
       - commande = table vitesse -> commande, arrondie et signée ; odométrie (retard du moteur) avec cette commande ;
         moteur : |commande| et forward()/backward() selon le signe, comme pilote.py.
     Différence voulue : distance filtrée par FiltreFinal (décision de Mehdi, 1er déc.), pas par filtre_ultrason.
+    sigma_a (mm/s²) : remplace KALMAN_SIGMA_A_MM_S2 de config.py POUR CET ESSAI seulement (fichier non modifié).
     Renvoie (distance avant -> obstacle filtrée à la fin, durée), ou (None, None) si l'arrêt n'est pas atteint."""
     robot, arret, odo = controleur.robot, controleur.arret, controleur.odo
     d_arret = controleur.epreuve.distance_arret_mm
     v_croisiere = robot.vitesse_mm_s(commande)
     arret.relacher()
     odo.v_estimee = 0.0
-    filtre = FiltreFinal()
+    filtre = FiltreFinal() if sigma_a is None else FiltreFinal(sigma_a=sigma_a)
     t0 = time.perf_counter()
     for _ in range(5):                          # amorçage immobile
         z = capteur.mesurer_mm()
@@ -215,11 +217,16 @@ def main():
     p.add_argument("--tau", type=float, default=None,
                    help="avec --freinage : retard du moteur (s) pour cet essai, à la place de constante_temps_moteur_s"
                         " de reglages_robot.json (fichier non modifié)")
+    p.add_argument("--sigma-a", type=float, default=None,
+                   help="avec --freinage : σa du Kalman de FiltreFinal (mm/s²) pour cet essai, à la place de"
+                        " KALMAN_SIGMA_A_MM_S2 de config.py (fichier non modifié) ; la simulation a retenu 1000")
     args = p.parse_args()
     if args.freinage and (args.compensation or args.tr):
         p.error("--freinage remplace --tr et --compensation")
     if args.tau is not None and (not args.freinage or args.tau <= 0.0):
         p.error("--tau s'utilise avec --freinage et doit être > 0")
+    if args.sigma_a is not None and (not args.freinage or args.sigma_a <= 0.0):
+        p.error("--sigma-a s'utilise avec --freinage et doit être > 0")
     table = AVANCE_ARRET_MM if args.compensation else None
 
     reglages = reglages_ultrason()
@@ -250,7 +257,8 @@ def main():
                 print(f"  distance lue avant le départ : {d_depart:.0f} mm")
                 journal = []
                 if controleur:
-                    d_stop, duree = un_essai_freinage(bw, capteur, controleur, args.v, journal=journal)
+                    d_stop, duree = un_essai_freinage(bw, capteur, controleur, args.v, journal=journal,
+                                                      sigma_a=args.sigma_a)
                 else:
                     d_stop, duree = un_essai(bw, capteur, args.d, args.v, args.tr, journal=journal,
                                              table_avance=table)
@@ -270,7 +278,8 @@ def main():
                             f"{d_depart:.1f}", f"{d_stop:.1f}", f"{duree:.2f}",
                             "" if d_reelle is None else d_reelle,
                             "" if depassement is None else f"{depassement:.1f}",
-                            f"freinage tau {controleur.robot.constante_temps_moteur_s}" if controleur else "table" if table else ""])
+                            f"freinage tau {controleur.robot.constante_temps_moteur_s} sigma_a "
+                            f"{args.sigma_a or KALMAN_SIGMA_A_MM_S2}" if controleur else "table" if table else ""])
                 f.flush()
                 if d_reelle is not None:
                     resultats.append(d_reelle)

@@ -27,7 +27,7 @@ Obstacle droit devant, à environ 500 mm ; 5 essais à 100 mm (`-d`, `-n`). La p
 le gain lus dans `reglages_robot.json` (attendu : 13.4 et 0.971). Après chaque arrêt, saisir la distance à la règle
 depuis le capteur de ligne. Résultats dans `mesures/arret_ultrason_<date>.csv` ; chaque mesure du capteur (distances
 depuis la face du capteur) dans `mesures/arret_ultrason_journal_<date>.csv`. Résultats du 1er déc. gardés dans
-`mesures/` : séries de 17:19, 17:25, 17:42, 18:38, 18:39, 18:40, 18:50, 19:10, 19:18, 19:29, 19:51, 19:56, 19:59, 20:02, 20:06 et 20:20, journal à partir de 17:42.
+`mesures/` : séries de 17:19, 17:25, 17:42, 18:38, 18:39, 18:40, 18:50, 19:10, 19:18, 19:29, 19:51, 19:56, 19:59, 20:02, 20:06, 20:20, 20:30 et 20:35, journal à partir de 17:42.
 
 Série du 1er déc., 17:25 (commande 30, `--tr` 0, 100 mm demandés) : 203, 90, 62, 97, 100 mm à la règle, soit 3 essais
 sur 5 dans la tolérance de ± 30 mm. Cause des deux écarts non connue ; le robot dévie un peu de sa trajectoire (effet
@@ -63,6 +63,7 @@ Vitesse plus élevée (même boîte, départ à environ 500 mm, 100 mm demandés
 | 20:06, `--compensation`, **bille dans la cuvette** | 40 | — | 95, 101, 100 | 98,7 |
 | 20:20, `--freinage` (τ 0,26 s), **bille** | 40 | — | 125, 130, 125 | 126,7 |
 | `--freinage --tau 0.08`, **bille** | 40 | — | 97, 96 (3e essai interrompu) | 96,5 |
+| 20:35, `--freinage --tau 0.08`, **bille** | 40 | — | 120, 100, 120, 115, 115 (recul 4 sur 5) | 114,0 |
 
 Série de 20:06 (bille) : arrêt juste, mais **à chaque essai la bille sort de la cuvette** ; elle n'est retenue que par
 le capteur ultrason placé devant (selon Mehdi ; sans lui, elle tomberait). L'arrêt d'un coup (moteurs coupés à
@@ -96,6 +97,21 @@ un recul si la distance filtrée passe 15 mm sous la cible) et le script s'est a
 qui n'accepte que 0 à 100. Corrigé : |commande| et `backward()` selon le signe, comme `pilote.py` ; l'odométrie reçoit
 la commande signée, comme le `Controleur` (avant, son signe était inversé en marche arrière). Cause du recul non
 connue (journal du 3e essai perdu) ; HYPOTHÈSE : écho parasite à l'arrêt, déjà vu à 19:59.
+
+Série de 20:35 (`--tau 0.08`, bille, recul corrigé) : 120, 100, 120, 115, 115 mm ; **recul à 4 essais sur 5** (selon
+Mehdi) et **bille tombée à l'essai 4**. Seul l'essai 2, sans recul, finit à 100 mm. Cause trouvée dans le journal, et
+ce n'est pas un écho parasite : au freinage, le Kalman de `FiltreFinal` (σa 200 mm/s²) garde la vitesse d'approche
+(≈ −196 mm/s à l'essai 1), **rejette des mesures justes et stables** (127, 116, 118, 121 mm) et sa sortie descend seule
+jusqu'à 77 mm ; `limiter` croit le robot 40 mm trop près et commande le recul, d'où l'arrêt 15 à 20 mm trop loin.
+Rejeu des mêmes mesures sur PC (approximatif : les mesures contiennent déjà les reculs) : recul prévu aux essais
+1, 3, 4, 5 avec σa 200 (comme sur le robot), à l'essai 5 seulement avec σa 1000, aux essais 1 (de justesse) et 5 avec
+le filtre de la simulation. La simulation avait fait le même constat et retenu σa 1000 le 14 nov. (`filtre_ultrason.py`,
+commentaire de `sigma_a_mm_s2`). HYPOTHÈSE : la bille tombe à cause de la secousse du recul juste après l'arrêt (elle
+est restée dans la cuvette à chaque essai sans recul). Option `--sigma-a` : remplace σa de `FiltreFinal` pour l'essai
+seulement (`config.py` inchangé) ; la valeur est écrite dans la colonne `compensation`.
+```
+python3 mesures/essai_arret_ultrason.py -v 40 --freinage --tau 0.08 --sigma-a 1000 -n 5
+```
 
 Toutes dans la tolérance, mais à la commande 50 sans compensation, à la limite (25 à 30 mm). Le dépassement croît plus
 vite que la vitesse (3,0 ; 11,6 ; 27,0 mm) : un `t_r` fixe ne suffit pas. Au démarrage, toujours 4 rejets au plus.

@@ -145,6 +145,77 @@ filtre : distance corrigée (gain, biais) et régressions linéaires. Il affiche
 ```
 python3 mesures/mesure_ralentissement.py --haute 40 --basse 20 -n 3
 ```
+Résultat (21:18, `ralentissement_20261201_211858.csv`, 3 essais, départ à ~930 mm du capteur) :
+
+| Essai | Vitesse à 40 % (mm/s) | Vitesse à 20 % (mm/s) | Vitesse basse atteinte en | Glissement après `stop()` |
+|---|---|---|---|---|
+| 1 | 239 | 60 | 0,24 s | 8 mm |
+| 2 | 249 | 74 | 0,18 s | 13 mm |
+| 3 | 268 | 79 | 0,18 s | 7 mm |
+| Table (#18) | 212,1 | 51,6 | — | — |
+
+Vitesses en régime : régression sur les 0,4 dernière seconde de chaque phase ; sur toute la phase basse après 0,3 s,
+environ 68, 83 et 72 mm/s. **Hypothèse 1 (roue libre) écartée** : la vitesse basse est atteinte en 0,2 s environ, ce
+qui concorde avec un retard du moteur de l'ordre de 0,1 s. **Hypothèse 2 confirmée en partie** : le robot va plus vite
+que la table, d'environ 20 % à 40 % et d'environ 40 % à 20 % (batterie et sol de ce jour ; une seule commande basse
+mesurée). Le démarrage prend environ 0,5 s pour atteindre la vitesse à 40 %.
+
+Relecture de 21:07 (essai 1) avec la même régression sur la distance corrigée (5 mesures centrées) plutôt que la
+vitesse du Kalman : les deux concordent à peu près, le Kalman n'est pas en cause. La consigne passe de 212 à 13 mm/s
+en 0,48 s (2,23 → 2,71 s) ; la vitesse réelle suit avec environ 0,15 à 0,2 s de retard et au-dessus de la table
+(commande 26 : table ~98 mm/s, mesuré ~184 ; commande 19 : table ~45, mesuré ~118). Quand la commande tombe à 0, le
+robot roule encore à ~100 mm/s et `stop()` l'arrête en une dizaine de millimètres : c'est l'arrêt sec qui secoue la
+bille. Causes : (a) table commande → vitesse trop basse, (b) rampe de consigne plus courte que le retard du moteur.
+
+**Table commande → vitesse mesurée** (1er déc., 21:18 à 21:28, `ralentissement_20261201_2118*` à `_212803.csv`, même
+batterie, sol du local ; 3 essais par commande ; vitesse en régime = régression sur les 0,4 dernière seconde de la
+phase ; aucun arrêt de sécurité déclenché). Commande haute : atteinte depuis l'arrêt ; commande basse : atteinte en
+ralentissant.
+
+| Commande (%) | Mesuré, 3 essais (mm/s) | Moyenne | Table #18 (interpolée si *) | Écart |
+|---|---|---|---|---|
+| 15 (basse) | 42, 43, 23 | 36 | 0 (zone morte) | — |
+| 20 (basse) | 60, 74, 79 | 71 | 51,6 | +38 % |
+| 25 (basse) | 103, 118, 97 | 106 | 89,8 * | +18 % |
+| 30 (haute) | 125, 128, 133 | 129 | 127,9 | +1 % |
+| 35 (basse) | 185, 206, 183 | 191 | 170,0 * | +12 % |
+| 40 (haute) | 239, 249, 268 | 252 | 212,1 | +19 % |
+| 45 (basse) | 240, 245, 250 | 245 | 239,7 * | +2 % |
+| 50 (haute) | 296, 266, 270 | 277 | 267,3 | +4 % |
+| 60 (haute) | 373, 336, 384 | 364 | 337,1 | +8 % |
+| 80 (haute) | 545, 527, 540 | 537 | 488,1 | +10 % |
+
+Lecture : de 30 à 80 %, la table #18 est juste à 20 % près (à 10 % près hors 40 %). **Elle est fausse en bas** : le
+robot roule déjà à ~36 mm/s à 15 % (la zone morte est plus basse que 15 %, non mesurée) et à ~71 mm/s à 20 %. Or le
+freinage finit justement aux commandes 16 à 26 : la consigne demande 13 à 100 mm/s, le robot en fait davantage, puis
+`stop()` l'arrête d'un coup. Points faibles de la mesure : 40 % (252) plus rapide que 45 % (245), donc la table
+mesurée n'est pas croissante telle quelle (dispersion ou effet de la batterie, non départagé) ; 10 % et 100 % non
+mesurés ; vitesse basse mesurée en ralentissant (hystérésis possible). Le temps de ralentissement va de 0,12 à 0,54 s
+(médiane 0,24 s) ; glissement après `stop()` de 0 à 25 mm, plus grand à vitesse élevée.
+
+Mesure complémentaire (21:31 à 21:34, `ralentissement_20261201_213130.csv`, `_213241.csv`, `_213408.csv`) :
+
+| Lancement | Commande haute (mm/s) | Commande basse (mm/s) |
+|---|---|---|
+| 15 → 10 | 15 % depuis l'arrêt : 36, 67, 52 (moy. 52) | 10 % : −2, −7, −2 → **le robot s'arrête** |
+| 60 → 40 | 60 % : 391, 385, 379 (moy. 385 ; 364 à 21:27) | 40 % en ralentissant : 217, 225, 220 (moy. 221 ; 252 depuis l'arrêt) |
+| 100 → 50 | 100 % : 642, 630, 634 (moy. 635 ; table 655) | 50 % : 316, 332, 348 (moy. 332 ; 277 depuis l'arrêt) |
+
+La vitesse à 60 % n'a pas baissé entre 21:27 et 21:32 : pas de signe d'usure de la batterie. L'écart entre deux
+mesures d'une même commande va jusqu'à ±10 à 15 % (15 %, 40 %) : c'est la dispersion du robot, pas une hystérésis nette
+(à 15 % et 40 %, la vitesse prise en ralentissant est plus basse ; à 50 %, plus haute). Le 50 % après 100 % n'est
+**pas retenu** : phase basse de 0,8 s seulement, vitesse pas encore stabilisée (14 mesures). La zone morte est entre
+10 et 15 % (première commande qui fait rouler : non mesurée).
+
+**Table proposée** (moyenne de toutes les mesures retenues du 1er déc. ; croissante) :
+`[[0, 0], [10, 0], [15, 44], [20, 71], [25, 106], [30, 129], [35, 191], [40, 237], [45, 245], [50, 277], [60, 375],
+[80, 537], [100, 635]]`. HYPOTHÈSE : interpolation linéaire entre 10 et 15 (la vitesse réelle y est probablement 0
+puis un saut). Conséquence pour le freinage : la vitesse d'approche minimale (32 mm/s) tomberait vers la commande 13,
+dans cette zone incertaine (13,6 calculé ; 40 mm/s → 14,5). **Appliquée le 1er déc.** (décision de Mehdi) :
+`table_vitesse_mm_s` de `reglages_robot.json` (partagé avec la simulation), `TABLE_VITESSE` de `mesures/commun.py`,
+`VITESSE_MAX_MM_S` de `fastdrink/config.py` (655 → 635). Références Godot régénérées (`tests/donnees/*_godot.json.gz`,
+7 traces) : les 7 cas des traces réussissent en simulation ; tests Python : 861 réussis. Simulation non validée au-delà
+de ces 7 cas (banc complet non relancé).
 
 Toutes dans la tolérance, mais à la commande 50 sans compensation, à la limite (25 à 30 mm). Le dépassement croît plus
 vite que la vitesse (3,0 ; 11,6 ; 27,0 mm) : un `t_r` fixe ne suffit pas. Au démarrage, toujours 4 rejets au plus.

@@ -113,12 +113,14 @@ def test_fluide_comme_godot(i):
     ok = b.fluide.choisir(r["d"], r["cote"], r["x0"], r["cap0"])
     assert ok == r["ok"]
     for nom, attendu in (("rayon", b.fluide.rayon_choisi_mm), ("v", b.fluide.vitesse_mm_s), ("y1", b.fluide._y1),
-                         ("y2", b.fluide._y2), ("y3", b.fluide._y3), ("y_face", b.fluide._y_face),
                          ("ecart", b.fluide._ecart), ("x0_int", b.fluide._x0), ("cap0_int", b.fluide._cap0),
                          ("ecart_mm", b.fluide.ecart_mm()), ("rayon_retour", b.fluide._rayon_retour_mm())):
         assert egal(attendu, r[nom]), nom
+    # y_face contient cos(cap0) : 1 ulp possible (piège 11) ; y2 et y3 en dépendent (vu le 1er déc., cas 109 et 110).
+    for nom, attendu in (("y_face", b.fluide._y_face), ("y2", b.fluide._y2), ("y3", b.fluide._y3)):
+        assert proche(attendu, r[nom], 1e-14), nom
     for y, x in r["x_chemin"]:
-        assert egal(b.fluide.x_chemin(y), x), y
+        assert proche(b.fluide.x_chemin(y), x, 1e-14), y      # dépend de y2 et y3 (cos, voir plus haut)
     if not ok:
         return
     b.fluide.demarrer()

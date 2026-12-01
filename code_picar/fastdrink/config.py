@@ -44,5 +44,6 @@ DISTANCE_MIN_MM = 20.0         # plage acceptée ; en dehors = mesure ignorée
 DISTANCE_MAX_MM = 2000.0
 
 # Vitesse maximale du robot (mm/s) : au-delà, la vitesse estimée par le Kalman est impossible (obstacle fixe).
-# Point 100 de table_vitesse_mm_s de reglages_robot.json (655 mm/s, mesuré par le coéquipier, #18, méthode non notée) ; à remplacer quand le contrôleur lira le JSON.
-VITESSE_MAX_MM_S = 655.0
+# Point 100 de table_vitesse_mm_s de reglages_robot.json (635 mm/s, mesuré le 1er déc. à l'ultrason, ESSAIS_ROBOT.md ;
+# 655 avant, #18) ; à remplacer quand le contrôleur lira le JSON.
+VITESSE_MAX_MM_S = 635.0

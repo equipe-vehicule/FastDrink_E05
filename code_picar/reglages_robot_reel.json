@@ -1,0 +1,13 @@
+{
+  "_commentaire": "Réglages d'essai du VRAI robot, lus par conduire.py par-dessus reglages_algorithmes.json (commun avec la simulation, non modifié). Format : \"module:cle\": valeur (sans module = contrôleur). --reglage en ligne de commande l'emporte ; --sans-fichier-reglages l'ignore. Valeurs trouvées aux essais du 1er déc. sur la piste de test ; à valider avec l'équipe avant de les reporter dans la simulation.",
+  "_rattrapage": "Sous 25 mm de glissement, la vitesse de recul (≈ 35 mm/s, commande 18) ne fait pas bouger le robot ; à 35, il dépasse la ligne en reculant.",
+  "rattrapage:glissement_max_mm": 25,
+  "rattrapage:vitesse_mm_s": 130,
+  "_reprise": "60 °/s empêchait de braquer à temps après un rattrapage. Surveiller la bille ; si elle tombe, essayer 120.",
+  "reprise:braquage_max_deg_s": 180,
+  "_suivi": "Gains de la simulation (kp 1,8 ; kd 0,08) trop brusques avec les sondes en 0/1 et la boucle à 16 Hz.",
+  "suivi:kp": 1.2,
+  "suivi:kd": 0.03,
+  "_contresens": "Détection de contresens désactivée pour les essais de suivi : déclenchée à tort après un virage serré (odométrie).",
+  "contresens_max_mm": 100000
+}

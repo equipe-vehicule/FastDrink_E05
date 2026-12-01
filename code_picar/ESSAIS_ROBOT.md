@@ -60,6 +60,11 @@ Il faut Python 3.9 ou plus (`python3 --version`) et les bibliothèques déjà ut
 
 100 et 150 mm sont des **valeurs de test** : mettre celles du professeur.
 Autres options : `--duree 20`, `--reglage module:cle=valeur`, `--sans-attente` (voir `python3 conduire.py -h`).
+
+**Réglages du vrai robot** : `conduire.py` lit `reglages_robot_reel.json` (même format que `--reglage`, clés
+`"_..."` = commentaires) par-dessus `reglages_algorithmes.json`, qui reste celui de la simulation. `--reglage` l'emporte
+sur le fichier ; `--sans-fichier-reglages` l'ignore. Les réglages appliqués s'affichent au démarrage et sont écrits en
+1re ligne du journal. Un réglage inconnu empêche le démarrage (message d'erreur).
 Le mode `recul` s'arrête au début du contournement.
 
 ## Quoi rapporter après chaque essai

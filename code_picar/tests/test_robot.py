@@ -168,7 +168,32 @@ def test_arguments():
     assert (c.epreuve.distance_arret_mm, c.epreuve.distance_recul_mm, c.contournement.actif) == (120, 80, False)
     with pytest.raises(ValueError):
         creer_controleur("complet", d_recul=200)
-    args = conduire.lire_arguments(["ligne", "--vitesse-max", "120", "--reglage", "contournement:actif=false"])
+    args = conduire.lire_arguments(["ligne", "--vitesse-max", "120", "--reglage", "contournement:actif=false",
+                                    "--sans-fichier-reglages"])
     essai = conduire.reglages_essai(args)
     c = creer_controleur("ligne", essai=essai)
     assert (c.suivi.vitesse_max_mm_s, c.contournement.actif) == (120, False)
+
+
+def test_fichier_reglages_du_robot(tmp_path):
+    chemin = tmp_path / "reglages.json"
+    chemin.write_text('{"_note": "commentaire", "suivi:kp": 1.2, "suivi:kd": 0.03, "contresens_max_mm": 5000}',
+                      encoding="utf-8")
+    # le fichier est lu, les clés « _ » ignorées, et --reglage l'emporte sur le fichier
+    args = conduire.lire_arguments(["ligne", "--fichier-reglages", str(chemin), "--reglage", "suivi:kd=0.05"])
+    essai = conduire.reglages_essai(args)
+    assert essai == {"suivi:kp": 1.2, "suivi:kd": 0.05, "contresens_max_mm": 5000}
+    c = creer_controleur("ligne", essai=essai)
+    assert (c.suivi.kp, c.suivi.kd, c.contresens_max_mm) == (1.2, 0.05, 5000)
+    # --sans-fichier-reglages l'ignore ; un fichier absent ne gêne pas
+    args = conduire.lire_arguments(["ligne", "--fichier-reglages", str(chemin), "--sans-fichier-reglages"])
+    assert conduire.reglages_essai(args) == {}
+    args = conduire.lire_arguments(["ligne", "--fichier-reglages", str(tmp_path / "absent.json")])
+    assert conduire.reglages_essai(args) == {}
+
+
+def test_fichier_reglages_du_depot_valide():
+    """Le fichier livré ne contient que des réglages connus du contrôleur (sinon conduire.py refuserait de démarrer)."""
+    essai = conduire.lire_fichier_reglages(conduire.FICHIER_REGLAGES_ROBOT)
+    assert essai
+    creer_controleur("ligne", essai=essai)

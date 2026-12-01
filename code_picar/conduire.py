@@ -9,6 +9,7 @@
 import argparse
 import csv
 import datetime
+import json
 import os
 import sys
 
@@ -18,6 +19,8 @@ from fastdrink.robot.sondes import Etalonnage
 
 DOSSIER_JOURNAUX = os.path.join(os.path.dirname(os.path.abspath(__file__)), "journaux")
 COMMANDE_ROUES_LEVEES = 30      # commande basse, comme VITESSE_DEFAUT de mesures/commun.py (choix de prudence)
+# Réglages propres au vrai robot, appliqués par-dessus reglages_algorithmes.json (commun avec la simulation, non modifié).
+FICHIER_REGLAGES_ROBOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "reglages_robot_reel.json")
 
 
 def lire_arguments(argv=None):
@@ -33,11 +36,28 @@ def lire_arguments(argv=None):
     ap.add_argument("--reglage", action="append", default=[], metavar="module:cle=valeur",
                     help="réglage d'essai (répétable)")
     ap.add_argument("--sans-attente", action="store_true", help="ne pas attendre Entrée avant de partir")
+    ap.add_argument("--fichier-reglages", default=FICHIER_REGLAGES_ROBOT, metavar="CHEMIN",
+                    help="réglages d'essai du vrai robot (défaut : reglages_robot_reel.json, s'il existe)")
+    ap.add_argument("--sans-fichier-reglages", action="store_true",
+                    help="ignorer ce fichier : réglages de la simulation seuls (plus --reglage)")
     return ap.parse_args(argv)
 
 
+def lire_fichier_reglages(chemin):
+    """Réglages d'essai du vrai robot, {"module:cle": valeur}. Fichier absent : {}. Les clés qui commencent par « _ »
+    sont des commentaires et sont ignorées."""
+    if not os.path.exists(chemin):
+        return {}
+    with open(chemin, encoding="utf-8") as f:
+        d = json.load(f)
+    if not isinstance(d, dict):
+        raise ValueError("%s : un objet JSON {\"module:cle\": valeur} est attendu" % chemin)
+    return {cle: valeur for cle, valeur in d.items() if not cle.startswith("_")}
+
+
 def reglages_essai(args):
-    essai = {}
+    """Réglages d'essai, du moins prioritaire au plus prioritaire : fichier du vrai robot, --reglage, --vitesse-max."""
+    essai = {} if args.sans_fichier_reglages else lire_fichier_reglages(args.fichier_reglages)
     for r in args.reglage:
         cle, sep, valeur = r.partition("=")
         if not sep:
@@ -56,7 +76,8 @@ def reglages_essai(args):
 
 def main(argv=None):
     args = lire_arguments(argv)
-    controleur = creer_controleur(args.mode, args.d_arret, args.d_recul, reglages_essai(args))
+    essai = reglages_essai(args)
+    controleur = creer_controleur(args.mode, args.d_arret, args.d_recul, essai)
     etalonnage = Etalonnage.charger()
     duree = args.duree if args.duree is not None else (30.0 if args.roues_levees else 120.0)  # HYPOTHÈSE
     commande_max = COMMANDE_ROUES_LEVEES if args.roues_levees else 100
@@ -66,9 +87,11 @@ def main(argv=None):
     e = controleur.epreuve
     print("Mode %s ; D_arret %.0f mm ; D_recul %.0f mm ; commande max %d ; %.0f s au plus"
           % (args.mode, e.distance_arret_mm, e.distance_recul_mm, commande_max, duree))
+    print("Réglages d'essai : %s" % (", ".join("%s=%s" % kv for kv in sorted(essai.items())) or "aucun"))
     try:
         with ouvrir_pilote(commande_max) as pilote, open(chemin, "w", newline="", encoding="utf-8") as f:
-            f.write("# %s\n" % " ".join(argv if argv is not None else sys.argv[1:]))
+            f.write("# %s | reglages : %s\n" % (" ".join(argv if argv is not None else sys.argv[1:]),
+                                                 json.dumps(essai, sort_keys=True, ensure_ascii=False)))
             w = csv.writer(f)
             w.writerow(ENTETES)
             if not args.sans_attente:

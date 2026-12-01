@@ -254,7 +254,7 @@ Mehdi) : 2 essais par commande ne suffisent pas.
 
 **Arrêt avec la table à 13-14 %, 22:21 et 22:28** (`essai_arret_ultrason.py -v 40 --freinage --tau 0.08 --sigma-a 1000
 -n 5`, 100 mm demandés, départ à ~500 mm ; `arret_ultrason_20261201_222147.csv` et `_222815.csv`, avec journal ;
-obstacle utilisé non précisé). Sans bille (22:21) : 102, 100, 100, 100, 101 mm à la règle, aucun recul. Avec bille
+obstacle : **boîte réelle de 75 mm de large**, selon Mehdi). Sans bille (22:21) : 102, 100, 100, 100, 101 mm à la règle, aucun recul. Avec bille
 (22:28) : 97, 103, 102, 101, 99 mm ; **bille restée dans la cuvette aux 5 essais** (selon Mehdi), y compris l'essai 2.
 Essai 2 : le robot arrive à ~130 mm/s, l'ultrason lit 115 mm (avant du robot à ~85 mm, 15 mm trop près) ; le
 contrôleur commande alors −15 % pendant ~2,4 s et revient à 103 mm (durée 5,13 s au lieu de ~2,5 s). Journal : les
@@ -278,7 +278,8 @@ Au démarrage, toujours 4 rejets au plus. À 19:59, essai 4 : au repos après l'
 (brut) pour 100 mm à la règle (environ 130 mm depuis le capteur) ; écho parasite probable, sans effet sur l'arrêt.
 
 Bilan du 1er déc. (22 essais en roulant) : 20 dans la tolérance, écart médian 3 mm. **À refaire avec l'obstacle réel
-de 75 mm de large** (pas disponible le 1er déc.) ; `t_r` non mesuré.
+de 75 mm de large** (pas disponible le 1er déc.) ; `t_r` non mesuré. **Fait le 1er déc., 22:21 et 22:28** (boîte de
+75 mm, 10 essais) : 10 sur 10 dans la tolérance (97 à 103 mm), bille gardée aux 5 essais avec bille.
 
 Filtre retenu au livrable du 10 nov. : Kalman avec arrêt programmé en mouvement, médiane + exponentiel à
 l'arrêt (`FiltreFinal`) ; `conduire.py` en utilise un autre.
@@ -296,6 +297,70 @@ Avec les séries suivantes (16 essais avec journal), l'estimation reste incertai
 prévue à la commande). `--tr` reste à 0.
 Ajout du 1er déc. au filtre du rapport : garde de vitesse (si |v estimée| > 655 mm/s, le Kalman repart de la mesure),
 contre les faux arrêts sur écho parasite. Testée sur PC seulement.
+
+## Suivi de ligne sur le robot (branche `essai/suivi-ligne`, depuis le 1er déc. au soir)
+
+Point de départ : `essai/ultrason` (`9dc19b2`), dossier du Pi `~/FastDrink_E05/suivi/code_picar`.
+
+**Étape 1, vérification du matériel (roues levées)** : `verifier_materiel.py servo`, `moteurs`, `ultrason`.
+- Servo : 60 = gauche, 120 = droite, 90 = droit, selon Mehdi. `SERVO_SENS = 1` et `FW_WHEEL_OFFSET = 21` confirmés.
+- Moteurs : les deux roues arrière tournent vers l'avant puis vers l'arrière, selon Mehdi.
+- Ultrason : 20/20 échos, médiane 335,3 mm (332,9 à 342,7) ; règle : 300 mm depuis l'avant du robot, soit
+  330 mm depuis la face du capteur (`CAPTEUR_AVANT_MM` = 30) : écart d'environ 5 mm, comme aux essais d'arrêt.
+
+**Étape 2, étalonnage des sondes** (`etalonner`, puis `sondes`) :
+- Sur la table d'abord (fond 189, 174, 209, 181, 203 ; ruban 22, 22, 28, 25, 21), refait **sur le sol** de la piste
+  (retenu) : fond 128, 119, 149, 124, 135 ; ruban 19, 27, 30, 26, 24. Écart minimal 92 (sonde 1), seuils ≈ 74, 73,
+  90, 75, 80. Toutes les valeurs ≤ 209 : compatible avec 10 bits, sans le prouver.
+- `sondes`, ruban balayé de gauche à droite puis retour : `[1,0,0,0,0]` ruban à gauche, puis 2e, 3e, 4e, 5e colonne
+  dans l'ordre. **`SONDES_INVERSEES = False` confirmé.** Une seule sonde à 1 à la fois, jamais de trou entre deux
+  sondes pendant le balayage. Sol sans ruban : 106 à 150, toujours `[0,0,0,0,0]` (marge la plus faible : 106 contre un
+  seuil de 75, sonde 3).
+
+**Étape 3, roues levées** (`conduire.py ligne --roues-levees`, 23:06:08 et 23:06:34) : **non concluant.** Fin :
+`ARRIVEE` après 1,81 s et 0,54 s. Cause probable : robot soulevé, les sondes trop loin du sol renvoient peu de lumière
+et lisent toutes « ligne » ; avec `pas_arrivee` = 1, 5 sondes à 1 = barre d'arrivée (`suivi_ligne.py`). Braquage non
+vérifié de cette façon ; vérifié au sol à basse vitesse à l'étape 4.
+
+Comparaison prévue à l'étape 4 (décision de Mehdi, 1er déc.) : gains de `reglages_algorithmes.json` (kp 1,8 ; ki 0,5 ;
+kd 0,08) contre ceux de Ric (`reglages_robot_reel.json` de la branche `portage-python-revues`, essais du 1er déc. sans
+journal : kp 1,2 ; kd 0,03), même piste, même vitesse. Les autres réglages de Ric (rattrapage, reprise, contresens) ne
+sont pas repris pour le suivi.
+
+**Étape 4a, gains de la simulation, au sol** (`journaux/ligne_20261201_230948.csv`, `ligne --vitesse-max 120 --duree 20`,
+1 passage) : boucle à 16,6 Hz (dt 0,060 s) ; commande 28, soit ~115 mm/s selon l'odométrie. Braquage dans le bon sens :
+ligne sur la sonde 1 → angle 45 à 52, sur la sonde 3 → 126 à 135 ; au retour au centre, 74-75 au premier pas (dérivée),
+puis 83-90. Pas d'oscillation entretenue. Quelques ENTRE_SONDES (`00000`) de 2 pas, ligne retrouvée chaque fois.
+Fin par ARRIVEE à 13,1 s, après ~1,46 m (`11111`) : c'est bien la ligne d'arrivée (piste = une ligne droite avec une
+ligne d'arrivée au bout, selon Mehdi). En ligne droite, angle de 87 à 89 et lente dérive du cap odométrique
+(-0,10 → -0,30 rad) : hypothèse d'un petit reste d'écart du servo (FW_WHEEL_OFFSET), sans effet sur le suivi, à revoir
+seulement si la dérive se confirme. Virages non testés : il faut une piste avec des courbes R120.
+Un seul passage : à refaire (2 de plus) avant de comparer.
+
+Passages suivants, mêmes gains, même ligne droite : `231558` (ARRIVEE à 15,0 s ; 15 pas ENTRE_SONDES, 8 PERDUE),
+`231642` (ARRIVEE à 11,5 s ; 5 ENTRE_SONDES, 13 PERDUE), `230948` (4 ENTRE_SONDES, 0 PERDUE). Angle de 45 à 135 dans
+les trois : le braquage atteint ses butées même en ligne droite.
+
+**Arrêt au milieu de la ligne, `ligne_20261201_231624.csv`** (signalé par Mehdi : rien sur la piste). Le robot part
+centré : seule la sonde 2 voit la ligne, erreur 0, angle 90, et il ne corrige jamais (cap odométrique 0). À l'angle 90,
+il dérive lentement : la ligne glisse vers la gauche, entre les sondes 1 et 2 (a1 de 129 à 87, seuil ≈ 73 ; a2 de 37
+à 105, seuil ≈ 90) ; aucune des deux ne la voit (`00000`). Après 0,15 s d'ENTRE_SONDES, la ligne est PERDUE. Comme
+aucune erreur non nulle n'a été vue depuis le départ, `derniere_erreur` = 0 : côté inconnu, angle 90, et le rattrapage
+conclut « bout de ruban » (FIN_LIGNE), d'où ARRET à 4,7 s (~0,5 m). Deux causes se cumulent : la zone morte entre deux
+sondes (ruban 18 mm, écart 19 mm, seuil au milieu fond/ligne) et la dérive à l'angle 90 (même hypothèse que plus haut,
+FW_WHEEL_OFFSET).
+
+**Correction (choix de Mehdi, 1er déc. : côté par valeurs brutes).** Quand aucune sonde ne dépasse son seuil, la paire de
+sondes voisines la plus noire (noirceur 0 = fond, 1 = ruban, d'après l'étalonnage) donne la position de la ligne,
+pondérée par leur noirceur, si leur somme atteint `SEUIL_PAIRE_ENTRE_SONDES` = 0,40 (`config.py`, hypothèse). La ligne
+est alors VUE (journal : `ESTIMEE`). Sinon, comportement inchangé. Fichiers : `config.py`, `robot/sondes.py`
+(`noirceurs`), `robot/boucle.py`, `conduite/suivi_ligne.py` (`_position_entre_sondes`). Écart voulu avec la simulation.
+Choix du seuil, sur les 4 journaux au sol avec l'étalonnage du sol : ligne entre deux sondes, somme 0,46 à 0,93 ; fond
+seul (paire loin de la ligne), 0,33 au plus. Marge faible des deux côtés : à revoir sur un autre sol.
+Vérification sur PC : 865 tests passent ; rejeu des 4 journaux dans le contrôleur (sans le mouvement réel, donc les
+décisions seulement) : 0 pas PERDUE (avant : 0, 8, 13 et l'arrêt) ; dans `231624`, dès 4,16 s, ligne ESTIMEE à -3
+puis -8 mm, angle 82 puis 72 (braquage à gauche, du bon côté) au lieu de 90 et de l'arrêt ; ARRIVEE toujours détectée
+dans les 3 autres. À vérifier sur le robot.
 
 ## Commandes, dans l'ordre
 

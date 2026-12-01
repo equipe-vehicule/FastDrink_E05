@@ -68,6 +68,10 @@ class Etalonnage:
             res.append(1 if (v - seuil) * (l - f) > 0 else 0)
         return res
 
+    def noirceurs(self, analogiques):
+        """Pour chaque sonde, 0 = fond, 1 = ruban (proportion entre les deux valeurs étalonnées, non bornée)."""
+        return [(v - f) / (l - f) for v, f, l in zip(analogiques, self.fond, self.ligne)]
+
     def enregistrer(self, chemin=CHEMIN_ETALONNAGE, inversees=config.SONDES_INVERSEES):
         with open(chemin, "w", encoding="utf-8") as f:
             json.dump({"fond": self.fond, "ligne": self.ligne, "inversees": inversees,

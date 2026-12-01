@@ -14,6 +14,8 @@ DÉTECTION : avant le PID, on décide si la lecture est fiable.
   ARRIVÉE : 5 sondes allumées pendant pas_arrivee mesures alors que la voiture suivait la ligne bien centrée depuis
   aligne_avant_arrivee_s : c'est la barre d'arrivée posée en travers de la piste (`arrivee` passe à True).
   Motif incohérent (sondes non voisines : reflet) : lecture ignorée, on garde la commande précédente.
+  ROBOT SEULEMENT (1er déc.) : aucune sonde allumée mais deux sondes voisines assez noires (valeurs brutes) : la ligne
+  est entre elles ; elle est VUE, à la position pondérée par leur noirceur (journal : ESTIMEE). Écart avec la simulation.
 Sans cette détection, une seule lecture « 0 0 0 0 0 » erronée déclenchait un braquage maximal.
 
 COMMANDE : PID (erreur en mm -> angle servo), vitesse réduite quand on est décentré.
@@ -72,6 +74,14 @@ class SuiviLigne:
         self.pas_arrivee = 0
         self.arrivee = False
 
+        ## Robot seulement (pas dans la simulation, où les sondes valent 0 ou 1) : noirceur de chaque sonde
+        ## (0 = fond, 1 = ruban), donnée à chaque pas par la boucle, et seuil sur la somme de deux sondes voisines
+        ## (config.SEUIL_PAIRE_ENTRE_SONDES ; 0 = désactivé). Sert quand aucune sonde ne dépasse son seuil alors que
+        ## le ruban (18 mm) est entre deux sondes (19 mm) : journal ligne_20261201_231624, arrêt au milieu de la ligne.
+        self.noirceurs = None
+        self.seuil_paire_entre_sondes = 0.0
+        self.estimee = False              # vrai si la position vient des valeurs brutes (journal : ligne ESTIMEE)
+
         ## Dernier écart non nul (mm) : sert à savoir de quel côté chercher la ligne quand on la perd.
         ## Mis à jour aussi par le recul et par la fin du contournement.
         self.derniere_erreur = 0.0
@@ -122,11 +132,15 @@ class SuiviLigne:
         return self._t_sans_ligne
 
     def nom_ligne(self):
-        return self.ligne.name
+        return "ESTIMEE" if self.estimee and self.ligne == SuiviLigne.Ligne.VUE else self.ligne.name
 
     def calculer(self, sondes, dt):
         """Retourne Vec2(angle servo, vitesse cible)."""
         e = self._position(sondes)
+        self.estimee = False
+        if gd.is_nan(e):
+            e = self._position_entre_sondes()
+            self.estimee = not gd.is_nan(e)
         if gd.is_inf(e):
             return self._derniere_sortie              # motif incohérent : lecture ignorée
         # Barre d'arrivée : 5 sondes alors que la voiture suivait la ligne bien centrée
@@ -172,6 +186,23 @@ class SuiviLigne:
         if derniere - premiere + 1 != n:
             return gd.INF
         return (SuiviLigne.POSITIONS_SONDES_MM[premiere] + SuiviLigne.POSITIONS_SONDES_MM[derniere]) / 2.0
+
+    def _position_entre_sondes(self):
+        """Aucune sonde allumée : position (mm) estimée par les valeurs brutes, moyenne des positions de la paire de
+        sondes voisines la plus noire, pondérée par leur noirceur ; NAN si aucune paire n'atteint le seuil."""
+        if self.noirceurs is None or self.seuil_paire_entre_sondes <= 0.0:
+            return gd.NAN
+        meilleure = -1
+        for i in range(4):
+            if meilleure < 0 or (self.noirceurs[i] + self.noirceurs[i + 1]
+                                 > self.noirceurs[meilleure] + self.noirceurs[meilleure + 1]):
+                meilleure = i
+        a = max(self.noirceurs[meilleure], 0.0)
+        b = max(self.noirceurs[meilleure + 1], 0.0)
+        if a + b < self.seuil_paire_entre_sondes:
+            return gd.NAN
+        p = SuiviLigne.POSITIONS_SONDES_MM
+        return (a * p[meilleure] + b * p[meilleure + 1]) / (a + b)
 
     def _pid(self, erreur, dt):
         """PID. erreur = NAN quand la ligne est perdue. Retourne Vec2(angle, vitesse cible)."""

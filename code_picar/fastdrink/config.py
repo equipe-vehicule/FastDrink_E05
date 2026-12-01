@@ -26,6 +26,10 @@ FW_WHEEL_OFFSET = 21           # décalage des roues avant ; essais sur le robot
 # bibliothèque picar) ; sonde 0 du module = sonde de gauche (ordre supposé par line_follower.py de SunFounder).
 SERVO_SENS = 1                 # -1 si les roues tournent à gauche pour un angle > 90
 SONDES_INVERSEES = False       # True si la sonde 0 du module est à droite
+# Ligne entre deux sondes (aucune au-dessus du seuil) : on l'estime par les valeurs brutes si la somme des noirceurs
+# de deux sondes voisines (0 = fond, 1 = ruban, selon l'étalonnage) dépasse ce seuil. HYPOTHÈSE (journaux au sol du
+# 1er déc.) : ligne entre deux sondes, somme 0,46 à 0,93 ; fond seul, somme 0,33 au plus. 0 = désactivé.
+SEUIL_PAIRE_ENTRE_SONDES = 0.40
 
 # Filtre A (médiane de 3 + exponentiel) : utilisé robot IMMOBILE dans le filtre final
 FILTRE_A_TAU_S = 0.17          # constante de temps de l'exponentiel (s) : alpha = 0,30 à 62 ms

@@ -2,6 +2,7 @@
 import pytest
 
 import conduire
+from fastdrink import config
 from fastdrink.robot.boucle import ENTETES, boucle, creer_controleur
 from fastdrink.robot.pilote import Pilote
 from fastdrink.robot.sondes import Etalonnage, Sondes, extremes_ligne
@@ -105,15 +106,24 @@ def test_etalonnage(tmp_path):
 
 
 def test_pilote_commande_servo_et_arret():
-    p = faux_pilote()
+    p = faux_pilote(servo_centre=90)
     assert p.commander(40, 120) == (40, 120)
     assert (p.bw.speed, p.bw.sens, p.fw.angle) == (40, "avant", 120)
     p.commander(-25, 60)
     assert (p.bw.speed, p.bw.sens) == (25, "arriere")
     p.arreter()
     assert (p.bw.speed, p.bw.sens, p.fw.angle) == (0, "stop", 90)
-    p = faux_pilote(servo_sens=-1, commande_max=30)
+    p = faux_pilote(servo_sens=-1, commande_max=30, servo_centre=90)
     assert p.commander(-80, 120) == (-30, 60)
+
+
+def test_pilote_centre_du_servo():
+    p = faux_pilote(servo_centre=88)
+    assert p.commander(30, 90) == (30, 88)          # tout droit pour le contrôleur -> centre réel du robot
+    assert p.angle_servo(120) == 118 and p.angle_servo(45) == 43
+    p.arreter()
+    assert p.fw.angle == 88
+    assert faux_pilote().servo_centre == config.SERVO_CENTRE_DEG
 
 
 def test_pilote_ultrason_sans_attente():
@@ -160,7 +170,7 @@ def test_erreur_arrete_les_moteurs():
     p = faux_pilote(bus=BusQuiLache())
     with pytest.raises(IOError):
         conduire_faux("ligne", p)
-    assert (p.bw.sens, p.bw.speed, p.fw.angle) == ("stop", 0, 90)
+    assert (p.bw.sens, p.bw.speed, p.fw.angle) == ("stop", 0, config.SERVO_CENTRE_DEG)
 
 
 def test_arguments():

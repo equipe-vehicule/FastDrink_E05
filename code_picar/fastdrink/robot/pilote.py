@@ -13,12 +13,14 @@ from fastdrink import config
 
 
 class Pilote:
-    def __init__(self, bw, fw, sondes, ultrason, servo_sens=config.SERVO_SENS, commande_max=100):
+    def __init__(self, bw, fw, sondes, ultrason, servo_sens=config.SERVO_SENS, commande_max=100,
+                 servo_centre=config.SERVO_CENTRE_DEG):
         self.bw = bw
         self.fw = fw
         self.sondes = sondes
         self.ultrason = ultrason
         self.servo_sens = servo_sens
+        self.servo_centre = servo_centre      # angle envoyé pour aller tout droit (config.SERVO_CENTRE_DEG)
         self.commande_max = commande_max
         self._commande = None          # dernière commande envoyée (on n'écrit que les changements)
         self._angle = None
@@ -33,8 +35,8 @@ class Pilote:
         return self._distance_cm, True
 
     def angle_servo(self, angle):
-        """Angle du contrôleur (90 = droit, > 90 = droite) -> angle envoyé à fw.turn."""
-        return int(round(90 + self.servo_sens * (angle - 90)))
+        """Angle du contrôleur (90 = droit, > 90 = droite) -> angle envoyé à fw.turn, centré sur servo_centre."""
+        return int(round(self.servo_centre + self.servo_sens * (angle - 90)))
 
     def commander(self, commande, angle):
         """Applique la commande du contrôleur. Retourne (commande envoyée, angle envoyé)."""
@@ -59,7 +61,7 @@ class Pilote:
         self._commande = None
         self._angle = None
         erreurs = []
-        for action in (lambda: setattr(self.bw, "speed", 0), self.bw.stop, self.fw.turn_straight):
+        for action in (lambda: setattr(self.bw, "speed", 0), self.bw.stop, lambda: self.fw.turn(self.servo_centre)):
             try:
                 action()
             except Exception as e:      # arrêt de sécurité : on continue coûte que coûte
@@ -93,7 +95,7 @@ def ouvrir_pilote(commande_max=100):
         bw.ready()
         fw.ready()
         fw.wheel.offset = config.FW_WHEEL_OFFSET      # après ready(), qui remet le décalage du fichier picar
-        fw.turn_straight()
+        fw.turn(config.SERVO_CENTRE_DEG)              # droit réel du robot (et non 90)
         with Ultrason() as ultrason:
             pilote = Pilote(bw, fw, Sondes(), ultrason, commande_max=commande_max)
             try:

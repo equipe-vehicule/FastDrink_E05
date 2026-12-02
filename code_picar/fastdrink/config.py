@@ -25,6 +25,11 @@ FW_WHEEL_OFFSET = 21           # décalage des roues avant ; essais sur le robot
 # À vérifier sur le robot avec verifier_materiel.py. HYPOTHÈSES : angle > 90 = vers la droite (convention de la
 # bibliothèque picar) ; sonde 0 du module = sonde de gauche (ordre supposé par line_follower.py de SunFounder).
 SERVO_SENS = 1                 # -1 si les roues tournent à gauche pour un angle > 90
+# Angle envoyé au servo pour aller tout droit (le contrôleur et l'odométrie gardent 90 = droit). HYPOTHÈSE (2 déc.) :
+# en suivi d'une ligne droite, servo moyen 88,04° et 87,53° (journaux contournement_20261202_213542 et 213623) ; à 90°,
+# la voiture tire à droite et le cap de l'odométrie dérive (−8,8° et −10,2° en ~520 mm), d'où le contournement qui
+# finit ~20 à 27 cm à droite de la ligne (ESSAIS_ROBOT.md, étape 7). 90 = sans correction.
+SERVO_CENTRE_DEG = 88
 SONDES_INVERSEES = False       # True si la sonde 0 du module est à droite
 # Ligne entre deux sondes (aucune au-dessus du seuil) : on l'estime par les valeurs brutes si la somme des noirceurs
 # de deux sondes voisines (0 = fond, 1 = ruban, selon l'étalonnage) dépasse ce seuil. HYPOTHÈSE (journaux au sol du

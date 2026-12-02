@@ -813,6 +813,19 @@ table ne dégrade pas le suivi en virage.
    Vitesse : sans plafond, le contournement fluide choisissait ~245 mm/s, plus vite que la limite de la bille en suivi
    (3/3 à 150 mm/s, 0/3 à 220). Plafond `fluide:vitesse_max_mm_s` = 150 mm/s ajouté dans `REGLAGES_ROBOT` (Mehdi,
    2 déc.). Vérification refaite : même rayon (300 mm), mêmes dégagements, ligne reprise à 15,4 s au lieu de 13,4 s.
+   **Premiers essais (2 déc., 21:35-21:36, 5c570dc)** : `contournement --d-arret 100 --d-recul 150`, journaux
+   `contournement_20261202_213542` et `_213623`. Arrêt (ultrason filtré 145 et 138 mm) et recul corrects ;
+   contournement fluide d'environ 9,4 s. Au retour, aucune sonde ne voit la ligne (00000), puis rattrapage incohérent.
+   Mehdi : en fin de S, la voiture est à droite de la ligne et tournée vers la gauche ; contournement « bien large » ;
+   elle part loin, tourne un peu à droite, puis se perd. Dans le repère de l'odométrie, la trajectoire est juste
+   (écart maximal 170 et 157 mm, retour à 2 et −44 mm de la ligne). Cause retenue : en suivi droit, le servo moyen
+   vaut 88,04° et 87,53° ; à 90° la voiture tire à droite (dérive déjà notée aux étapes 4 et 5), le cap de l'odométrie
+   dérive de −8,8° et −10,2° en ~520 mm, et la manœuvre, faite à l'aveugle, finit environ 20 à 27 cm à droite.
+   **Correction (Mehdi, 2 déc.)** : `config.SERVO_CENTRE_DEG = 88`, angle envoyé au servo pour aller droit (le pilote
+   envoie 88 + (angle − 90) ; l'arrêt et la mise en route mettent aussi 88). Le contrôleur et l'odométrie gardent
+   90 = droit ; la colonne `angle_envoye` du journal montre 88 pour 90. HYPOTHÈSE tirée de ces deux journaux ; les
+   scripts de `mesures/` ne sont pas changés. À vérifier : `ligne` sur la ligne droite (angle moyen proche de 90,
+   cap de l'odométrie stable), puis 3 passages de `contournement`.
 
 100 et 150 mm sont des **valeurs de test** : mettre celles du professeur.
 Autres options : `--duree 20`, `--reglage module:cle=valeur`, `--sans-attente` (voir `python3 conduire.py -h`).

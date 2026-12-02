@@ -16,6 +16,9 @@ DÉTECTION : avant le PID, on décide si la lecture est fiable.
   Motif incohérent (sondes non voisines : reflet) : lecture ignorée, on garde la commande précédente.
   ROBOT SEULEMENT (1er déc.) : aucune sonde allumée mais deux sondes voisines assez noires (valeurs brutes) : la ligne
   est entre elles ; elle est VUE, à la position pondérée par leur noirceur (journal : ESTIMEE). Écart avec la simulation.
+  Seulement dans la continuité de la ligne suivie (2 déc., journal 235827 : une tache du sol, paire 2-3 à 0,46 après la
+  perte de la ligne à gauche, a fait braquer et reculer du mauvais côté) : position estimée à moins d'un écart entre
+  sondes (19 mm) de la dernière position connue.
 Sans cette détection, une seule lecture « 0 0 0 0 0 » erronée déclenchait un braquage maximal.
 
 COMMANDE : PID (erreur en mm -> angle servo), vitesse réduite quand on est décentré.
@@ -202,7 +205,10 @@ class SuiviLigne:
         if a + b < self.seuil_paire_entre_sondes:
             return gd.NAN
         p = SuiviLigne.POSITIONS_SONDES_MM
-        return (a * p[meilleure] + b * p[meilleure + 1]) / (a + b)
+        e = (a * p[meilleure] + b * p[meilleure + 1]) / (a + b)
+        if gd.absf(e - self._erreur) > p[1] - p[0]:
+            return gd.NAN                             # pas dans la continuité de la ligne suivie : fond plus sombre
+        return e
 
     def _pid(self, erreur, dt):
         """PID. erreur = NAN quand la ligne est perdue. Retourne Vec2(angle, vitesse cible)."""

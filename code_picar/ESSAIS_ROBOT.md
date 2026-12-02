@@ -362,6 +362,53 @@ décisions seulement) : 0 pas PERDUE (avant : 0, 8, 13 et l'arrêt) ; dans `2316
 puis -8 mm, angle 82 puis 72 (braquage à gauche, du bon côté) au lieu de 90 et de l'arrêt ; ARRIVEE toujours détectée
 dans les 3 autres. À vérifier sur le robot.
 
+**Vérification sur le robot (commit `d81be13`, 3 passages, même ligne droite, gains de la simulation, 120 mm/s)** :
+`232754`, `232817`, `232847` : ARRIVEE les 3 fois (14,0 ; 15,0 ; 15,9 s), 0 pas ENTRE_SONDES, 0 PERDUE (avant : 4 à
+15 ENTRE_SONDES, 0 à 13 PERDUE et un arrêt sur 4 passages). Pas ESTIMEE : 8, 3 et 2, toujours la ligne entre les sondes
+1 et 2 (à gauche), angle 62 à 77, donc braquage à gauche, du bon côté. Angle entre 80 et 100 pendant 91 % des pas
+(avant : 92 %). La ligne glisse toujours du même côté : dérive à droite à l'angle 90 confirmée (hypothèse
+FW_WHEEL_OFFSET, non corrigée). Correction retenue ; seuil 0,40 toujours une hypothèse (un seul sol).
+
+**Étape 4b, gains de Ric au sol** (`--reglage suivi:kp=1.2 --reglage suivi:kd=0.03`, ki 0,5 inchangé ; même ligne droite,
+120 mm/s, même départ, 3 passages `233146`, `233227`, `233254`) comparés aux 3 passages précédents (gains de la simulation,
+`232754`, `232817`, `232847`). Écart d'angle = racine de la moyenne de (angle − 90)² ; inversions = passages d'un côté
+à l'autre au-delà de ±5°.
+
+| Gains | ARRIVEE | ESTIMEE / PERDUE | Angle | Pas entre 80 et 100 | Pas en butée (≤ 50 ou ≥ 130) | Écart d'angle | Inversions |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Simulation (kp 1,8 ; kd 0,08) | 3/3 | 2 à 8 / 0 | 45 à 135 | 91 à 94 % | 4 à 7 | 8,6 à 9,5° | 9 à 16 |
+| Ric (kp 1,2 ; kd 0,03) | 3/3 | 3 à 9 / 0 | 60 à 116 | 93 à 98 % | 0 | 3,3 à 5,1° | 1 à 3 |
+
+En ligne droite, les gains de Ric sont nettement plus calmes (aucune butée, écart d'angle environ moitié moindre, presque
+plus d'aller-retour), sans perdre la ligne. Limite : ligne droite seulement. La simulation avait retenu kp 1,8 pour les
+virages serrés : il faut comparer les deux réglages dans des virages R120 avant de choisir.
+
+**Étape 4c, piste avec deux virages R120** (ligne droite, virage à droite, ligne droite d'environ 30 cm, virage à gauche,
+ligne droite, trait d'arrivée ; ruban électrique posé sur des points marqués au mètre à 120 mm du centre ; gains de la
+simulation ; `ligne --vitesse-max 120`).
+
+- `235057` (réglages par défaut) : ligne perdue au 1er virage roues en butée (attendu : sondes 217 mm devant l'essieu
+  arrière, rayon minimal 138 mm, voir `rattrapage.py`). Le rattrapage recule à la commande −14 (vitesse de recul 60 mm/s
+  plafonnée à environ 26 mm/s par `glissement_max_mm` = 9) : valeurs des sondes figées 10 s (écart type < 1), robot
+  immobile ; l'odométrie, qui ne mesure rien, « recule » de 250 mm, puis BLOQUE.
+- `235505` (`--reglage rattrapage:glissement_max_mm=30`, commande −18) : 1er virage passé sans rattrapage ; au 2e, le
+  robot recule un peu puis se fige environ 4 s (vu par Mehdi et dans les sondes). Commande 18 insuffisante en marche
+  arrière roues braquées (hypothèse : plus de frottement qu'en marche avant roues droites, où la table donne 18 → 60 mm/s).
+- `235827`, `235911`, `235957` (`--reglage rattrapage:glissement_max_mm=60 --reglage rattrapage:vitesse_mm_s=100`,
+  commande −24) : le robot ne se fige plus. `235911` : ARRIVEE sans rattrapage ; `235957` : ARRIVEE, 1 rattrapage
+  (ligne revue en 1 s). `235827` raté au 2e virage : la ligne sort à gauche (20,3 s), puis l'estimation entre deux sondes
+  voit une tache du sol (paire 2-3, somme 0,46 > seuil 0,40, à 10 mm à droite) : le robot braque à droite et le
+  rattrapage recule du mauvais côté, sans retrouver la ligne.
+- Correction (choix de Mehdi) : l'estimation n'est acceptée qu'à moins d'un écart entre sondes (19 mm) de la dernière
+  position connue (`suivi_ligne.py`). Vérification sur PC : 865 tests passent ; rejeu des journaux du 1er déc. (suivi seul,
+  boucle ouverte) : les fausses estimations de `235827` disparaissent ; celles des lignes droites et du départ entre les
+  sondes 1 et 2 de `231642` restent. Non vérifié sur le robot.
+- Valeurs provisoires du rattrapage sur le robot (par `--reglage`, pas encore dans `reglages_algorithmes.json`) :
+  vitesse de recul 100 mm/s, glissement maximal 60 mm (hypothèse prise large : la formule du plafond n'a pas été
+  vérifiée). Entre les deux virages, les gains de la simulation oscillent beaucoup (angle 60 à 133) : gains de Ric en
+  virage encore à essayer.
+- À corriger plus tard : le rattrapage mesure son recul par l'odométrie seule ; robot bloqué, il croit reculer quand même.
+
 ## Commandes, dans l'ordre
 
 **Ctrl-C arrête les moteurs.** Si les roues continuent de tourner : couper l'alimentation.

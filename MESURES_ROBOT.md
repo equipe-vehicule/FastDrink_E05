@@ -58,7 +58,7 @@ Les positions des sondes et de l'ultrason sont aussi dessinées dans le modèle 
 | Portée de l'ultrason | 3,0 m (manuel : non précisée) | `portee_ultrason_m` | #53 | À mesurer |
 | Zone vue par une sonde | rayon 3 mm | `rayon_tache_sonde_mm` | #52 | À mesurer |
 | Lectures fausses des sondes | 0 | `proba_erreur_sonde` | #52 | À mesurer |
-| Ligne entre deux sondes (robot seulement) | Seuil 0,40 sur la somme des noirceurs (0 = fond, 1 = ruban) de deux sondes voisines : au-dessus, la ligne est estimée entre elles au lieu d'être perdue. Journaux au sol du 1er déc. : ligne entre deux sondes 0,46 à 0,93 ; fond seul 0,33 au plus (`code_picar/ESSAIS_ROBOT.md`). Absent de la simulation (sondes 0/1) | aucune : `SEUIL_PAIRE_ENTRE_SONDES` de `code_picar/fastdrink/config.py` | – | Hypothèse (marge faible : à revoir avec d'autres journaux, autre sol) |
+| Ligne entre deux sondes (robot seulement) | Seuil 0,40 sur la somme des noirceurs (0 = fond, 1 = ruban) de deux sondes voisines : au-dessus, la ligne est estimée entre elles au lieu d'être perdue. Journaux au sol du 1er déc. : ligne entre deux sondes 0,46 à 0,93 ; fond seul 0,33 au plus (`code_picar/ESSAIS_ROBOT.md`) ; piste en virage du 1er déc. : fond seul jusqu'à 0,46, d'où l'estimation acceptée seulement à moins de 19 mm de la dernière position connue (`code_picar/ESSAIS_ROBOT.md`, étape 4c). Absent de la simulation (sondes 0/1) | aucune : `SEUIL_PAIRE_ENTRE_SONDES` de `code_picar/fastdrink/config.py` | – | Hypothèse (marge faible : à revoir avec d'autres journaux, autre sol) |
 
 ## Bille et programme
 

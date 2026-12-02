@@ -633,6 +633,30 @@ tournait avec `--vitesse-max 150 --reglage rattrapage:glissement_max_mm=60 --reg
 - L'arrêt lui-même reste correct (commande 0 vers 117 mm filtrés).
 À refaire avec les réglages validés, maintenant pris par défaut par `conduire.py` (voir « Commandes, dans l'ordre », étape 4).
 
+**Série 2 refaite, ligne droite, avec les réglages validés par défaut (commit 805cf0f, 19:34-19:35)** : `conduire.py arret
+--d-arret 100` (150 mm/s, rattrapage 100/60, retard 0,08 s, filtre `final`), avec bille ; journaux
+`arret_20261202_193405.csv`, `_193435`, `_193520`. Mehdi : 96, 97, 95 mm à la règle, bille non tombée : 3 sur 3
+dans la tolérance.
+- Suivi : commande 31-32 % (contre 33-38 % avant), 0 rattrapage, 0 pas PERDUE, 0 pas en butée.
+- Freinage : de 32 % à 0 en ~0,4 s (30, 26, 22, 16, 13, puis 0), commande 0 à 122-127 mm filtrés ; aucun recul.
+- Repos : filtre 118-124 mm (avant : 88-94 mm), soit 3 à 7 mm de moins que la règle, même sens qu'aux séries 1 et 2.
+- Ligne droite (précisé par Mehdi), départ à ~630 mm de la boîte. La série 3 (après un virage) reste à refaire.
+
+**Série 3, boîte ~300 mm après la sortie d'un virage à droite, avec bille (commit 805cf0f, 19:41-19:43)** :
+`conduire.py arret --d-arret 100` ; journaux `arret_20261202_194116.csv`, `_194229`, `_194323`. Mehdi : 120, 95, 96 mm
+à la règle, bille non tombée ; deux manœuvres au virage au 3e passage. 2 sur 3 dans la tolérance (± 30 mm autour de
+100 : 120 est à la limite, dedans).
+- **Virage :** aux trois passages, la ligne sort à droite en butée (servo 135°), puis un RATTRAPAGE : recul braqué à
+  45° à −14/−24 % pendant ~1,7 s, ligne retrouvée. Au 3e passage, la ligne ressort à droite 1 s plus tard dans le même
+  virage : 2e rattrapage, même déroulement. C'est le comportement attendu : rayon de braquage mesuré ~205-215 mm,
+  plus grand que les virages R120 (voir « Rayon de braquage mesuré ») ; à l'étape 4 (150 mm/s), 1 à 2 rattrapages
+  par passage aussi. Pas de régression ; coût : ~2 s par rattrapage.
+- **Passage 1 (120 mm) :** la boîte n'est vue qu'à la sortie du virage (filtre à ~370 mm à 12,7 s). Le robot dépasse
+  (filtre 113-115 mm, avant 83-85 mm), recule à −15 % pendant ~0,85 s et s'arrête à 130-135 mm filtrés (avant
+  ~100-105 mm). La règle donne 120 : écart de ~15-20 mm, inverse de celui des autres séries. HYPOTHÈSE : robot de biais
+  en sortie de virage (Mehdi l'a vu de biais au 1er essai), l'ultrason mesure en oblique ou vise un coin de la boîte.
+- Passages 2 et 3 : arrêt normal (fin à 120 et 123 mm filtrés).
+
 ## Commandes, dans l'ordre
 
 **Ctrl-C arrête les moteurs.** Si les roues continuent de tourner : couper l'alimentation.

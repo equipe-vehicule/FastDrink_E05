@@ -7,12 +7,14 @@
     python3 verifier_materiel.py moteurs
     python3 verifier_materiel.py ultrason
     python3 verifier_materiel.py cercle      # rayon de braquage réel en butée (au sol, place libre)
+    python3 verifier_materiel.py cercle --ecart 20 --commande 32   # à mi-course (servo 70 et 110), vitesse du S
 """
 import argparse
+import math
 import time
 
 from fastdrink import config
-from fastdrink.conduite.reglages import ReglagesRobot
+from fastdrink.conduite.reglages import ReglagesRobot, lire_reglages_robot
 from fastdrink.robot.pilote import ouvrir_pilote
 from fastdrink.robot.sondes import CHEMIN_ETALONNAGE, Etalonnage, extremes_ligne
 
@@ -74,14 +76,25 @@ def moteurs(pilote):
         time.sleep(1.0)
 
 
-def cercle(pilote):
-    """Rayon de braquage réel : la voiture tourne en butée, au pas, jusqu'à Entrée. Mesurer le diamètre du cercle
-    tracé par le milieu de l'essieu arrière (marquer le sol au départ et au demi-tour)."""
-    for angle, cote in ((ReglagesRobot.ANGLE_MIN, "GAUCHE"), (ReglagesRobot.ANGLE_MAX, "DROITE")):
-        input("Servo à %d (butée à %s). Au sol, place libre. Entrée pour partir... " % (angle, cote))
+def cercle(pilote, ecart=None, commande=COMMANDE_CERCLE):
+    """Rayon de braquage réel : la voiture tourne en butée (ou à 90 ± ecart degrés de servo), jusqu'à Entrée. Mesurer
+    le diamètre du cercle tracé par le milieu de l'essieu arrière (marquer le sol au départ et au demi-tour).
+    ecart : braquage à mi-course, pour vérifier que l'angle des roues est proportionnel au servo
+    (ReglagesRobot.servo_vers_roues_deg, mesuré en butée seulement ; 2 déc., ESSAIS_ROBOT.md étape 7)."""
+    if ecart is None:
+        angles = ((ReglagesRobot.ANGLE_MIN, "butée à GAUCHE"), (ReglagesRobot.ANGLE_MAX, "butée à DROITE"))
+    else:
+        angles = ((90.0 - ecart, "GAUCHE"), (90.0 + ecart, "DROITE"))
+    robot = lire_reglages_robot()
+    empattement, roues_max = robot["empattement_mm"], robot["angle_roues_max_deg"]
+    for angle, cote in angles:
+        roues = abs(angle - 90.0) / 45.0 * roues_max          # comme ReglagesRobot.servo_vers_roues_deg
+        print("Modèle : roues à %.1f°, diamètre prévu %.0f mm (empattement %.0f mm)"
+              % (roues, 2.0 * empattement / math.tan(math.radians(roues)), empattement))
+        input("Servo à %d (%s), commande %d. Au sol, place libre. Entrée pour partir... " % (angle, cote, commande))
         pilote.commander(0, angle)
         time.sleep(0.5)
-        pilote.commander(COMMANDE_CERCLE, angle)
+        pilote.commander(commande, angle)
         try:
             input("La voiture tourne. Entrée pour l'arrêter... ")
         finally:
@@ -108,10 +121,15 @@ ESSAIS = {f.__name__: f for f in (sondes, etalonner, servo, moteurs, ultrason, c
 def main():
     ap = argparse.ArgumentParser(description="Vérification du matériel du PiCar-S")
     ap.add_argument("essai", choices=ESSAIS)
+    ap.add_argument("--ecart", type=float, help="cercle : servo à 90 ± ecart au lieu de la butée")
+    ap.add_argument("--commande", type=int, default=COMMANDE_CERCLE, help="cercle : commande du moteur (défaut %(default)s)")
     args = ap.parse_args()
     try:
         with ouvrir_pilote() as pilote:
-            ESSAIS[args.essai](pilote)
+            if args.essai == "cercle":
+                cercle(pilote, args.ecart, args.commande)
+            else:
+                ESSAIS[args.essai](pilote)
     except KeyboardInterrupt:
         print()
 

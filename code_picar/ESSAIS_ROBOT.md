@@ -874,6 +874,15 @@ table ne dégrade pas le suivi en virage.
    retard du robot : HYPOTHÈSE à confirmer par 3 passages avec la bille, même commande. Pour annuler :
    `--reglage fluide:longueur_retour_mm=450 --reglage fluide:marge_laterale_mm=40`.
 
+   **Validé sur le robot (2 déc., 22:47-22:48, commit d935f6d ; journaux `contournement_20261202_224728`, `224808`,
+   `224848`) : RÉFÉRENCE de non-régression du contournement.** Bille tenue 3/3, virage jugé correct par Mehdi. États
+   SUIVI > DECISION > RECUL_OBSTACLE > CONTOURNEMENT_FLUIDE > SUIVI aux 3 passages : ni croisement ni RETROUVER. Les
+   sondes revoient la ligne pendant le retour, à y ≈ 1604 à 1667 mm (odométrie). Ultrason filtré à la décision :
+   118, 129, 126 mm (D_arret 100 ± 30). Durée du S : 6,8 à 7,2 s. À améliorer sans rien casser :
+   - à la reprise du suivi, le servo est en butée (±45°) pendant ≈ 1 s ;
+   - l'odométrie compte jusqu'à 221 à 232 mm de côté (155,5 prévus) et encore 144 à 172 mm quand la ligne est
+     revue : soit le robot tourne plus large que prévu, soit l'odométrie se trompe de côté.
+
 100 et 150 mm sont des **valeurs de test** : mettre celles du professeur.
 Autres options : `--duree 20`, `--reglage module:cle=valeur`, `--sans-attente` (voir `python3 conduire.py -h`).
 Le mode `recul` s'arrête au début du contournement.

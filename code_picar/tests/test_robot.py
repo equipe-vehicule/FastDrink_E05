@@ -185,3 +185,32 @@ def test_reglages_valides_du_robot_par_defaut():
     c = creer_controleur("ligne", essai=conduire.reglages_essai(args), tau_s=args.tau)
     assert (c.suivi.vitesse_max_mm_s, c.rattrapage.vitesse_mm_s, c.rattrapage.glissement_max_mm) == (220, 60, 60)
     assert c.robot.constante_temps_moteur_s == 0.26
+
+
+def test_marche_arriere_mesuree_par_defaut_sur_le_robot():
+    # table de marche arrière et retard au départ mesurés le 2 déc. (ESSAIS_ROBOT.md) ; --table-avant-seule les retire
+    c = conduire.controleur_robot(conduire.lire_arguments(["recul-seul", "--d-recul", "150"]))
+    r = c.robot
+    assert r.retard_depart_arriere_s == conduire.RETARD_DEPART_ARRIERE_S
+    assert r.vitesse_mm_s(-18) == pytest.approx(-50) and r.vitesse_mm_s(-30) == pytest.approx(-150)
+    assert r.vitesse_mm_s(18) == pytest.approx(60.2, abs=0.5)                                # marche avant inchangée
+    assert r.commande_pour_vitesse(-50) == pytest.approx(-18) and r.commande_pour_vitesse(60.2) == pytest.approx(18, abs=0.1)
+    c = conduire.controleur_robot(conduire.lire_arguments(["recul-seul", "--table-avant-seule"]))
+    assert c.robot.table_vitesse_arriere_mm_s == [] and c.robot.retard_depart_arriere_s == 0.0
+    assert c.robot.vitesse_mm_s(-18) == pytest.approx(-c.robot.vitesse_mm_s(18))
+    with pytest.raises(ValueError):
+        creer_controleur("recul-seul", table_arriere=[[0, 0], [20, 50], [18, 60]])
+
+
+def test_retard_au_depart_a_reculons():
+    c = creer_controleur("recul-seul", tau_s=0.08, table_arriere=conduire.TABLE_ARRIERE_ROBOT,
+                         retard_depart_arriere_s=0.2)
+    o, dt = c.odo, 0.06
+    vs = [o.estimer_vitesse(-50.0, dt) for _ in range(4)]
+    assert vs[:3] == [0.0, 0.0, 0.0] and vs[3] < 0.0          # immobile 0,2 s (3 pas de 60 ms), recule au 4e pas
+    o.estimer_vitesse(-50.0, dt)
+    assert o.estimer_vitesse(-60.0, dt) < vs[3]               # déjà en marche : pas de nouvelle attente
+    for _ in range(50):
+        o.estimer_vitesse(0.0, dt)
+    assert o.estimer_vitesse(-50.0, dt) == pytest.approx(0.0, abs=1e-9)   # nouveau départ depuis l'arrêt : nouvelle attente
+    assert o.estimer_vitesse(40.0, dt) > 0.0                  # en marche avant : aucun retard

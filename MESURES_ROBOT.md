@@ -107,6 +107,8 @@ Prises par défaut par `conduire.py` ; elles remplacent pour le robot celles de 
 | `rattrapage:glissement_max_mm` | 60 mm | 9 | idem | HYPOTHÈSE (plafond non vérifié) |
 | Retard du moteur (`TAU_ROBOT_S`) | 0,08 s | 0,26 | essai d'arrêt validé du 1er déc. | HYPOTHÈSE non mesurée |
 | Filtre de l'ultrason (`FILTRE_ROBOT`) | `final` | `mediane_kalman` | décision de Mehdi du 1er déc. | décidé |
+| Table de marche arrière (`TABLE_ARRIERE_ROBOT`) | 18 % → 50, 20 → 78, 25 → 85, 30 → 150 mm/s ; table avant au-delà de 30 % | table avant (« idem à reculons », #18) | `mesure_recul.py`, 1 s et 2 s, 2 essais, règle (2 déc.) | mesuré (2 essais par point) ; 10-18 % et > 30 % HYPOTHÈSES |
+| Retard au départ à reculons (`RETARD_DEPART_ARRIERE_S`) | 0,2 s | 0 | perte au départ à 18 et 20 % (2 déc.) | HYPOTHÈSE (plus faible à 25-30 %) |
 
 À reporter dans la simulation (ou à justifier l'écart) quand Mehdi le décidera.
 

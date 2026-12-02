@@ -34,6 +34,16 @@ REGLAGES_ROBOT = {
 # Retard du moteur pour l'odométrie sur le robot : HYPOTHÈSE non mesurée, reprise de l'essai d'arrêt validé du
 # 1er déc. (essai_arret_ultrason.py --freinage --tau 0.08) ; reglages_robot.json garde 0,26 s pour la simulation.
 TAU_ROBOT_S = 0.08
+# Marche arrière, mesurée le 2 déc. (mesures/mesure_recul.py, 1 s et 2 s par commande, 2 essais, règle ; fichiers
+# journaux/recul_20261202_200633 à 201207, ESSAIS_ROBOT.md) : vitesse lancée 50, 78, 85 et 150 mm/s à 18, 20, 25 et
+# 30 %. HYPOTHÈSES : arrêt jusqu'à 10 % comme en avant, droite de 10 à 18 % (non mesuré) ; au-delà de 30 %, la table
+# de la marche avant (reglages_robot.json). Remplace « même table à reculons » (#18) pour le robot seulement.
+TABLE_ARRIERE_ROBOT = [[0, 0], [10, 0], [18, 50], [20, 78], [25, 85], [30, 150], [35, 191], [40, 237], [45, 245],
+                       [50, 277], [60, 375], [80, 537], [100, 635]]
+# Départ à reculons depuis l'arrêt : distance perdue / vitesse − retard du moteur (TAU_ROBOT_S), à 18 et 20 %
+# (commandes du recul en suivant la ligne) : 15 / 50 − 0,08 ≈ 0,22 s et 23 / 78 − 0,08 ≈ 0,21 s. HYPOTHÈSE : 0,2 s
+# à toutes les commandes (à 25 et 30 %, la perte mesurée est plus faible : ~0 et 15 mm).
+RETARD_DEPART_ARRIERE_S = 0.2
 COMMANDE_ROUES_LEVEES = 30      # commande basse, comme VITESSE_DEFAUT de mesures/commun.py (choix de prudence)
 
 
@@ -53,6 +63,8 @@ def lire_arguments(argv=None):
                     help="filtre de l'ultrason (défaut %s ; mediane_kalman = celui de la simulation)" % FILTRE_ROBOT)
     ap.add_argument("--tau", type=float, default=TAU_ROBOT_S,
                     help="retard du moteur pour l'odométrie (s ; défaut %.2f)" % TAU_ROBOT_S)
+    ap.add_argument("--table-avant-seule", action="store_true",
+                    help="marche arrière calculée avec la table de la marche avant, sans retard au départ (avant le 2 déc.)")
     ap.add_argument("--sans-attente", action="store_true", help="ne pas attendre Entrée avant de partir")
     return ap.parse_args(argv)
 
@@ -75,9 +87,16 @@ def reglages_essai(args):
     return essai
 
 
+def controleur_robot(args):
+    """Contrôleur du robot : réglages validés, filtre, retard du moteur et marche arrière du robot (options comprises)."""
+    arriere = (None, None) if args.table_avant_seule else (TABLE_ARRIERE_ROBOT, RETARD_DEPART_ARRIERE_S)
+    return creer_controleur(args.mode, args.d_arret, args.d_recul, reglages_essai(args), args.filtre, args.tau,
+                            *arriere)
+
+
 def main(argv=None):
     args = lire_arguments(argv)
-    controleur = creer_controleur(args.mode, args.d_arret, args.d_recul, reglages_essai(args), args.filtre, args.tau)
+    controleur = controleur_robot(args)
     etalonnage = Etalonnage.charger()
     duree = args.duree if args.duree is not None else (30.0 if args.roues_levees else 120.0)  # HYPOTHÈSE
     commande_max = COMMANDE_ROUES_LEVEES if args.roues_levees else 100
@@ -88,6 +107,9 @@ def main(argv=None):
     print("Mode %s ; D_arret %.0f mm ; D_recul %.0f mm ; commande max %d ; %.0f s au plus ; filtre %s ; retard moteur %.2f s"
           % (args.mode, e.distance_arret_mm, e.distance_recul_mm, commande_max, duree, controleur.robot.filtre_ultrason,
              controleur.robot.constante_temps_moteur_s))
+    print("Marche arrière : table %s ; retard au départ %.2f s"
+          % ("mesurée le 2 déc." if controleur.robot.table_vitesse_arriere_mm_s else "de la marche avant",
+             controleur.robot.retard_depart_arriere_s))
     try:
         with ouvrir_pilote(commande_max) as pilote, open(chemin, "w", newline="", encoding="utf-8") as f:
             f.write("# %s\n" % " ".join(argv if argv is not None else sys.argv[1:]))

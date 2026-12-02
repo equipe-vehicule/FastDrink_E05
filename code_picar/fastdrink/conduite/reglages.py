@@ -132,6 +132,9 @@ class ReglagesRobot:
         self.erreur_vitesse_odometrie = 0.0
         self.table_vitesse_mm_s = []      # [[commande, mm/s], ...] ; vide = modèle linéaire
         self.mm_s_par_cmd = 0.0           # modèle linéaire seulement (clé vitesse_mm_s_par_cmd)
+        # Robot seulement (code_picar/conduire.py ; jamais lus du JSON, la simulation garde les valeurs ci-dessous) :
+        self.table_vitesse_arriere_mm_s = []  # [[commande, mm/s], ...] en marche arrière ; vide = même table qu'en avant
+        self.retard_depart_arriere_s = 0.0    # temps (s) avant que la voiture bouge en partant à reculons de l'arrêt
         self.filtre_ultrason = "mediane3"
         self.gain_ultrason = 1.0
         self.biais_ultrason_mm = 0.0
@@ -186,14 +189,20 @@ class ReglagesRobot:
         if self.est_lineaire():
             return cmd * self.mm_s_par_cmd
         c = abs(cmd)
-        v = self._vitesse_table(c)
+        v = self._vitesse_table(c, self._table(cmd))
         return v if cmd >= 0.0 else -v
+
+    def _table(self, signe):
+        """Table du sens de marche : table_vitesse_arriere_mm_s en marche arrière si elle est remplie."""
+        if signe < 0.0 and len(self.table_vitesse_arriere_mm_s) >= 2:
+            return self.table_vitesse_arriere_mm_s
+        return self.table_vitesse_mm_s
 
     def commande_pour_vitesse(self, mm_s):
         """Inverse de vitesse_mm_s (partie strictement croissante de la table)."""
         if self.est_lineaire():
             return gd.div_reel(mm_s, self.mm_s_par_cmd)
-        t = self.table_vitesse_mm_s
+        t = self._table(mm_s)
         v = abs(mm_s)
         c = 0.0
         if v > 0.0:
@@ -209,8 +218,7 @@ class ReglagesRobot:
     def vitesse_odometrie_mm_s(self, cmd):
         return self.vitesse_mm_s(cmd) * (1.0 + self.erreur_vitesse_odometrie)
 
-    def _vitesse_table(self, c):
-        t = self.table_vitesse_mm_s
+    def _vitesse_table(self, c, t):
         n = len(t)
         if c <= t[0][0]:
             return t[0][1]

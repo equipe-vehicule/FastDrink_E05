@@ -656,6 +656,58 @@ dans la tolérance.
   ~100-105 mm). La règle donne 120 : écart de ~15-20 mm, inverse de celui des autres séries. HYPOTHÈSE : robot de biais
   en sortie de virage (Mehdi l'a vu de biais au 1er essai), l'ultrason mesure en oblique ou vise un coin de la boîte.
 - Passages 2 et 3 : arrêt normal (fin à 120 et 123 mm filtrés).
+- **Robot de biais à l'arrêt aux trois passages** (Mehdi). Journaux : à l'arrêt, la ligne est sous la sonde du
+  milieu (motif 00100 ou 00110) mais le servo est encore à 93-106° ; entre la fin du dernier rattrapage et l'arrêt, le
+  robot n'a roulé que 240 à 270 mm (odométrie). L'avant est remis sur la ligne, la caisse n'a pas eu la place de se
+  redresser (sondes ~217 mm devant l'essieu arrière). En ligne droite (série 2 refaite), 442 mm et servo à 91°.
+  Conséquences : mesure à la règle imprécise (point de mesure à fixer) ; l'ultrason vise en oblique (à 15°, erreur
+  ~4 mm sur 120 mm, HYPOTHÈSE d'angle) ; le recul et le contournement (étapes 6 et 7) partiront d'un robot de biais.
+
+## Recul seul en suivant la ligne (étape 6, 2 déc.)
+
+`python3 conduire.py recul-seul --d-recul 150`, ligne droite, bille. Journaux `recul-seul_20261202_195439`, `_195523`,
+`_195557`.
+
+- Règle (Mehdi) : **90, 110, 110 mm** reculés pour 150 demandés ; bille gardée ; recul « très doux ».
+- Journaux identiques aux trois passages : commande −18 % pendant ~2,35 s (−12 au départ, −15 à la fin), servo à 90°
+  du début à la fin, ligne sous la sonde du milieu (00100) tout le temps ; l'odométrie compte 148,6 mm, fin à 2,65 s.
+- Cause : l'odométrie convertit −18 % avec la table de la marche avant (18 % → ~60 mm/s par interpolation entre 15 et
+  20 %). La marche arrière n'a jamais été mesurée (« idem à reculons », #18, HYPOTHÈSE de `reglages_robot.json`). Le
+  robot a réellement reculé à ~35-45 mm/s en moyenne, soit 60 à 75 % de la table (démarrage compris).
+- Le suivi de la ligne en reculant est bon (aucune correction nécessaire sur ligne droite). Reste la distance.
+- Proposition : mesurer la vitesse réelle en marche arrière (`mesures/mesure_recul.py` avec `--duree` imposée) à
+  quelques commandes, puis ajouter une table de marche arrière. Non fait.
+
+### Vitesse réelle en marche arrière (2 déc., 20:06-20:12)
+
+`mesures/mesure_recul.py -v <commande> --duree 1.0|2.0 -n 2`, sans bille, robot droit, distance à la règle (Mehdi).
+Fichiers `journaux/recul_20261202_200633` à `_201207` (copiés dans `journaux/`, pas dans `mesures/`).
+Vitesse lancée = (distance à 2 s − distance à 1 s) / 1 s ; « perte au départ » = vitesse × 1 s − distance à 1 s.
+
+| Commande | 1 s (mm) | 2 s (mm) | Vitesse lancée (mm/s) | Table marche avant (mm/s) | Perte au départ |
+|---|---|---|---|---|---|
+| 18 % | 35, 35 | 85, 85 | 50 | 60 | 15 mm (~0,3 s) |
+| 20 % | 60, 50 | 140, 125 | 78 | 71 | 23 mm (~0,3 s) |
+| 25 % | 85, 90 | 165, 180 | 85 | 106 | ~0 |
+| 30 % | 135, 135 | 290, 280 | 150 | 129 | 15 mm (~0,1 s) |
+
+- Marche arrière ≈ marche avant à ±20 % près, sans tendance nette (plus lente à 18 et 25 %, plus rapide à 20 et 30 %).
+  Deux essais par point, lecture à ±5 mm : la dispersion est du même ordre que celle de la table avant (±10-15 %).
+- Le recul seul (−18 % pendant ~2,35 s) s'explique : 50 mm/s × 2,35 s − 15 mm ≈ 102 mm, contre 90-110 à la règle.
+  L'odométrie comptait 60 mm/s et ne perdait presque rien au départ (`--tau 0.08`).
+- HYPOTHÈSE : le démarrage depuis l'arrêt perd ~0,2-0,3 s (proche de 0,26 s de `reglages_robot.json`), alors que
+  0,08 s convenait pour le freinage de l'arrêt devant la boîte.
+
+**Intégré dans le code (2 déc., décision de Mehdi « table arrière + départ », robot seulement)** : `conduire.py`
+prend par défaut `TABLE_ARRIERE_ROBOT` (table ci-dessus, table avant au-delà de 30 %) et `RETARD_DEPART_ARRIERE_S`
+= 0,2 s (l'odométrie compte la voiture immobile 0,2 s quand elle part à reculons de l'arrêt). `--table-avant-seule`
+rend l'ancien calcul. La simulation et les JSON ne changent pas. Tests : 870 réussis. Recul seul rejoué sur PC
+(ligne centrée ; robot « réel » simulé avec cette même table, immobile 0,3 s puis retard de 0,08 s, donc calcul
+approximatif et en partie circulaire) : ancien calcul 114 mm reculés pour 146 comptés (règle : 90-110) ; nouveau,
+143 mm pour 147 comptés. La commande du recul passe de −18 à −19 %.
+Effets sur les autres reculs (commande pour la même vitesse) : arrêt, recul à 40 mm/s : −15 → −16 % ; rattrapage à
+100 mm/s : −24 → −26 %, soit ~98 mm/s réels au lieu de ~84 d'après la table mesurée. À revérifier sur la piste
+(virages, étape 4) : le rattrapage a été validé à l'ancienne commande.
 
 ## Commandes, dans l'ordre
 

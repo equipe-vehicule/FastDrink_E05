@@ -12,6 +12,8 @@ from .godot import Vec2
 
 
 class Odometrie:
+    VITESSE_ARRET_MM_S = 1.0              # sous cette vitesse estimée, la voiture est considérée à l'arrêt (choix)
+
     def __init__(self, robot):
         self.x = 0.0                      # mm
         self.y = 0.0                      # mm
@@ -23,6 +25,7 @@ class Odometrie:
         self.y_global = 0.0
         self.cap_global = 0.0
         self.v_estimee = 0.0              # vitesse réelle estimée (mm/s), voir estimer_vitesse
+        self._attente_depart_s = -1.0     # départ à reculons : temps restant avant que la voiture bouge (< 0 = aucun)
         self._robot = robot
 
     def reinitialiser(self):
@@ -64,12 +67,30 @@ class Odometrie:
     def estimer_vitesse(self, v_commande_mm_s, dt):
         """Vitesse que le moteur a réellement atteinte (mm/s) : premier ordre de constante
         ReglagesRobot.constante_temps_moteur_s. À appeler une fois par pas."""
+        dt = self._temps_en_marche(v_commande_mm_s, dt)
+        if dt <= 0.0:
+            return self.v_estimee
         tau = self._robot.constante_temps_moteur_s
         if tau <= 0.0:
             self.v_estimee = v_commande_mm_s
         else:
             self.v_estimee += (v_commande_mm_s - self.v_estimee) * (1.0 - gd.exp(-dt / tau))
         return self.v_estimee
+
+    def _temps_en_marche(self, v_commande_mm_s, dt):
+        """Part du pas dt (s) où le moteur répond : 0 tant que la voiture, partie à reculons depuis l'arrêt, ne bouge
+        pas encore (ReglagesRobot.retard_depart_arriere_s ; 0 = pas de retard, comme la simulation)."""
+        retard = self._robot.retard_depart_arriere_s
+        if retard <= 0.0 or v_commande_mm_s >= 0.0:
+            self._attente_depart_s = -1.0
+            return dt
+        if self._attente_depart_s < 0.0:
+            if gd.absf(self.v_estimee) > self.VITESSE_ARRET_MM_S:
+                return dt                         # déjà en marche : pas de départ
+            self._attente_depart_s = retard
+        attente = gd.minf(self._attente_depart_s, dt)
+        self._attente_depart_s -= attente
+        return dt - attente
 
     def distance_glissement_mm(self):
         """Distance (mm) encore parcourue si l'on commande l'arrêt maintenant."""

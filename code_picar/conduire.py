@@ -41,6 +41,12 @@ REGLAGES_ROBOT = {
     # (étape 7) ; le modèle sur PC ne reproduit pas le retard observé. Décision de Mehdi, 2 déc.
     "fluide:longueur_retour_mm": 500.0,
     "fluide:marge_laterale_mm": 25.0,
+    # Reprise douce prolongée de 1 à 3 s (2 déc., journaux contournement_20261202_233422 à 233630 : après le retour,
+    # servo en butée ~1 s puis coup de braquage de ~60° en 0,12 s, 2,0 et 2,6 s après le retour, une fois la reprise
+    # de 1 s finie ; bille tombée au 2e essai). Le braquage reste limité à 60°/s et la vitesse à 100 mm/s pendant 3 s.
+    # Vaut aussi après rattrapage et recherche de ligne. HYPOTHÈSE à valider sur le robot (étape 7). Décision de
+    # Mehdi, 2 déc.
+    "reprise:duree_s": 3.0,
     # Obstacle pris large, par prudence (décision de Mehdi, 2 déc.) : largeur et hauteur de la boîte annoncée par le
     # professeur (100 × 150 × 50 mm, 12 nov.) ; profondeur de la boîte d'essai de Mehdi (80 mm, la plus grande connue).
     # Boîte finale à confirmer (#56). reglages_algorithmes.json garde 75 × 114 × 62 mm pour la simulation.

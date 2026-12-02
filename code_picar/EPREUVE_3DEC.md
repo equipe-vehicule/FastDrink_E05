@@ -35,7 +35,7 @@ ajouter d'autre que D_arret et D_recul. Chaque essai attend Entrée ; Ctrl-C arr
 | Arrêt à D_arret ± 30 mm | `python3 conduire.py arret --d-arret 100` | `arrêté devant l'obstacle` (3 s à l'arrêt) | 1er et 2 déc. : 10/10 dans la tolérance (`essai_arret_ultrason.py`) |
 | Arrêt puis recul de moins de 200 mm | `python3 conduire.py recul --d-arret 100 --d-recul 150` | `recul terminé` | Étape 6 : 2/2, recul ~154 mm |
 | Recul seul sur la ligne (si le trajet n'a pas d'obstacle) | `python3 conduire.py recul-seul --d-recul 150` | `recul terminé` | Étape 6 : 137 à 157 mm pour 150 |
-| Contournement (arrêt, recul, contournement, reprise de la ligne) | `python3 conduire.py contournement --d-arret 100 --d-recul 150` | `obstacle contourné, ligne reprise` | Étape 7 : 3/3, bille gardée (commit d935f6d) |
+| Contournement (arrêt, recul, contournement, reprise de la ligne) | `python3 conduire.py contournement --d-arret 100 --d-recul 150 --apres 60` | `ARRIVEE` au trait de fin | Étape 7 : 3/3, bille gardée (commit d935f6d) |
 
 Secours seulement, si un trajet enchaîne plusieurs contraintes jusqu'au trait de fin :
 `python3 conduire.py complet --d-arret 100 --d-recul 150` (pas validé en entier sur le robot).
@@ -43,6 +43,8 @@ Secours seulement, si un trajet enchaîne plusieurs contraintes jusqu'au trait d
 Notes :
 - D_arret est mesuré depuis **l'avant du robot** (capteur de ligne), pas depuis l'ultrason.
 - D_recul doit être sous 200 mm (le programme refuse sinon).
+- Mode `contournement` : sans `--apres 60`, il s'arrête 3 s après avoir repris la ligne, avant le trait de fin
+  (`boucle.py`, classe `Fin`) ; avec `--apres 60`, il va jusqu'au trait (2 déc.).
 - Le mode `ligne` ne lit pas l'ultrason : il ne s'arrête pas devant un obstacle.
 - Fin de parcours : le trait de fin (comme en simulation, réponse du professeur rapportée par Mehdi, ~19 nov.).
 - Chaque essai écrit un journal dans `journaux/` (le chemin est affiché à la fin) : noter réussi ou raté.

@@ -892,6 +892,16 @@ table ne dégrade pas le suivi en virage.
    pour 155 prévus) et l'arrivée en biais ont une autre cause, non identifiée (pistes : retard du servo, absent de
    l'odométrie ; vitesse à la commande 32). Le modèle n'est pas modifié.
 
+   **Essais filmés (2 déc., 23:34-23:36, commit df613bd ; journaux `contournement_20261202_233422`, `233537`,
+   `233630` ; vidéos IMG_5218 et IMG_5219) :** contournement complet et ligne reprise 3/3 ; **bille tombée au 2e
+   essai**, après le retour sur la ligne. Après le retour, le servo reste en butée (133) 0,9 à 1,2 s, puis donne un
+   coup de braquage d'environ 60° en 0,12 s (114 → 56 au 2e essai, 2,0 s après le retour ; 111 → 45 au 3e, 2,6 s
+   après). La reprise douce (60°/s, 100 mm/s) ne dure que 1 s : elle est déjà finie. Au 1er essai, la ligne est
+   perdue après le retour, puis retrouvée par un rattrapage (recul). Correction (décision de Mehdi, robot seulement) :
+   `reprise:duree_s` 3 s dans `REGLAGES_ROBOT` de `conduire.py`. HYPOTHÈSE à valider : 3 essais avec la bille.
+   Fin du mode `contournement` : 3 s après la reprise de la ligne (`--apres 3`), donc avant le trait de fin ;
+   `--apres 60` pour aller jusqu'au trait.
+
 100 et 150 mm sont des **valeurs de test** : mettre celles du professeur.
 Autres options : `--duree 20`, `--reglage module:cle=valeur`, `--sans-attente` (voir `python3 conduire.py -h`).
 Le mode `recul` s'arrête au début du contournement.

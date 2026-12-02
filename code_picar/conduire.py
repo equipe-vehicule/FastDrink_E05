@@ -30,6 +30,16 @@ REGLAGES_ROBOT = {
     # ligne_20261201_235057, 235505) ; à 100 mm/s et 60 mm, plus de blocage (235827 à 235957)
     "rattrapage:vitesse_mm_s": 100.0,
     "rattrapage:glissement_max_mm": 60.0,
+    # Contournement fluide plafonné à la vitesse où la bille tient en suivi (3/3 à 150 mm/s, 0/3 à 220, mêmes journaux
+    # que suivi:vitesse_max_mm_s) ; sans plafond, il choisit ~245 mm/s (vérification sur PC du 2 déc.). HYPOTHÈSE :
+    # la bille tient aussi dans le S à 150 mm/s (à vérifier à l'étape 7).
+    "fluide:vitesse_max_mm_s": 150.0,
+    # Obstacle pris large, par prudence (décision de Mehdi, 2 déc.) : largeur et hauteur de la boîte annoncée par le
+    # professeur (100 × 150 × 50 mm, 12 nov.) ; profondeur de la boîte d'essai de Mehdi (80 mm, la plus grande connue).
+    # Boîte finale à confirmer (#56). reglages_algorithmes.json garde 75 × 114 × 62 mm pour la simulation.
+    "epreuve:largeur_obstacle_mm": 100.0,
+    "epreuve:hauteur_obstacle_mm": 150.0,
+    "epreuve:profondeur_obstacle_mm": 80.0,
 }
 # Retard du moteur pour l'odométrie sur le robot : HYPOTHÈSE non mesurée, reprise de l'essai d'arrêt validé du
 # 1er déc. (essai_arret_ultrason.py --freinage --tau 0.08) ; reglages_robot.json garde 0,26 s pour la simulation.

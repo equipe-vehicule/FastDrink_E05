@@ -801,6 +801,18 @@ table ne dégrade pas le suivi en virage.
    python3 conduire.py contournement --d-arret 100 --d-recul 150
    python3 conduire.py complet --d-arret 100 --d-recul 150
    ```
+   **Préparé le 2 déc.** Les cotes de l'obstacle sont mises pour le robot seulement, dans `REGLAGES_ROBOT` de
+   `conduire.py` : 100 × 150 × 80 mm (largeur × hauteur × profondeur). Largeur et hauteur : la boîte annoncée par le
+   professeur, par prudence (décision de Mehdi). Profondeur : celle de la boîte d'essai de Mehdi (8 × 8 × 10 cm,
+   debout), la plus grande connue. La simulation garde 75 × 114 × 62 mm.
+   Vérification sur PC (boucle fermée, modèle cinématique approximatif, ligne droite, ultrason et sondes calculés par
+   géométrie) : contournement fluide au rayon de 300 mm, ligne reprise, aucun contact. Plus petit dégagement entre la
+   voiture et la boîte : 24 à 32 mm pour une boîte de 100 mm décalée de +10 à 0 mm vers le côté du contournement ;
+   environ 40 mm pour la boîte d'essai de 80 mm. Écart latéral de l'essieu : 170,5 mm, soit environ 25 cm à
+   dégager à droite de la ligne (HYPOTHÈSE de calcul, à confirmer sur la piste).
+   Vitesse : sans plafond, le contournement fluide choisissait ~245 mm/s, plus vite que la limite de la bille en suivi
+   (3/3 à 150 mm/s, 0/3 à 220). Plafond `fluide:vitesse_max_mm_s` = 150 mm/s ajouté dans `REGLAGES_ROBOT` (Mehdi,
+   2 déc.). Vérification refaite : même rayon (300 mm), mêmes dégagements, ligne reprise à 15,4 s au lieu de 13,4 s.
 
 100 et 150 mm sont des **valeurs de test** : mettre celles du professeur.
 Autres options : `--duree 20`, `--reglage module:cle=valeur`, `--sans-attente` (voir `python3 conduire.py -h`).

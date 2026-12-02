@@ -461,6 +461,38 @@ simulation ; `ligne --vitesse-max 120`).
   de 2,9 s (commande -24) sans revoir la ligne, jusqu'à `distance_max_mm` selon l'odométrie, puis retour au suivi
   qui la retrouve. À revoir si ces longues marches arrière font tomber la bille.
 
+- **Premiers passages avec la bille** (2 déc., 220 mm/s, mêmes réglages, observations de Mehdi) :
+
+| Journal | Chute de la bille (Mehdi) | Ce que montre le journal à cet endroit |
+| --- | --- | --- |
+| 005804 | entre les deux virages | servo de 65 à 129° à 1,6 changement de côté par seconde (12,5-15 s), juste après un rattrapage au 1er virage |
+| 005918 | ligne droite après le 2e virage | servo de 63 à 135° à 1,0 Hz (20-26 s), juste après un rattrapage au 2e virage |
+| 010000 | ligne droite avant le 1er virage | une lecture sans ligne (00000) à 5,1 s, puis braquage de 64 à 115° ; seconde 5 : 45 à 135° |
+
+  Chute 3/3, mais la voiture finit le parcours 3/3 (ARRIVEE en 26,8 à 31,3 s). Les chutes ont lieu en ligne droite,
+  pendant des oscillations du servo de 1 à 1,75 Hz (comptage des changements de côté). HYPOTHESE : ces oscillations
+  sont proches de la fréquence propre de la bille (environ 1,2 Hz, valeur du modèle de simulation, pas mesurée sur la
+  cuvette réelle) et la font sortir par résonance. La vitesse oscille aussi (vitesse adaptative du suivi, commande 33
+  à 37). Prochain essai : même chose à `--vitesse-max 150`, pour séparer l'effet de la vitesse de celui des gains.
+
+- **Avec la bille à 150 mm/s** (`--vitesse-max 150`, même piste, même `--reglage`, observations de Mehdi) :
+
+| Journal | Bille | Fin | Temps | Rattrapages | Inversions (SUIVI) | Pas en butée |
+| --- | --- | --- | --- | --- | --- | --- |
+| 010411 | reste | ARRIVEE | 31,6 s | 1 (2e virage) | 43 | 19 % |
+| 010507 | reste | ARRIVEE | 34,5 s | 2 (1er et 2e virage) | 44 | 18 % |
+| 010604 | reste | ligne perdue au 2e virage | arrêté à 34,4 s | 1 (2e virage, 3,9 s) | 25 | 46 % |
+
+  La bille tient 3/3 à 150 mm/s (contre 0/3 à 220) : la vitesse compte plus que les gains. Les 6 passages avec bille ont
+  tous un rattrapage à la sortie du 2e virage (virage à gauche, servo à 45° en butée pendant environ 2 s).
+  Perte de 010604 : à 21,0 s, en sortie du 2e virage, la ligne disparaît et le suivi braque à 135° (à droite, dernier côté
+  vu) alors que le virage tourne à gauche. Le rattrapage recule ensuite 250 mm (`distance_max_mm`) braqué à 45° sans
+  revoir la ligne : le cap selon l'odométrie tourne de 1,85 rad (106°). Le suivi reprend sans ligne et tourne en rond à
+  135° jusqu'à l'arrêt (le passage à RETROUVER, après `retrouver:apres_s` = 9 s, n'est pas atteint).
+  HYPOTHESE : le rayon de braquage minimal serait trop grand pour ce virage. Le cap de l'odométrie donne environ 137 mm en
+  butée, mais il est calculé avec le modèle bicyclette (empattement, angle du servo), pas mesuré. À mesurer : cercle en
+  butée de chaque côté, au ruban à mesurer, et rayon réel du 2e virage de la piste.
+
 ## Commandes, dans l'ordre
 
 **Ctrl-C arrête les moteurs.** Si les roues continuent de tourner : couper l'alimentation.

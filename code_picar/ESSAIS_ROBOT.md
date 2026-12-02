@@ -507,6 +507,21 @@ simulation ; `ligne --vitesse-max 120`).
   n'est acceptée que si la lecture suivante la confirme. Coût : 60 ms de retard sur un vrai saut. À vérifier : 3
   passages avec bille à 150 mm/s, et regarder dans le journal si la sortie du 2e virage recule bien braquée à 135°.
 
+- **Après la correction `saut_max_mm`** (2 déc., commit 4f1756f, même commande à 150 mm/s ; Mehdi : les trois passages
+  sont passés et la bille est restée dans la cuvette les trois fois). `ligne_20261202_013122` (0,8 s, ARRIVEE au départ, 5 sondes allumées) est un
+  faux départ d'avant le commit : ignoré.
+
+| Journal | Fin | Temps | Rattrapages (angle de recul) | Pas de SUIVI en butée |
+| --- | --- | --- | --- | --- |
+| 171259 | ARRIVEE | 27,0 s | aucun | 28 % |
+| 171439 | ARRIVEE | 28,7 s | 1 : 2e virage (135°, bon côté) | 25 % |
+| 171528 | ARRIVEE | 31,4 s | 2 : 1er virage (45°) et 2e virage (135°), bons côtés | 24 % |
+
+  3/3 à l'arrivée, chaque recul du bon côté. Limite : aucune lecture ne saute de plus de 40 mm dans ces trois journaux,
+  donc l'anti-rebond n'a pas servi ici. Ces passages ne prouvent pas qu'il corrige le cas 010604 ; le test
+  `test_suivi_saut_ignore_une_lecture_puis_confirme` le vérifie sur PC seulement. Bilan à 150 mm/s avec la bille : 5 arrivées
+  sur 6 passages, bille restée 6/6 ; 3 passages réussis de suite (critère proposé : 5 de suite, hypothèse).
+
 ## Commandes, dans l'ordre
 
 **Ctrl-C arrête les moteurs.** Si les roues continuent de tourner : couper l'alimentation.

@@ -12,11 +12,14 @@ import datetime
 import os
 import sys
 
-from fastdrink.robot.boucle import ENTETES, MODES, boucle, creer_controleur
+from fastdrink.robot.boucle import ENTETES, FILTRES, MODES, boucle, creer_controleur
 from fastdrink.robot.pilote import ouvrir_pilote
 from fastdrink.robot.sondes import Etalonnage
 
 DOSSIER_JOURNAUX = os.path.join(os.path.dirname(os.path.abspath(__file__)), "journaux")
+# Filtre de l'ultrason sur le robot : FiltreFinal (décision de Mehdi du 1er déc., ESSAIS_ROBOT.md ; validé à l'arrêt
+# avec essai_arret_ultrason.py --freinage). La simulation garde filtre_ultrason de reglages_robot.json.
+FILTRE_ROBOT = "final"
 COMMANDE_ROUES_LEVEES = 30      # commande basse, comme VITESSE_DEFAUT de mesures/commun.py (choix de prudence)
 
 
@@ -32,6 +35,10 @@ def lire_arguments(argv=None):
     ap.add_argument("--apres", type=float, default=3.0, help="modes arret et contournement : secondes avant de finir")
     ap.add_argument("--reglage", action="append", default=[], metavar="module:cle=valeur",
                     help="réglage d'essai (répétable)")
+    ap.add_argument("--filtre", choices=FILTRES, default=FILTRE_ROBOT,
+                    help="filtre de l'ultrason (défaut %s ; mediane_kalman = celui de la simulation)" % FILTRE_ROBOT)
+    ap.add_argument("--tau", type=float,
+                    help="retard du moteur pour l'odométrie (s ; défaut : constante_temps_moteur_s de reglages_robot.json)")
     ap.add_argument("--sans-attente", action="store_true", help="ne pas attendre Entrée avant de partir")
     return ap.parse_args(argv)
 
@@ -56,7 +63,7 @@ def reglages_essai(args):
 
 def main(argv=None):
     args = lire_arguments(argv)
-    controleur = creer_controleur(args.mode, args.d_arret, args.d_recul, reglages_essai(args))
+    controleur = creer_controleur(args.mode, args.d_arret, args.d_recul, reglages_essai(args), args.filtre, args.tau)
     etalonnage = Etalonnage.charger()
     duree = args.duree if args.duree is not None else (30.0 if args.roues_levees else 120.0)  # HYPOTHÈSE
     commande_max = COMMANDE_ROUES_LEVEES if args.roues_levees else 100
@@ -64,8 +71,9 @@ def main(argv=None):
     chemin = os.path.join(DOSSIER_JOURNAUX, "%s_%s.csv" % (args.mode, datetime.datetime.now()
                                                             .strftime("%Y%m%d_%H%M%S")))
     e = controleur.epreuve
-    print("Mode %s ; D_arret %.0f mm ; D_recul %.0f mm ; commande max %d ; %.0f s au plus"
-          % (args.mode, e.distance_arret_mm, e.distance_recul_mm, commande_max, duree))
+    print("Mode %s ; D_arret %.0f mm ; D_recul %.0f mm ; commande max %d ; %.0f s au plus ; filtre %s ; retard moteur %.2f s"
+          % (args.mode, e.distance_arret_mm, e.distance_recul_mm, commande_max, duree, controleur.robot.filtre_ultrason,
+             controleur.robot.constante_temps_moteur_s))
     try:
         with ouvrir_pilote(commande_max) as pilote, open(chemin, "w", newline="", encoding="utf-8") as f:
             f.write("# %s\n" % " ".join(argv if argv is not None else sys.argv[1:]))

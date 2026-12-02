@@ -16,8 +16,14 @@ ENTETES = ["t_s", "dt_s", "a0", "a1", "a2", "a3", "a4", "s0", "s1", "s2", "s3", 
            "angle_envoye", "odo_x_mm", "odo_y_mm", "odo_cap_rad"]
 
 
-def creer_controleur(mode, d_arret=None, d_recul=None, essai=None):
-    """Contrôleur réglé pour le mode. d_arret et d_recul en mm (None = reglages_algorithmes.json)."""
+FILTRES = ("final", "mediane_kalman", "mediane3")
+
+
+def creer_controleur(mode, d_arret=None, d_recul=None, essai=None, filtre=None, tau_s=None):
+    """Contrôleur réglé pour le mode. d_arret et d_recul en mm (None = reglages_algorithmes.json).
+    filtre : filtre de l'ultrason (None = filtre_ultrason de reglages_robot.json) ; tau_s : retard du moteur (s) pour
+    l'odométrie (None = constante_temps_moteur_s de reglages_robot.json). Ces deux valeurs ne changent que ce
+    contrôleur : le JSON, partagé avec la simulation, n'est pas modifié."""
     if mode not in MODES:
         raise ValueError("mode inconnu : %s" % mode)
     essai = dict(essai or {})
@@ -31,7 +37,16 @@ def creer_controleur(mode, d_arret=None, d_recul=None, essai=None):
         essai["epreuve:distance_recul_mm"] = float(d_recul)
     if mode == "arret":
         essai["contournement:actif"] = False       # la voiture reste arrêtée devant l'obstacle
-    return regler_controleur(Controleur(), essai=essai)
+    controleur = regler_controleur(Controleur(), essai=essai)
+    if filtre is not None:
+        if filtre not in FILTRES:
+            raise ValueError("filtre inconnu : %s" % filtre)
+        controleur.robot.filtre_ultrason = filtre
+    if tau_s is not None:
+        if tau_s <= 0.0:
+            raise ValueError("le retard du moteur doit être positif")
+        controleur.robot.constante_temps_moteur_s = float(tau_s)
+    return controleur
 
 
 class Fin:

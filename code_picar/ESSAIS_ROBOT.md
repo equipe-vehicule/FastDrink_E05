@@ -287,7 +287,8 @@ l'arrêt (`FiltreFinal`) ; `conduire.py` en utilise un autre.
 **Décision de Mehdi, 1er déc. : `FiltreFinal` pour l'arrêt devant l'obstacle.** Rejeu du journal de 17:42 (5 approches,
 175 mesures, écart à une droite ajustée sur ces mêmes mesures, pas une référence indépendante) : écart type 2,8 mm et
 pire 7,8 mm, contre 4,9 et 13,1 mm pour `mediane_kalman`. Vitesse presque constante seulement : pas essayé pendant un
-freinage progressif. `conduire.py` et la simulation ne sont pas changés (à revoir après le suivi de ligne).
+freinage progressif. `conduire.py` et la simulation ne sont pas changés (à revoir après le suivi de ligne). **2 déc. :
+`conduire.py` aligné (`--filtre final` par défaut, `--tau`) ; voir « Commandes, dans l'ordre », étape 5.**
 
 Temps de réaction `--tr` : 0 par défaut. **Estimé à environ 0,07 s, non vérifié** : après la commande d'arrêt, le
 capteur voit encore 9,8 mm de parcours en moyenne (2 à 13,5 mm), à 147 mm/s. Au repos, il lit environ 5 mm de moins que
@@ -590,8 +591,20 @@ simulation ; `ligne --vitesse-max 120`).
    ```
 5. Arrêt devant la boîte (D_arret en mm, mesuré depuis **l'avant du robot**, le capteur de ligne) :
    ```
-   python3 conduire.py arret --d-arret 100
+   python3 conduire.py arret --d-arret 100 --tau 0.08
    ```
+   **Aligné le 2 déc. sur l'essai validé du 1er déc.** (`essai_arret_ultrason.py -v 40 --freinage --tau 0.08
+   --sigma-a 1000` : 10 arrêts sur 10 dans la tolérance, boîte de 75 mm, bille gardée). Avant, `conduire.py` filtrait
+   l'ultrason avec `mediane_kalman` (filtre de la simulation) et l'odométrie prenait 0,26 s de retard du moteur.
+   Maintenant, sur le robot seulement :
+   - `--filtre final` par défaut : `FiltreFinal` (décision de Mehdi du 1er déc.), σa = 1000 mm/s²
+     (`ultrason:sigma_a_mm_s2`), même test « en mouvement » que l'essai ; `--filtre mediane_kalman` rend l'ancien ;
+   - `--tau 0.08` : retard du moteur pour l'odométrie, **pour cet essai** comme le 1er déc. Sans l'option : 0,26 s de
+     `reglages_robot.json`. 0,08 n'est pas mesuré (HYPOTHÈSE reprise de l'essai validé).
+   La simulation et `reglages_robot.json` ne changent pas. Le reste (freinage à décélération constante, vitesse
+   d'approche minimale, recul si arrêté trop près, table commande → vitesse) était déjà le même code. La ligne
+   « Mode … » affiche le filtre et le retard utilisés. Vérifié sur PC seulement : tests (867 réussis) et approche
+   simulée (moteur du 1er ordre supposé) : arrêts de 98 à 110 mm, pas de faux arrêt sans obstacle.
 6. Recul seul sur la ligne, puis arrêt + recul devant la boîte (moins de 200 mm) :
    ```
    python3 conduire.py recul-seul --d-recul 150

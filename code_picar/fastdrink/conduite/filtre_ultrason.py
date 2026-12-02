@@ -8,6 +8,12 @@ Deux filtres, au choix (ReglagesRobot.filtre_ultrason, clé filtre_ultrason de r
                      puis Kalman à vitesse constante. Reproduit 09_Code-PiCar/fastdrink/filtres/mediane_kalman.py et
                      kalman.py (paramètres : config.py). Le Kalman n'est mis à jour qu'à l'arrivée d'une nouvelle
                      mesure (mesure_nouvelle) ; entre deux, la sortie est projetée avec la vitesse estimée.
+  "final"          : ROBOT SEULEMENT (pas dans filtre_ultrason.gd ; choisi par conduire.py, --filtre). FiltreFinal
+                     (fastdrink/filtres/filtre_final.py, filtre du rapport du 10 nov.) : Kalman sur les mesures brutes
+                     quand la voiture roule, médiane + exponentiel à l'arrêt ; σa = sigma_a_mm_s2 ci-dessous. Décision
+                     de Mehdi du 1er déc. (code_picar/ESSAIS_ROBOT.md) ; validé avec essai_arret_ultrason.py --freinage
+                     (10 arrêts sur 10, boîte de 75 mm). Garde la remise à -1 après absence_s des autres modes.
+                     La voiture roule si en_mouvement est vrai (donné par le contrôleur à chaque tour).
 Écarts restants avec le Python (mediane_kalman.py) : portee_max_mm = 1500 (Python : D_MAX 2000) ; remise à zéro
 après absence_s (0,15 s ; 1 s si l'obstacle était proche), qui n'existe pas en Python ; horodatage au tour du
 contrôleur (<= 20 ms) au lieu de l'instant de lecture.
@@ -78,6 +84,8 @@ class FiltreUltrason:
         self.projection_odometrie = False
         ## Avance cumulée de la voiture selon l'odométrie (mm, > 0 en marche avant), donnée par le Contrôleur à chaque tour.
         self.avance_mm = 0.0
+        self._final = None                # mode "final" : FiltreFinal, créé à la première mesure valide
+        self.en_mouvement = False         # mode "final" : voiture en mouvement (consigne non nulle), donné par le contrôleur
 
         self._robot = robot
         self._mesures = []
@@ -101,6 +109,7 @@ class FiltreUltrason:
         del self._mesures[:]
         self._d_filtre = -1.0
         self._t_absence = 0.0
+        self._final = None
         del self._fenetre[:]
         self._k_demarre = False
         self._kv = 0.0
@@ -113,6 +122,8 @@ class FiltreUltrason:
         (absence_proche_s si l'obstacle était dans la zone où le capteur devient aveugle)."""
         if self._robot is not None and self._robot.filtre_ultrason == "mediane_kalman":
             return self._filtrer_kalman(distance_cm, dt, mesure_nouvelle)
+        if self._robot is not None and self._robot.filtre_ultrason == "final":
+            return self._filtrer_final(distance_cm, dt, mesure_nouvelle)
         mm = distance_cm * 10.0
         if distance_cm >= 0.0 and mm <= self.portee_max_mm:
             self._mesures.append(mm)
@@ -129,6 +140,35 @@ class FiltreUltrason:
             if self._t_absence >= delai:
                 del self._mesures[:]
                 self._d_filtre = -1.0
+        return self._d_filtre
+
+    def _filtrer_final(self, distance_cm, dt, nouvelle):
+        """Mode "final" (robot seulement) : FiltreFinal reçoit chaque nouvelle mesure, valide ou non (il rejette lui-même
+        les échos manqués et les mesures hors plage) ; entre deux mesures, la sortie ne change pas, comme dans
+        essai_arret_ultrason.py où chaque tour lit une mesure. Plus d'écho valide pendant absence_s -> -1 et remise à
+        zéro, comme les deux autres modes."""
+        self._t += dt
+        mm = distance_cm * 10.0
+        valide = (distance_cm >= 0.0 and mm <= self.portee_max_mm and mm >= FiltreUltrason.D_MIN_MM
+                  and mm <= FiltreUltrason.D_MAX_MM)
+        if valide:
+            self._t_absence = 0.0
+        else:
+            self._t_absence += dt
+            delai = self.absence_proche_s if self._d_filtre >= 0.0 and self._d_filtre < self.zone_proche_mm else self.absence_s
+            if self._t_absence >= delai:
+                self._final = None
+                self._d_filtre = -1.0
+                return self._d_filtre
+        if nouvelle:
+            if self._final is None:
+                if not valide:
+                    return self._d_filtre
+                from fastdrink.filtres.filtre_final import FiltreFinal
+                self._final = FiltreFinal(sigma_a=self.sigma_a_mm_s2)
+            sortie = self._final.mettre_a_jour(mm if valide else -1.0, self._t, en_mouvement=self.en_mouvement)
+            if sortie is not None:
+                self._d_filtre = gd.maxf(sortie, 0.0)
         return self._d_filtre
 
     def _filtrer_kalman(self, distance_cm, dt, nouvelle):

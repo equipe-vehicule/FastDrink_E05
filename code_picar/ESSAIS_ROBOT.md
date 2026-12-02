@@ -883,6 +883,15 @@ table ne dégrade pas le suivi en virage.
    - l'odométrie compte jusqu'à 221 à 232 mm de côté (155,5 prévus) et encore 144 à 172 mm quand la ligne est
      revue : soit le robot tourne plus large que prévu, soit l'odométrie se trompe de côté.
 
+   **Braquage à mi-course mesuré (2 déc., Mehdi, `verifier_materiel.py cercle --ecart N --commande 32`, au sol,
+   diamètre au milieu de l'essieu arrière, valeurs « environ ») :** écart 20 (servo 70 / 110) : 1100 mm à gauche,
+   1030 mm à droite, pour 1045 mm prévus. Écart 30 (servo 60 / 120) : 610 mm à gauche, 600 mm à droite, pour 676 mm
+   prévus. Angles des roues équivalents : 14,1° et 15,0° (modèle 14,8°) ; 24,3° et 24,7° (modèle 22,2°). Le modèle
+   proportionnel (`servo_vers_roues_deg`) tient à ±10 % près ; à l'écart 30, le robot braque même un peu plus. Il ne
+   braque donc pas moins que le modèle : l'hypothèse est rejetée. L'écart latéral compté par l'odométrie (~230 mm
+   pour 155 prévus) et l'arrivée en biais ont une autre cause, non identifiée (pistes : retard du servo, absent de
+   l'odométrie ; vitesse à la commande 32). Le modèle n'est pas modifié.
+
 100 et 150 mm sont des **valeurs de test** : mettre celles du professeur.
 Autres options : `--duree 20`, `--reglage module:cle=valeur`, `--sans-attente` (voir `python3 conduire.py -h`).
 Le mode `recul` s'arrête au début du contournement.

@@ -568,7 +568,7 @@ Contrôle : `--modele=ideal` redonne `essais/scenarios_reference.csv` ligne pour
 | `frequence_ultrason_hz` | 16,13 | mesuré | TEX « Filtre tes connaissances » (10 nov.) section 1 ; `config.py` |
 | `bruit_ultrason_mm` | 2,5 | mesuré | TEX tableau 1 (remplace `bruit_ultrason_cm`) |
 | `proba_aberrante_ultrason`, `aberrante_ultrason_mm` | 0,01 ; [10, 19] | mesuré | `Analyse_filtres_ultrason_E05.md` (9 nov.) |
-| `gain_ultrason`, `biais_ultrason_mm` | 0,971 ; 8,3 | mesuré | TEX section 6.5 |
+| `gain_ultrason`, `biais_ultrason_mm` | 0,971 ; 13,4 | provisoire | séries du 9 nov., décalage de 30 mm (voir « Biais de l'ultrason (30 nov.) ») |
 | `retard_ultrason_s` | 0,0 | hypothèse | 0,3 s observé avec l'ancien pilote, 0 avec `fastdrink` : à tester en sensibilité |
 | `filtre_ultrason` | `mediane_kalman` | provisoire | choix de l'équipe (#65) |
 | `table_vitesse_mm_s` | voir `reglages_robot.json` (depuis le 20 nov. : 9 points, 20 → 51,6 … 100 → 655, zone morte 15) | mesuré (méthode non notée) | coéquipier, #18, 18 nov. ; vitesse à 15 et interpolation : hypothèses |
@@ -938,3 +938,46 @@ Source : `Claude outputs/AUDIT_INTEGRATION_2026-11-20.md` ; décisions de Mehdi 
 
 ## Mesures du contournement (20 nov.)
 - Aucune modification de code. Mesures en modèle idéal (face_debout, obstacle_avant_virage, obstacle_apres_virage_30) : voir SUIVI_SIMULATION.md section 0. Références essais/ régénérées avec hysteresis_mm = 15 (anciennes : *_avant_hysteresis15.csv).
+
+## Biais de l'ultrason (30 nov.)
+- `biais_ultrason_mm` : 8,2 → **13,4** (accord de Mehdi). Les séries du 9 nov. retranchaient 35,3 mm ; le décalage mesuré est 30 mm. Avec 30 mm : lecture brute = 0,971 d + 42,57 mm (d depuis l'avant), donc biais = 13,4 mm. Gain inchangé. Statut : provisoire.
+- Code du robot appliqué aux séries du 9 nov. (erreur moyenne à 100 / 300 / 600 mm) : +6,7 / +3,2 / +6,4 mm avec 8,2 ; **+1,4 / −2,1 / +1,0 mm** avec 13,4. Mêmes données que le calcul : pas une preuve indépendante.
+- Simulation réaliste (graine de départ 1) : banc 40/40 et scénarios 16/16, 0 collision, résultats identiques à 8,2 (le biais est ajouté au capteur simulé puis retiré par le contrôleur : la simulation ne valide pas la valeur).
+- Traces réalistes et référence d'arrêt d'urgence régénérées ; `py -3 -m pytest -q tests` : 842 réussis. `sonde_arret_urgence.gd` : écho fictif 3,0 → 3,5 cm (3,0 cm donnait 17 mm corrigés, sous le minimum de 20 mm du filtre Kalman, donc ignoré). Références `essais/` non régénérées.
+- Conséquence à connaître : en filtre `mediane_kalman`, une lecture brute sous 33 mm (obstacle au-delà de l'avant du robot) est ignorée (avant : 28 mm).
+
+## Contresens surveillé seulement après une manœuvre hors ligne (2 déc.)
+- Sur le robot (journal `ligne_20261202_001842`, piste à deux virages R120 en épingle), un faux demi-tour en pleine ligne : l'odométrie seule plaçait le robot sur la branche précédente, à contresens. Seule une manœuvre qui quitte la ligne peut retourner la voiture.
+- `controleur.gd` / `controleur.py` : le contresens n'est surveillé que sur `surveillance_contresens_mm` de suivi après CONTOURNEMENT, CONTOURNEMENT_FLUIDE, RETROUVER ou DEMI_TOUR (pas après un rattrapage). Nouvelle clé `controleur.surveillance_contresens_mm` = 1000 mm, **hypothèse** (MESURES_ROBOT.md).
+- Vérification : scénarios 15/16 et banc 40/40, **identiques** avant et après (aucun demi-tour dans l'un ni l'autre) ; l'échec de `courbes_120` (bloque_loin_fin_ligne) existait déjà au commit précédent. Tests Python : 865 réussis. Le cas d'origine (contournement près d'une épingle, 6 nov.) n'est plus reproduit par les bancs : non vérifié.
+
+## Lecture parasite d'un bord à l'autre ignorée une fois (2 déc.)
+- Sur le robot (journal `ligne_20261202_010604`, 150 mm/s, sortie du 2e virage) : la ligne est vue à gauche, puis une seule lecture `00001` (environ 60 ms) fait passer `derniere_erreur` à droite. Le suivi braque du mauvais côté, le rattrapage recule du mauvais côté et la voiture perd la piste.
+- `suivi_ligne.gd` / `suivi_ligne.py` : une position qui saute de plus de `suivi:saut_max_mm` d'une lecture à l'autre est ignorée une fois (sortie précédente gardée). Elle est acceptée si la lecture suivante la confirme. Nouvelle clé `suivi.saut_max_mm` = 40 mm, **hypothèse** (deux espacements de sondes ; MESURES_ROBOT.md). 0 = désactivé.
+- Vérification : scénarios 15/16 et banc 40/40, identiques à avant (`courbes_120` déjà en échec). Tests Python : 866 réussis (nouveau test `test_suivi_saut_ignore_une_lecture_puis_confirme`). Sur le robot : à essayer.
+
+## Position analogique de la ligne, robot seulement (2 déc.)
+- `suivi_ligne.py` : avec `position_analogique` (réglé par `config.POSITION_ANALOGIQUE` = True, **hypothèse**) et 1 à 3 sondes allumées, la position est le barycentre des noirceurs des sondes allumées et de leurs voisines, au lieu du milieu des sondes allumées. But : enlever les marches de 9,5 mm qui donnent des coups de braquage en ligne droite.
+- **Écart avec la simulation** : `suivi_ligne.gd` n'a pas ce calcul (sondes 0/1, comme pour la ligne entre deux sondes). La simulation n'est pas modifiée.
+- Vérification : rejeu hors ligne des journaux `ligne_20261202_17*` (sauts de plus de 8 mm : 64 à 81 → 27 à 38 par passage) ; tests Python : 867 réussis (nouveau test `test_suivi_position_analogique`). Sur le robot : à essayer.
+
+## Rayon de braquage mesuré (2 déc.)
+- Source : cercle en butée au sol, `verifier_materiel.py cercle`, commande 18 (Mehdi, `code_picar/ESSAIS_ROBOT.md`) : rayon d'environ 215 mm à gauche et 205 mm à droite.
+- `reglages_robot.json` : `angle_roues_max_deg` 45 → 33,3° = atan(138 / 210). La valeur sert à la physique (`vehicule.gd`) et aux conversions servo ↔ roues des algorithmes (odométrie, contournements, recul), en simulation comme sur le robot (`reglages.py` lit le même fichier). Les passages plus haut qui citent « 138 mm à 45° » datent d'avant cette mesure.
+- Limites (hypothèses) : modèle symétrique, mesure à basse vitesse seulement ; l'écart avec les 45° du 14 nov. viendrait de la roue intérieure (Ackermann), du glissement et du jeu.
+- Vérification : banc 40/40 (43 rattrapages au lieu de 0 ; marge de la bille moyenne 0,51 au lieu de 0,59 ; temps moyen 76 s au lieu de 66 s) ; scénarios 16/16 ; références Godot des tests Python régénérées (`lot_b`, `arret_urgence`, 7 traces) ; tests Python : 867 réussis.
+
+## Bille en sortie de virage : pistes A et B (2 déc.)
+- Mesure (script d'analyse du journal `--journal`, modèle à 33,3°) : marge de la bille par situation. Parcours fourni : sortie de virage (1,5 s après que le servo quitte la butée) 0,47 ; ligne droite, butée et manœuvres 0,33 au plus. Le maximum vient 0,2 s après l'entrée dans le virage suivant, abordé à 0,19 m/s parce que la vitesse est remontée dès la sortie du précédent.
+- Piste A, `suivi:retour_centre_deg_s` (retour de l'angle vers le centre limité) : banc 0/40 à 55 °/s, rien de mieux à 120 à 300 °/s. Rejetée ; code retiré (décision de Mehdi).
+- Piste B, `suivi:maintien_virage_s` (vitesse plafonnée à `vitesse_virage_mm_s` tant que la ligne est perdue ou à 19 mm ou plus du centre, puis pendant cette durée) :
+
+| Maintien (s) | Parcours fourni : sortie max / moy, temps | courbes_120 : max global, résultat | s_serre : sortie max |
+| --- | --- | --- | --- |
+| 0 | 0,47 / 0,14 ; 66 s | 0,57 ; ARRET | 0,38 |
+| 0,4 | 0,35 / 0,12 ; 79 s | 0,69 ; ARRET | 0,27 |
+| 0,8 | 0,47 / 0,12 ; 80 s | 0,62 ; BLOQUE | 0,22 |
+| 1,2 | 0,24 / 0,09 ; 81 s | 0,61 ; ARRET | 0,22 |
+
+- Lecture : la piste B calme la bille en sortie de virage, mais le maximum global ne baisse pas (il passe à la butée ou en ligne droite), le temps augmente d'environ 20 % et un cas bloque. Réglage laissé à 0. Essai avec `acceleration_montee_mm_s2` 100 au lieu de 240 (sans code) : moyennes en sortie plus basses, maximum inchangé.
+- Vérification après retrait de la piste A : scénarios 16/16 ; références Godot des tests Python régénérées ; tests Python : 867 réussis.

@@ -12,7 +12,8 @@ fastdrink/
   filtres/
     kalman.py            filtre de Kalman distance + vitesse (tourne sur le Pi, sans numpy)
     mediane_exp.py       médiane + exponentiel, version de référence pour la comparaison
-    mediane_kalman.py    médiane de 3 + Kalman (filtre retenu ; écarts avec la simulation en en-tête)
+    filtre_final.py      FiltreFinal : filtre retenu pour l'arrêt (Kalman en roulant, médiane + exponentiel à l'arrêt)
+    mediane_kalman.py    médiane de 3 + Kalman (utilisé par conduite/ ; écarts avec la simulation en en-tête)
   conduite/              contrôleur du robot porté de la simulation Godot (étape 11, voir PORTAGE.md) :
     godot.py             fonctions GDScript à l'identique, Vec2 (Vector2 float32)
     reglages.py          ReglagesRobot, ReglagesEpreuve, lecture des JSON de la racine du dépôt

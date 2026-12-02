@@ -14,12 +14,26 @@ CAPTEUR_AVANT_MM = 30.0        # face du capteur -> avant du robot (= capteur de
 # Alias gardé pour ne pas casser ultrasonic_stop_test.py et essai_ultrason.py (Sarah, 12 nov.) : même grandeur.
 ULTRASONIC_OFFSET = CAPTEUR_AVANT_MM
 
+# Avance de l'arrêt devant l'obstacle selon la vitesse (mm/s -> mm), PROVISOIRE : dépassement moyen à la règle,
+# arrêt à l'ultrason seul sans compensation (1er déc., boîte de 175 mm, 100 mm demandés) : commande 30 -> 147 mm/s,
+# 3,0 mm ; commande 40 -> 222 mm/s, 11,6 mm ; commande 50 -> 299 mm/s, 27,0 mm. Point (0, 0) supposé (robot arrêté).
+# Entre deux points : interpolation linéaire ; au-delà de 299 mm/s : dernier point (non mesuré).
+AVANCE_ARRET_MM = [(0.0, 0.0), (147.0, 3.0), (222.0, 11.6), (299.0, 27.0)]
+
 # Géométrie du train avant (ajout de Sarah, 12 nov., venu de main)
 FW_WHEEL_OFFSET = 21           # décalage des roues avant ; essais sur le robot le 19 nov. (17, 18, 23 écartés)
 # À vérifier sur le robot avec verifier_materiel.py. HYPOTHÈSES : angle > 90 = vers la droite (convention de la
 # bibliothèque picar) ; sonde 0 du module = sonde de gauche (ordre supposé par line_follower.py de SunFounder).
 SERVO_SENS = 1                 # -1 si les roues tournent à gauche pour un angle > 90
 SONDES_INVERSEES = False       # True si la sonde 0 du module est à droite
+# Ligne entre deux sondes (aucune au-dessus du seuil) : on l'estime par les valeurs brutes si la somme des noirceurs
+# de deux sondes voisines (0 = fond, 1 = ruban, selon l'étalonnage) dépasse ce seuil. HYPOTHÈSE (journaux au sol du
+# 1er déc.) : ligne entre deux sondes, somme 0,46 à 0,93 ; fond seul, somme 0,33 au plus. 0 = désactivé.
+SEUIL_PAIRE_ENTRE_SONDES = 0.40
+# Position de la ligne par le barycentre des noirceurs (1 à 3 sondes allumées et leurs voisines) au lieu du milieu des
+# sondes allumées. HYPOTHÈSE (2 déc.) : réduit les coups de braquage isolés en ligne droite, dus aux marches de 9,5 mm
+# de la position binaire ; rejoué hors ligne (journaux ligne_20261202_17*), à vérifier sur le robot. False = binaire.
+POSITION_ANALOGIQUE = True
 
 # Filtre A (médiane de 3 + exponentiel) : utilisé robot IMMOBILE dans le filtre final
 FILTRE_A_TAU_S = 0.17          # constante de temps de l'exponentiel (s) : alpha = 0,30 à 62 ms
@@ -38,5 +52,6 @@ DISTANCE_MIN_MM = 20.0         # plage acceptée ; en dehors = mesure ignorée
 DISTANCE_MAX_MM = 2000.0
 
 # Vitesse maximale du robot (mm/s) : au-delà, la vitesse estimée par le Kalman est impossible (obstacle fixe).
-# Point 100 de table_vitesse_mm_s de reglages_robot.json (655 mm/s, mesuré par le coéquipier, #18, méthode non notée) ; à remplacer quand le contrôleur lira le JSON.
-VITESSE_MAX_MM_S = 655.0
+# Point 100 de table_vitesse_mm_s de reglages_robot.json (635 mm/s, mesuré le 1er déc. à l'ultrason, ESSAIS_ROBOT.md ;
+# 655 avant, #18) ; à remplacer quand le contrôleur lira le JSON.
+VITESSE_MAX_MM_S = 635.0

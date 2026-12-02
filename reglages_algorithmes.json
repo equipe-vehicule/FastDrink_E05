@@ -7,6 +7,7 @@
 		"portee_hors_ligne_mm": 500.0,
 		"echos_hors_ligne": 4,
 		"contresens_max_mm": 70.0,
+		"surveillance_contresens_mm": 1000.0,
 		"arret_urgence_max_s": 3.0
 	},
 	"robot": {
@@ -35,7 +36,9 @@
 		"delai_entre_sondes_s": 0.15,
 		"abandon_s": 40.0,
 		"aligne_avant_arrivee_s": 0.5,
-		"pas_arrivee": 1
+		"pas_arrivee": 1,
+		"saut_max_mm": 40.0,
+		"maintien_virage_s": 0.0
 	},
 	"ultrason": {
 		"portee_max_mm": 1500.0,

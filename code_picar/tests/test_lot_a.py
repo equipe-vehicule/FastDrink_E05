@@ -134,6 +134,40 @@ def test_suivi_motif_incoherent_ignore_et_quatre_sondes_voisines():
     assert s._erreur == -9.5
 
 
+def test_suivi_saut_ignore_une_lecture_puis_confirme():
+    # Journal ligne_20261202_010604 : ligne à gauche (11000) puis une seule lecture 00001 à droite.
+    s = _suivi()
+    s.saut_max_mm = 40.0
+    avant = s.calculer([1, 1, 0, 0, 0], 0.02)         # -28,5 mm
+    assert s.calculer([0, 0, 0, 0, 1], 0.02) == avant  # saut de 66,5 mm : lecture ignorée
+    assert s.derniere_erreur < 0.0
+    s.calculer([0, 0, 0, 0, 1], 0.02)                 # confirmé à la 2e lecture : accepté
+    assert s._erreur == 38.0 and s.derniere_erreur == 38.0
+    s.calculer([0, 0, 0, 1, 1], 0.02)                 # petit pas (9,5 mm) : accepté tout de suite
+    assert s._erreur == 28.5
+
+
+def test_suivi_position_analogique():
+    s = _suivi()
+    s.position_analogique = True
+    s.noirceurs = [0.0, 0.0, 1.0, 0.0, 0.0]
+    s.calculer([0, 0, 1, 0, 0], 0.02)
+    assert s._erreur == 0.0
+    s.noirceurs = [0.0, 0.0, 0.75, 0.25, 0.0]         # ligne un peu à droite du centre, une seule sonde allumée
+    s.calculer([0, 0, 1, 0, 0], 0.02)
+    assert abs(s._erreur - 4.75) < 1e-9 and s.nom_ligne() == "VUE"
+    s.noirceurs = [0.0, -0.2, 1.3, 0.0, 0.0]          # noirceurs bornées à [0, 1]
+    s.calculer([0, 0, 1, 0, 0], 0.02)
+    assert s._erreur == 0.0
+    s.noirceurs = [0.0, 0.0, 0.0, 0.0, 0.0]           # aucun poids : position binaire
+    s.calculer([0, 0, 0, 1, 0], 0.02)
+    assert s._erreur == 19.0
+    s.position_analogique = False                     # désactivée : position binaire
+    s.noirceurs = [0.0, 0.0, 0.75, 0.25, 0.0]
+    s.calculer([0, 0, 1, 0, 0], 0.02)
+    assert s._erreur == 0.0
+
+
 def test_suivi_arrivee_et_reinitialiser():
     s = _suivi()
     for _ in range(30):

@@ -6,15 +6,18 @@
     python3 verifier_materiel.py servo
     python3 verifier_materiel.py moteurs
     python3 verifier_materiel.py ultrason
+    python3 verifier_materiel.py cercle      # rayon de braquage réel en butée (au sol, place libre)
 """
 import argparse
 import time
 
 from fastdrink import config
+from fastdrink.conduite.reglages import ReglagesRobot
 from fastdrink.robot.pilote import ouvrir_pilote
 from fastdrink.robot.sondes import CHEMIN_ETALONNAGE, Etalonnage, extremes_ligne
 
 COMMANDE_ESSAI = 30         # comme VITESSE_DEFAUT de mesures/commun.py
+COMMANDE_CERCLE = 18        # commande du suivi à vitesse_virage_mm_s (60 mm/s) dans les journaux du 2 déc.
 DUREE_BALAYAGE_S = 8.0      # choix : temps pour passer le ruban sous les 5 sondes
 
 
@@ -71,6 +74,20 @@ def moteurs(pilote):
         time.sleep(1.0)
 
 
+def cercle(pilote):
+    """Rayon de braquage réel : la voiture tourne en butée, au pas, jusqu'à Entrée. Mesurer le diamètre du cercle
+    tracé par le milieu de l'essieu arrière (marquer le sol au départ et au demi-tour)."""
+    for angle, cote in ((ReglagesRobot.ANGLE_MIN, "GAUCHE"), (ReglagesRobot.ANGLE_MAX, "DROITE")):
+        input("Servo à %d (butée à %s). Au sol, place libre. Entrée pour partir... " % (angle, cote))
+        pilote.commander(0, angle)
+        time.sleep(0.5)
+        pilote.commander(COMMANDE_CERCLE, angle)
+        try:
+            input("La voiture tourne. Entrée pour l'arrêter... ")
+        finally:
+            pilote.commander(0, 90)
+
+
 def ultrason(pilote):
     print("20 mesures (mm, -1 = pas d'écho). Placer la boîte à une distance connue.")
     valeurs = []
@@ -85,7 +102,7 @@ def ultrason(pilote):
         print("Aucun écho : vérifier TRIG %d et ECHO %d." % (config.ULTRASON_TRIG, config.ULTRASON_ECHO))
 
 
-ESSAIS = {f.__name__: f for f in (sondes, etalonner, servo, moteurs, ultrason)}
+ESSAIS = {f.__name__: f for f in (sondes, etalonner, servo, moteurs, ultrason, cercle)}
 
 
 def main():

@@ -14,6 +14,11 @@ DÉTECTION : avant le PID, on décide si la lecture est fiable.
   ARRIVÉE : 5 sondes allumées pendant pas_arrivee mesures alors que la voiture suivait la ligne bien centrée depuis
   aligne_avant_arrivee_s : c'est la barre d'arrivée posée en travers de la piste (`arrivee` passe à True).
   Motif incohérent (sondes non voisines : reflet) : lecture ignorée, on garde la commande précédente.
+  ROBOT SEULEMENT (1er déc.) : aucune sonde allumée mais deux sondes voisines assez noires (valeurs brutes) : la ligne
+  est entre elles ; elle est VUE, à la position pondérée par leur noirceur (journal : ESTIMEE). Écart avec la simulation.
+  Seulement dans la continuité de la ligne suivie (2 déc., journal 235827 : une tache du sol, paire 2-3 à 0,46 après la
+  perte de la ligne à gauche, a fait braquer et reculer du mauvais côté) : position estimée à moins d'un écart entre
+  sondes (19 mm) de la dernière position connue.
 Sans cette détection, une seule lecture « 0 0 0 0 0 » erronée déclenchait un braquage maximal.
 
 COMMANDE : PID (erreur en mm -> angle servo), vitesse réduite quand on est décentré.
@@ -57,6 +62,20 @@ class SuiviLigne:
         # ----- Ligne d'arrivée (barre noire en travers de la piste)
         "aligne_avant_arrivee_s": float,  # la voiture doit suivre la ligne bien centrée depuis au moins ça
         "pas_arrivee": int,           # mesures consécutives avec les 5 sondes allumées
+        # ----- Lecture parasite
+        ## HYPOTHESE (2 déc.) : une ligne qui saute de plus de ça (mm) d'une lecture à l'autre n'est acceptée qu'à la 2e
+        ## lecture de suite (0 = désactivé). Plus de deux espacements de sondes (19 mm) : la ligne ne passe pas d'un bord
+        ## à l'autre de la barre en 60 ms. Robot, journal ligne_20261202_010604 (21,0 s) : la ligne sort à gauche du 2e
+        ## virage, une seule lecture 00001 fait croire qu'elle est à droite, le rattrapage recule du mauvais côté et la
+        ## voiture perd la piste (code_picar/ESSAIS_ROBOT.md).
+        "saut_max_mm": float,
+        # ----- Vitesse maintenue après un virage
+        ## HYPOTHESE (2 déc.) : durée (s) pendant laquelle la vitesse cible reste plafonnée à vitesse_virage_mm_s après la
+        ## dernière lecture « en virage » (ligne perdue ou à 19 mm ou plus du centre) ; 0 = désactivé. Simulation, parcours
+        ## fourni : la bille est au plus haut 0,2 s après l'entrée dans le virage suivant, abordé à 0,19 m/s parce que la
+        ## vitesse est remontée dès la sortie du précédent (poussée latérale v² / R). Robot : la bille oscille le plus en
+        ## sortie de virage (Mehdi). Valeur de départ : une période de la bille (1,2 Hz, simulation, non mesurée).
+        "maintien_virage_s": float,
     }
 
     def __init__(self):
@@ -70,7 +89,20 @@ class SuiviLigne:
         self.abandon_s = 0.0
         self.aligne_avant_arrivee_s = 0.0
         self.pas_arrivee = 0
+        self.saut_max_mm = 0.0
+        self.maintien_virage_s = 0.0
         self.arrivee = False
+
+        ## Robot seulement (pas dans la simulation, où les sondes valent 0 ou 1) : noirceur de chaque sonde
+        ## (0 = fond, 1 = ruban), donnée à chaque pas par la boucle, et seuil sur la somme de deux sondes voisines
+        ## (config.SEUIL_PAIRE_ENTRE_SONDES ; 0 = désactivé). Sert quand aucune sonde ne dépasse son seuil alors que
+        ## le ruban (18 mm) est entre deux sondes (19 mm) : journal ligne_20261201_231624, arrêt au milieu de la ligne.
+        self.noirceurs = None
+        self.seuil_paire_entre_sondes = 0.0
+        ## Robot seulement : position de la ligne par le barycentre des noirceurs (config.POSITION_ANALOGIQUE) au lieu
+        ## du milieu des sondes allumées, qui ne prend que les valeurs -38, -28,5, ..., 38 mm.
+        self.position_analogique = False
+        self.estimee = False              # vrai si la position vient des valeurs brutes (journal : ligne ESTIMEE)
 
         ## Dernier écart non nul (mm) : sert à savoir de quel côté chercher la ligne quand on la perd.
         ## Mis à jour aussi par le recul et par la fin du contournement.
@@ -86,6 +118,8 @@ class SuiviLigne:
         self._ligne_visible_avant = False
         self._t_aligne = 0.0              # temps depuis lequel la ligne est vue bien centrée
         self._n_cinq = 0                  # mesures consécutives avec les 5 sondes allumées
+        self._saut_vu = False             # lecture précédente ignorée parce que la ligne avait sauté (saut_max_mm)
+        self._t_hors_virage = 1.0e9       # temps depuis la dernière lecture « en virage » (maintien_virage_s)
 
     @staticmethod
     def lire(sondes):
@@ -111,6 +145,8 @@ class SuiviLigne:
         self._t_sans_ligne = 0.0              # sinon RETROUVER repartait juste après un contournement (journal du 6 novembre)
         self._t_aligne = 0.0
         self._n_cinq = 0
+        self._saut_vu = False
+        self._t_hors_virage = 1.0e9
 
     def position_avant_perte(self):
         """Dernière position de la ligne vue avant de la perdre (mm, > 0 = à droite). Proche de 0 : la ligne a disparu
@@ -122,13 +158,24 @@ class SuiviLigne:
         return self._t_sans_ligne
 
     def nom_ligne(self):
-        return self.ligne.name
+        return "ESTIMEE" if self.estimee and self.ligne == SuiviLigne.Ligne.VUE else self.ligne.name
 
     def calculer(self, sondes, dt):
         """Retourne Vec2(angle servo, vitesse cible)."""
         e = self._position(sondes)
+        if self.position_analogique and gd.is_finite(e):
+            e = self._position_analogique(sondes, e)
+        self.estimee = False
+        if gd.is_nan(e):
+            e = self._position_entre_sondes()
+            self.estimee = not gd.is_nan(e)
         if gd.is_inf(e):
             return self._derniere_sortie              # motif incohérent : lecture ignorée
+        if (not gd.is_nan(e) and self.saut_max_mm > 0.0 and gd.absf(e - self._erreur) > self.saut_max_mm
+                and not self._saut_vu):
+            self._saut_vu = True
+            return self._derniere_sortie              # saut d'un bord à l'autre : accepté seulement s'il se confirme
+        self._saut_vu = False
         # Barre d'arrivée : 5 sondes alors que la voiture suivait la ligne bien centrée
         if sondes.count(1) == 5 and self._t_aligne >= self.aligne_avant_arrivee_s:
             self._n_cinq += 1
@@ -150,7 +197,14 @@ class SuiviLigne:
             self._t_sans_ligne = 0.0
             self._erreur = e
             self.ligne = SuiviLigne.Ligne.VUE
-        self._derniere_sortie = self._pid(e, dt)
+        sortie = self._pid(e, dt)
+        if self.ligne != SuiviLigne.Ligne.VUE or gd.absf(self._erreur) >= 19.0:
+            self._t_hors_virage = 0.0
+        else:
+            self._t_hors_virage += dt
+        if self.maintien_virage_s > 0.0 and self._t_hors_virage < self.maintien_virage_s:
+            sortie = Vec2(sortie.x, gd.minf(sortie.y, self.vitesse_virage_mm_s))
+        self._derniere_sortie = sortie
         self._t_aligne = (self._t_aligne + dt
                           if self.ligne == SuiviLigne.Ligne.VUE and gd.absf(self._erreur) <= 19.0 else 0.0)
         return self._derniere_sortie
@@ -172,6 +226,43 @@ class SuiviLigne:
         if derniere - premiere + 1 != n:
             return gd.INF
         return (SuiviLigne.POSITIONS_SONDES_MM[premiere] + SuiviLigne.POSITIONS_SONDES_MM[derniere]) / 2.0
+
+    def _position_analogique(self, sondes, e_binaire):
+        """1 à 3 sondes voisines allumées : barycentre des noirceurs (bornées à [0, 1]) des sondes allumées et de leurs
+        voisines immédiates. Sinon (4 ou 5 sondes : barre d'arrivée ou ligne coupée de face) : position binaire.
+        HYPOTHESE (journaux ligne_20261202_17*, rejoués hors ligne) : les sauts de plus de 8 mm d'une lecture à l'autre
+        en suivi passent d'environ 70 à environ 30 par passage ; ceux qui restent sont de vrais déplacements."""
+        allumees = [i for i in range(5) if sondes[i] == 1]
+        if self.noirceurs is None or len(allumees) > 3:
+            return e_binaire
+        p = SuiviLigne.POSITIONS_SONDES_MM
+        somme = 0.0
+        poids = 0.0
+        for i in range(max(allumees[0] - 1, 0), min(allumees[-1] + 1, 4) + 1):
+            w = gd.clampf(self.noirceurs[i], 0.0, 1.0)
+            somme += w * p[i]
+            poids += w
+        return somme / poids if poids > 0.0 else e_binaire
+
+    def _position_entre_sondes(self):
+        """Aucune sonde allumée : position (mm) estimée par les valeurs brutes, moyenne des positions de la paire de
+        sondes voisines la plus noire, pondérée par leur noirceur ; NAN si aucune paire n'atteint le seuil."""
+        if self.noirceurs is None or self.seuil_paire_entre_sondes <= 0.0:
+            return gd.NAN
+        meilleure = -1
+        for i in range(4):
+            if meilleure < 0 or (self.noirceurs[i] + self.noirceurs[i + 1]
+                                 > self.noirceurs[meilleure] + self.noirceurs[meilleure + 1]):
+                meilleure = i
+        a = max(self.noirceurs[meilleure], 0.0)
+        b = max(self.noirceurs[meilleure + 1], 0.0)
+        if a + b < self.seuil_paire_entre_sondes:
+            return gd.NAN
+        p = SuiviLigne.POSITIONS_SONDES_MM
+        e = (a * p[meilleure] + b * p[meilleure + 1]) / (a + b)
+        if gd.absf(e - self._erreur) > p[1] - p[0]:
+            return gd.NAN                             # pas dans la continuité de la ligne suivie : fond plus sombre
+        return e
 
     def _pid(self, erreur, dt):
         """PID. erreur = NAN quand la ligne est perdue. Retourne Vec2(angle, vitesse cible)."""

@@ -57,6 +57,20 @@ const INTEGRALE_MAX := 60.0       # anti-windup (mm*s) ; reglage par essais, san
 # ----- Ligne d'arrivee (barre noire en travers de la piste)
 @export var aligne_avant_arrivee_s: float # la voiture doit suivre la ligne bien centree depuis au moins ca
 @export var pas_arrivee: int      # mesures consecutives avec les 5 sondes allumees
+# ----- Lecture parasite
+## HYPOTHESE (2 dec.) : une ligne qui saute de plus de ca (mm) d'une lecture a l'autre n'est acceptee qu'a la 2e
+## lecture de suite (0 = desactive). Plus de deux espacements de sondes (19 mm) : la ligne ne passe pas d'un bord a
+## l'autre de la barre en 60 ms. Robot, journal ligne_20261202_010604 (21,0 s) : la ligne sort a gauche du 2e virage,
+## une seule lecture 00001 fait croire qu'elle est a droite, le rattrapage recule du mauvais cote et la voiture perd
+## la piste (code_picar/ESSAIS_ROBOT.md).
+@export var saut_max_mm: float
+# ----- Vitesse maintenue apres un virage
+## HYPOTHESE (2 dec.) : duree (s) pendant laquelle la vitesse cible reste plafonnee a vitesse_virage_mm_s apres la
+## derniere lecture « en virage » (ligne perdue ou a 19 mm ou plus du centre) ; 0 = desactive. Simulation, parcours
+## fourni : la bille est au plus haut 0,2 s apres l'entree dans le virage suivant, aborde a 0,19 m/s parce que la
+## vitesse est remontee des la sortie du precedent (poussee laterale v^2 / R). Robot : la bille oscille le plus en
+## sortie de virage (Mehdi). Valeur de depart : une periode de la bille (1,2 Hz, simulation, non mesuree).
+@export var maintien_virage_s: float
 var arrivee := false
 
 ## Dernier ecart non nul (mm) : sert a savoir de quel cote chercher la ligne quand on la perd.
@@ -73,6 +87,8 @@ var _derivee := 0.0
 var _ligne_visible_avant := false
 var _t_aligne := 0.0              # temps depuis lequel la ligne est vue bien centree
 var _n_cinq := 0                  # mesures consecutives avec les 5 sondes allumees
+var _saut_vu := false             # lecture precedente ignoree parce que la ligne avait saute (saut_max_mm)
+var _t_hors_virage := 1.0e9       # temps depuis la derniere lecture « en virage » (maintien_virage_s)
 
 ## Retourne Vector2(somme des positions des sondes allumees, nombre de sondes allumees).
 static func lire(sondes: Array) -> Vector2:
@@ -97,6 +113,8 @@ func reinitialiser() -> void:
 	_t_sans_ligne = 0.0               # sinon RETROUVER repartait juste apres un contournement (journal du 6 novembre)
 	_t_aligne = 0.0
 	_n_cinq = 0
+	_saut_vu = false
+	_t_hors_virage = 1.0e9
 
 ## Derniere position de la ligne vue avant de la perdre (mm, > 0 = a droite). Proche de 0 : la ligne a disparu
 ## sous les sondes centrales, donc devant la voiture (fin de la ligne), et non sur le cote (virage).
@@ -115,6 +133,10 @@ func calculer(sondes: Array, dt: float) -> Vector2:
 	var e := _position(sondes)
 	if is_inf(e):
 		return _derniere_sortie                # motif incoherent : lecture ignoree
+	if not is_nan(e) and saut_max_mm > 0.0 and absf(e - _erreur) > saut_max_mm and not _saut_vu:
+		_saut_vu = true
+		return _derniere_sortie                # saut d'un bord a l'autre : accepte seulement s'il se confirme
+	_saut_vu = false
 	# Barre d'arrivee : 5 sondes alors que la voiture suivait la ligne bien centree
 	if sondes.count(1) == 5 and _t_aligne >= aligne_avant_arrivee_s:
 		_n_cinq += 1
@@ -135,7 +157,14 @@ func calculer(sondes: Array, dt: float) -> Vector2:
 		_t_sans_ligne = 0.0
 		_erreur = e
 		ligne = Ligne.VUE
-	_derniere_sortie = _pid(e, dt)
+	var sortie := _pid(e, dt)
+	if ligne != Ligne.VUE or absf(_erreur) >= 19.0:
+		_t_hors_virage = 0.0
+	else:
+		_t_hors_virage += dt
+	if maintien_virage_s > 0.0 and _t_hors_virage < maintien_virage_s:
+		sortie.y = minf(sortie.y, vitesse_virage_mm_s)
+	_derniere_sortie = sortie
 	_t_aligne = _t_aligne + dt if ligne == Ligne.VUE and absf(_erreur) <= 19.0 else 0.0
 	return _derniere_sortie
 

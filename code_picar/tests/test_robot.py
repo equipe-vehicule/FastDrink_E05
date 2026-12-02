@@ -182,14 +182,14 @@ def test_fichier_reglages_du_robot(tmp_path):
     # le fichier est lu, les clés « _ » ignorées, et --reglage l'emporte sur le fichier
     args = conduire.lire_arguments(["ligne", "--fichier-reglages", str(chemin), "--reglage", "suivi:kd=0.05"])
     essai = conduire.reglages_essai(args)
-    assert essai == {"suivi:kp": 1.2, "suivi:kd": 0.05, "contresens_max_mm": 5000}
+    assert essai == {**conduire.REGLAGES_ROBOT, "suivi:kp": 1.2, "suivi:kd": 0.05, "contresens_max_mm": 5000}
     c = creer_controleur("ligne", essai=essai)
     assert (c.suivi.kp, c.suivi.kd, c.contresens_max_mm) == (1.2, 0.05, 5000)
     # --sans-fichier-reglages l'ignore ; un fichier absent ne gêne pas
     args = conduire.lire_arguments(["ligne", "--fichier-reglages", str(chemin), "--sans-fichier-reglages"])
-    assert conduire.reglages_essai(args) == {}
+    assert conduire.reglages_essai(args) == conduire.REGLAGES_ROBOT
     args = conduire.lire_arguments(["ligne", "--fichier-reglages", str(tmp_path / "absent.json")])
-    assert conduire.reglages_essai(args) == {}
+    assert conduire.reglages_essai(args) == conduire.REGLAGES_ROBOT
 
 
 def test_recul_max_pour_un_essai(monkeypatch):
@@ -211,3 +211,16 @@ def test_fichier_reglages_du_depot_valide():
     essai = conduire.lire_fichier_reglages(conduire.FICHIER_REGLAGES_ROBOT)
     assert essai
     creer_controleur("ligne", essai=essai)
+
+
+def test_reglages_valides_du_robot_par_defaut():
+    # réglages validés sur le robot (ESSAIS_ROBOT.md, 2 déc.) pris sans option ; une option les remplace
+    args = conduire.lire_arguments(["arret"])
+    c = creer_controleur("arret", essai=conduire.reglages_essai(args), filtre=args.filtre, tau_s=args.tau)
+    assert (c.suivi.vitesse_max_mm_s, c.rattrapage.vitesse_mm_s, c.rattrapage.glissement_max_mm) == (150, 100, 60)
+    assert (c.robot.filtre_ultrason, c.robot.constante_temps_moteur_s) == ("final", 0.08)
+    args = conduire.lire_arguments(["ligne", "--vitesse-max", "220", "--reglage", "rattrapage:vitesse_mm_s=60",
+                                    "--tau", "0.26"])
+    c = creer_controleur("ligne", essai=conduire.reglages_essai(args), tau_s=args.tau)
+    assert (c.suivi.vitesse_max_mm_s, c.rattrapage.vitesse_mm_s, c.rattrapage.glissement_max_mm) == (220, 60, 60)
+    assert c.robot.constante_temps_moteur_s == 0.26

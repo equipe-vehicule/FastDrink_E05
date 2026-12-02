@@ -13,6 +13,12 @@ le filtre A est le plus stable à l'arrêt (0,9 mm d'écart type), le filtre B l
 (arrêt à 6 mm près au pire). Placer la médiane DEVANT le Kalman n'apporte rien sur le bruit réel
 et rend le filtre plus fragile aux échos parasites.
 
+AJOUT au filtre du rapport (1er déc., accord de Mehdi) : garde de vitesse. Si la vitesse estimée dépasse
+config.VITESSE_MAX_MM_S (l'obstacle est fixe : impossible), le Kalman repart de la mesure avec v = 0.
+Cause : un écho parasite au départ pouvait provoquer un faux arrêt programmé. Comparaison du 30 nov. sur PC
+(approches simulées, parasites supposés) : 1,6 % de faux arrêts sans garde, 0 % avec. Non vérifié sur le
+robot ; les résultats du rapport ont été obtenus SANS cette garde. vitesse_max_mm_s=None la retire.
+
 Exemple (sur le Pi) :
     f = FiltreFinal()
     d = f.mettre_a_jour(z_mm, time.perf_counter(), en_mouvement=(commande != 0))
@@ -28,9 +34,9 @@ MESURE_RATEE = -1.0
 
 class FiltreFinal:
     def __init__(self, tau_repos_s=config.FILTRE_A_TAU_S, sigma_z=config.KALMAN_SIGMA_Z_MM,
-                 sigma_a=config.KALMAN_SIGMA_A_MM_S2):
+                 sigma_a=config.KALMAN_SIGMA_A_MM_S2, vitesse_max_mm_s=config.VITESSE_MAX_MM_S):
         self.tau = tau_repos_s
-        self.filtre_b = KalmanDistance(sigma_z=sigma_z, sigma_a=sigma_a)
+        self.filtre_b = KalmanDistance(sigma_z=sigma_z, sigma_a=sigma_a, vitesse_max_mm_s=vitesse_max_mm_s)
         self.fenetre = []            # 3 dernières mesures valides (médiane du filtre A)
         self.y_repos = None          # sortie de l'exponentiel du filtre A
         self.t_prec = None

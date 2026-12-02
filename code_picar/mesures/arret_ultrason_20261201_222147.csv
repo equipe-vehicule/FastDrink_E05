@@ -1,0 +1,6 @@
+essai,d_arret_mm,commande_pct,t_r_s,biais_mm,gain,d_depart_mm,d_filtree_au_stop_mm,duree_s,d_reelle_regle_mm,depassement_mm,compensation
+1,100.0,40,0.0,13.4,0.971,505.5,95.7,2.54,102.0,-2.0,freinage tau 0.08 sigma_a 1000.0
+2,100.0,40,0.0,13.4,0.971,500.7,95.3,2.60,100.0,0.0,freinage tau 0.08 sigma_a 1000.0
+3,100.0,40,0.0,13.4,0.971,501.0,95.5,2.54,100.0,0.0,freinage tau 0.08 sigma_a 1000.0
+4,100.0,40,0.0,13.4,0.971,500.6,97.5,2.60,100.0,0.0,freinage tau 0.08 sigma_a 1000.0
+5,100.0,40,0.0,13.4,0.971,500.9,104.4,2.54,101.0,-1.0,freinage tau 0.08 sigma_a 1000.0

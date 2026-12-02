@@ -1,0 +1,3 @@
+essai,d_arret_mm,commande_pct,t_r_s,biais_mm,gain,d_depart_mm,d_filtree_au_stop_mm,duree_s,d_reelle_regle_mm,depassement_mm,compensation
+1,100.0,40,0.0,13.4,0.971,494.0,95.7,2.42,97.0,3.0,freinage tau 0.08
+2,100.0,40,0.0,13.4,0.971,493.0,92.2,2.42,96.0,4.0,freinage tau 0.08

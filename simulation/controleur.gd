@@ -33,7 +33,8 @@
 ## Sens de marche : apres un contournement pres d'une epingle, la ligne retrouvee peut partir dans l'autre sens et le
 ## PID la suivre a l'envers (journal Godot du 6 novembre : 8 reprises sur 20). MemoireParcours garde le chemin parcouru
 ## et les obstacles contournes : remonter le chemin sur contresens_max_mm, ou retrouver devant soi un obstacle deja
-## contourne, declenche un demi-tour.
+## contourne, declenche un demi-tour. Le contresens n'est surveille qu'apres une manoeuvre qui quitte la ligne (sur
+## surveillance_contresens_mm) : en suivi continu, l'odometrie seule declenchait de faux demi-tours (robot, 2 dec.).
 ## Detection en virage : l'ultrason vise tout droit, hors de la piste ; un echo au-dela de la distance ou la ligne sort
 ## du cone vient d'un objet qui n'est pas sur le chemin : il est ignore (_portee_utile_mm).
 class_name Controleur
@@ -44,6 +45,7 @@ enum Etat { SUIVI, DECISION, BLOQUE, ARRET, CONTOURNEMENT, RECUL_LIGNE, DEMI_TOU
 
 ## Etats apres lesquels le suivi reprend en douceur (RepriseDouce).
 const ETATS_MANOEUVRE := [Etat.CONTOURNEMENT, Etat.CONTOURNEMENT_FLUIDE, Etat.RATTRAPAGE, Etat.DEMI_TOUR, Etat.RETROUVER]
+const ETATS_HORS_LIGNE := [Etat.CONTOURNEMENT, Etat.CONTOURNEMENT_FLUIDE, Etat.DEMI_TOUR, Etat.RETROUVER] # quittent la ligne
 const TIMEOUT_ETAT_S := 10.0         # securite : une phase de manoeuvre ne dure jamais plus longtemps
 const SEUIL_MARCHE_MM_S := 4.0       # roule au-dela de cette vitesse (= 1 commande a 4 mm/s par commande)
 const SEUIL_ARRET_MM_S := 2.0        # arretee sous cette vitesse (= 0,5 commande a 4 mm/s par commande)
@@ -57,6 +59,11 @@ const LISSAGE_BRAQUAGE_S := 0.5      # constante de temps du braquage moyen (det
 @export var portee_hors_ligne_mm: float # hors ligne, tout echo plus proche que ca est sur son chemin
 @export var echos_hors_ligne: int    # pas consecutifs avec echo brut avant d'interrompre une orbite ou une recherche
 @export var contresens_max_mm: float # distance parcourue a contresens sur la ligne avant le demi-tour
+# HYPOTHESE (2 dec.) : distance de suivi pendant laquelle le contresens est surveille apres une manoeuvre qui quitte la
+# ligne (CONTOURNEMENT, CONTOURNEMENT_FLUIDE, RETROUVER, DEMI_TOUR). Seule une telle manoeuvre peut retourner la
+# voiture ; en suivi continu ou apres un rattrapage, l'odometrie seule declenchait de faux demi-tours dans une epingle
+# (robot, journal ligne_20261202_001842, code_picar/ESSAIS_ROBOT.md etape 4c).
+@export var surveillance_contresens_mm: float
 # HYPOTHESE (14 nov., Mehdi) : doit depasser absence_proche_s (1,0 s : le filtre garde un obstacle a moins de 60 mm
 # jusqu'a 1 s sans echo, un delai plus court couperait une manoeuvre normale sur un echo perdu) ; 2 s de plus pour
 # un obstacle passager (main), sans mesure ; a verifier sur le robot. Raison : sur le robot, un faux echo
@@ -94,6 +101,7 @@ var _braquage_moyen := 0.0           # servo - 90, moyenne glissante pendant le 
 var _evitement_hors_ligne := false   # la prochaine DECISION lance un evitement hors ligne
 var _n_echos_hors_ligne := 0
 var _contresens_mm := 0.0
+var _sens_a_surveiller_mm := 0.0     # reste de la surveillance du contresens apres une manoeuvre hors ligne (mm)
 var _recul_fini := false             # RECUL_OBSTACLE : recul termine, pause avant le contournement
 var _t_pause := 0.0
 var _avance_mm := 0.0                # avance cumulee selon l'odometrie (mm), pour FiltreUltrason.projection_odometrie
@@ -224,13 +232,17 @@ func _vitesse_odometrie_mm_s() -> float:
 	return odo.v_estimee
 
 
-## En suivi : vrai si la voiture remonte un morceau de ligne deja parcouru. Au-dela de contresens_max_mm : demi-tour,
-## quelle que soit la raison pour laquelle la voiture s'est retournee.
+## En suivi, sur surveillance_contresens_mm apres une manoeuvre qui quitte la ligne : vrai si la voiture remonte un
+## morceau de ligne deja parcouru. Au-dela de contresens_max_mm : demi-tour.
 func _surveiller_sens(somme: float, n: int, dt: float) -> bool:
 	if not (n > 0 and n <= 3 and _etat == Etat.SUIVI and _v_mm_s > SEUIL_MARCHE_MM_S):
 		return false
-	var a_contresens := memoire.remonte_le_chemin(somme / n)
 	var pas_mm := _vitesse_odometrie_mm_s() * dt
+	if _sens_a_surveiller_mm <= 0.0:
+		_contresens_mm = 0.0
+		return false
+	_sens_a_surveiller_mm -= absf(pas_mm)
+	var a_contresens := memoire.remonte_le_chemin(somme / n)
 	_contresens_mm = _contresens_mm + pas_mm if a_contresens else maxf(0.0, _contresens_mm - pas_mm)
 	if _contresens_mm >= contresens_max_mm and memoire.demi_tour_autorise():
 		_contresens_mm = 0.0
@@ -463,6 +475,8 @@ func demarrer_recul(distance_mm: float, attente_ligne_s := 0.0) -> void:
 
 
 func _changer_etat(e: Etat) -> void:
+	if e != _etat and _etat in ETATS_HORS_LIGNE:
+		_sens_a_surveiller_mm = surveillance_contresens_mm   # seules ces manoeuvres peuvent retourner la voiture
 	if e == Etat.SUIVI and _etat in ETATS_MANOEUVRE:
 		reprise.demarrer()
 	_etat = e

@@ -34,6 +34,13 @@ REGLAGES_ROBOT = {
     # que suivi:vitesse_max_mm_s) ; sans plafond, il choisit ~245 mm/s (vérification sur PC du 2 déc.). HYPOTHÈSE :
     # la bille tient aussi dans le S à 150 mm/s (à vérifier à l'étape 7).
     "fluide:vitesse_max_mm_s": 150.0,
+    # S du retour plus doux (2 déc., journaux contournement_20261202_222959 à 223202 : fin du S à ~30° et 70 à 120 mm
+    # de côté, ligne pas revue 2/3). Avec 450 mm et 170 mm de côté, le dernier virage du S demande un rayon de 206 mm,
+    # sous le rayon minimal du robot (~210 mm : empattement 138, braquage 33°). Avec 500 mm et une marge latérale de
+    # 25 mm (côté ~155 mm) : rayon ~280 mm, retour à peu près à la même distance. HYPOTHÈSES à valider sur le robot
+    # (étape 7) ; le modèle sur PC ne reproduit pas le retard observé. Décision de Mehdi, 2 déc.
+    "fluide:longueur_retour_mm": 500.0,
+    "fluide:marge_laterale_mm": 25.0,
     # Obstacle pris large, par prudence (décision de Mehdi, 2 déc.) : largeur et hauteur de la boîte annoncée par le
     # professeur (100 × 150 × 50 mm, 12 nov.) ; profondeur de la boîte d'essai de Mehdi (80 mm, la plus grande connue).
     # Boîte finale à confirmer (#56). reglages_algorithmes.json garde 75 × 114 × 62 mm pour la simulation.

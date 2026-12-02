@@ -856,6 +856,24 @@ table ne dégrade pas le suivi en virage.
    à ±45° à la reprise sur une ligne décalée (comme avant) : surveiller la bille. À vérifier sur le robot : 3 passages
    avec la bille, `python3 conduire.py contournement --d-arret 100 --d-recul 150`.
 
+   **Essais du 2 déc. au soir avec la bille** (journaux `contournement_20261202_222959`, `223038`, `223202`) : bille
+   tenue 3/3, aucun RETROUVER. Au passage 1, la ligne est revue à la fin du S ; aux passages 2 et 3, non. Le
+   croisement la retrouve alors environ 100 mm plus loin : c'est le « mode recherche » observé par Mehdi. L'arrêt
+   vient de `--apres 3` (3 s après la reprise), pas de la ligne d'arrivée. Cause : à 210 mm de la fin du S,
+   l'odométrie compte encore 85 mm de côté avec un cap de −0,52 rad (≈ 30°), contre 0 mm et un cap nul prévus.
+   Le S du retour (450 mm pour 170,5 mm de côté) descend jusqu'à ≈ 35° de pente et finit par un rayon de 206 mm,
+   sous le rayon minimal du robot (≈ 210 mm : empattement 138 mm, braquage 33°, `reglages_robot.json`). La
+   poursuite du point coupe donc le virage. Des rayons candidats plus petits ne changent rien : la sortie est
+   limitée par la profondeur de la boîte, et 190 et 160 mm sont sous le rayon minimal.
+
+   **Correction (décision de Mehdi, robot seulement, `REGLAGES_ROBOT`) :** `fluide:longueur_retour_mm` 500 (au lieu
+   de 450) et `fluide:marge_laterale_mm` 25 (au lieu de 40). Le robot s'écarte de 155,5 mm, et le dernier virage du
+   S passe à un rayon de 279 mm. La distance de retour est à peu près la même (environ +50 mm au plus). Le
+   croisement reste en secours. Vérification sur PC (boîte 100 × 80, décalages de −10 à +10 mm, et boîte 75 × 62) :
+   aucun contact, dégagement minimal de 22 à 32 mm avec la grande boîte. Le modèle du PC ne reproduit pas le
+   retard du robot : HYPOTHÈSE à confirmer par 3 passages avec la bille, même commande. Pour annuler :
+   `--reglage fluide:longueur_retour_mm=450 --reglage fluide:marge_laterale_mm=40`.
+
 100 et 150 mm sont des **valeurs de test** : mettre celles du professeur.
 Autres options : `--duree 20`, `--reglage module:cle=valeur`, `--sans-attente` (voir `python3 conduire.py -h`).
 Le mode `recul` s'arrête au début du contournement.

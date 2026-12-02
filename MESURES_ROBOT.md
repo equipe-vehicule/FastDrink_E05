@@ -59,6 +59,7 @@ Les positions des sondes et de l'ultrason sont aussi dessinées dans le modèle 
 | Zone vue par une sonde | rayon 3 mm | `rayon_tache_sonde_mm` | #52 | À mesurer |
 | Lectures fausses des sondes | 0 | `proba_erreur_sonde` | #52 | À mesurer |
 | Ligne entre deux sondes (robot seulement) | Seuil 0,40 sur la somme des noirceurs (0 = fond, 1 = ruban) de deux sondes voisines : au-dessus, la ligne est estimée entre elles au lieu d'être perdue. Journaux au sol du 1er déc. : ligne entre deux sondes 0,46 à 0,93 ; fond seul 0,33 au plus (`code_picar/ESSAIS_ROBOT.md`) ; piste en virage du 1er déc. : fond seul jusqu'à 0,46, d'où l'estimation acceptée seulement à moins de 19 mm de la dernière position connue (`code_picar/ESSAIS_ROBOT.md`, étape 4c). Absent de la simulation (sondes 0/1) | aucune : `SEUIL_PAIRE_ENTRE_SONDES` de `code_picar/fastdrink/config.py` | – | Hypothèse (marge faible : à revoir avec d'autres journaux, autre sol) |
+| Surveillance du contresens après une manœuvre hors ligne | 1000 mm de suivi après CONTOURNEMENT, CONTOURNEMENT_FLUIDE, RETROUVER ou DEMI_TOUR ; plus de surveillance en suivi continu ni après un rattrapage (2 déc., journal robot 001842 : faux demi-tour dans une épingle, odométrie seule). Valeur choisie sans mesure : assez longue pour rejoindre le chemin déjà parcouru après un contournement | `surveillance_contresens_mm` (reglages_algorithmes.json, controleur) | – | Hypothèse |
 
 ## Bille et programme
 

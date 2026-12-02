@@ -945,3 +945,8 @@ Source : `Claude outputs/AUDIT_INTEGRATION_2026-11-20.md` ; décisions de Mehdi 
 - Simulation réaliste (graine de départ 1) : banc 40/40 et scénarios 16/16, 0 collision, résultats identiques à 8,2 (le biais est ajouté au capteur simulé puis retiré par le contrôleur : la simulation ne valide pas la valeur).
 - Traces réalistes et référence d'arrêt d'urgence régénérées ; `py -3 -m pytest -q tests` : 842 réussis. `sonde_arret_urgence.gd` : écho fictif 3,0 → 3,5 cm (3,0 cm donnait 17 mm corrigés, sous le minimum de 20 mm du filtre Kalman, donc ignoré). Références `essais/` non régénérées.
 - Conséquence à connaître : en filtre `mediane_kalman`, une lecture brute sous 33 mm (obstacle au-delà de l'avant du robot) est ignorée (avant : 28 mm).
+
+## Contresens surveillé seulement après une manœuvre hors ligne (2 déc.)
+- Sur le robot (journal `ligne_20261202_001842`, piste à deux virages R120 en épingle), un faux demi-tour en pleine ligne : l'odométrie seule plaçait le robot sur la branche précédente, à contresens. Seule une manœuvre qui quitte la ligne peut retourner la voiture.
+- `controleur.gd` / `controleur.py` : le contresens n'est surveillé que sur `surveillance_contresens_mm` de suivi après CONTOURNEMENT, CONTOURNEMENT_FLUIDE, RETROUVER ou DEMI_TOUR (pas après un rattrapage). Nouvelle clé `controleur.surveillance_contresens_mm` = 1000 mm, **hypothèse** (MESURES_ROBOT.md).
+- Vérification : scénarios 15/16 et banc 40/40, **identiques** avant et après (aucun demi-tour dans l'un ni l'autre) ; l'échec de `courbes_120` (bloque_loin_fin_ligne) existait déjà au commit précédent. Tests Python : 865 réussis. Le cas d'origine (contournement près d'une épingle, 6 nov.) n'est plus reproduit par les bancs : non vérifié.

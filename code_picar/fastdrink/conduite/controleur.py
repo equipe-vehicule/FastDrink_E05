@@ -33,7 +33,8 @@ Après toute manœuvre, RepriseDouce limite vitesse et braquage pendant 1 s (sin
 Sens de marche : après un contournement près d'une épingle, la ligne retrouvée peut partir dans l'autre sens et le
 PID la suivre à l'envers (journal Godot du 6 novembre : 8 reprises sur 20). MemoireParcours garde le chemin parcouru
 et les obstacles contournés : remonter le chemin sur contresens_max_mm, ou retrouver devant soi un obstacle déjà
-contourné, déclenche un demi-tour.
+contourné, déclenche un demi-tour. Le contresens n'est surveillé qu'après une manœuvre qui quitte la ligne (sur
+surveillance_contresens_mm) : en suivi continu, l'odométrie seule déclenchait de faux demi-tours (robot, 2 déc.).
 Détection en virage : l'ultrason vise tout droit, hors de la piste ; un écho au-delà de la distance où la ligne sort
 du cône vient d'un objet qui n'est pas sur le chemin : il est ignoré (_portee_utile_mm).
 """
@@ -65,6 +66,7 @@ class Controleur:
 
     ## États après lesquels le suivi reprend en douceur (RepriseDouce).
     ETATS_MANOEUVRE = [Etat.CONTOURNEMENT, Etat.CONTOURNEMENT_FLUIDE, Etat.RATTRAPAGE, Etat.DEMI_TOUR, Etat.RETROUVER]
+    ETATS_HORS_LIGNE = [Etat.CONTOURNEMENT, Etat.CONTOURNEMENT_FLUIDE, Etat.DEMI_TOUR, Etat.RETROUVER]   # quittent la ligne
     TIMEOUT_ETAT_S = 10.0         # sécurité : une phase de manœuvre ne dure jamais plus longtemps
     SEUIL_MARCHE_MM_S = 4.0       # roule au-delà de cette vitesse (= 1 commande à 4 mm/s par commande)
     SEUIL_ARRET_MM_S = 2.0        # arrêtée sous cette vitesse (= 0,5 commande à 4 mm/s par commande)
@@ -79,6 +81,11 @@ class Controleur:
         "portee_hors_ligne_mm": float,  # hors ligne, tout écho plus proche que ça est sur son chemin
         "echos_hors_ligne": int,        # pas consécutifs avec écho brut avant d'interrompre une orbite ou une recherche
         "contresens_max_mm": float,     # distance parcourue à contresens sur la ligne avant le demi-tour
+        # HYPOTHESE (2 déc.) : distance de suivi pendant laquelle le contresens est surveillé après une manœuvre qui
+        # quitte la ligne (CONTOURNEMENT, CONTOURNEMENT_FLUIDE, RETROUVER, DEMI_TOUR). Seule une telle manœuvre peut
+        # retourner la voiture ; en suivi continu ou après un rattrapage, l'odométrie seule déclenchait de faux
+        # demi-tours dans une épingle (robot, journal ligne_20261202_001842, ESSAIS_ROBOT.md étape 4c).
+        "surveillance_contresens_mm": float,
         # HYPOTHESE (14 nov., Mehdi) : doit depasser absence_proche_s (1,0 s : le filtre garde un obstacle a moins de
         # 60 mm jusqu'a 1 s sans echo, un delai plus court couperait une manoeuvre normale sur un echo perdu) ; 2 s de
         # plus pour un obstacle passager (main), sans mesure ; a verifier sur le robot. Raison : sur le robot, un faux
@@ -94,6 +101,7 @@ class Controleur:
         self.portee_hors_ligne_mm = 0.0
         self.echos_hors_ligne = 0
         self.contresens_max_mm = 0.0
+        self.surveillance_contresens_mm = 0.0
         self.arret_urgence_max_s = 0.0
 
         # ----- Modules (leurs réglages s'écrivent par ex. controleur.suivi.kp = 2.0,
@@ -128,6 +136,7 @@ class Controleur:
         self._evitement_hors_ligne = False   # la prochaine DECISION lance un évitement hors ligne
         self._n_echos_hors_ligne = 0
         self._contresens_mm = 0.0
+        self._sens_a_surveiller_mm = 0.0     # reste de la surveillance du contresens après une manœuvre hors ligne (mm)
         self._recul_fini = False             # RECUL_OBSTACLE : recul terminé, pause avant le contournement
         self._t_pause = 0.0
         self._avance_mm = 0.0                # avance cumulée selon l'odométrie (mm), pour FiltreUltrason.projection_odometrie
@@ -259,12 +268,16 @@ class Controleur:
         return self.odo.v_estimee
 
     def _surveiller_sens(self, somme, n, dt):
-        """En suivi : vrai si la voiture remonte un morceau de ligne déjà parcouru. Au-delà de contresens_max_mm :
-        demi-tour, quelle que soit la raison pour laquelle la voiture s'est retournée."""
+        """En suivi, sur surveillance_contresens_mm après une manœuvre qui quitte la ligne : vrai si la voiture remonte
+        un morceau de ligne déjà parcouru. Au-delà de contresens_max_mm : demi-tour."""
         if not (n > 0 and n <= 3 and self._etat == Etat.SUIVI and self._v_mm_s > self.SEUIL_MARCHE_MM_S):
             return False
-        a_contresens = self.memoire.remonte_le_chemin(somme / n)
         pas_mm = self._vitesse_odometrie_mm_s() * dt
+        if self._sens_a_surveiller_mm <= 0.0:
+            self._contresens_mm = 0.0
+            return False
+        self._sens_a_surveiller_mm -= gd.absf(pas_mm)
+        a_contresens = self.memoire.remonte_le_chemin(somme / n)
         self._contresens_mm = self._contresens_mm + pas_mm if a_contresens else gd.maxf(0.0, self._contresens_mm - pas_mm)
         if self._contresens_mm >= self.contresens_max_mm and self.memoire.demi_tour_autorise():
             self._contresens_mm = 0.0
@@ -493,6 +506,8 @@ class Controleur:
         self._changer_etat(Etat.RECUL_LIGNE)
 
     def _changer_etat(self, e):
+        if e != self._etat and self._etat in self.ETATS_HORS_LIGNE:
+            self._sens_a_surveiller_mm = self.surveillance_contresens_mm   # seules ces manœuvres peuvent retourner la voiture
         if e == Etat.SUIVI and self._etat in self.ETATS_MANOEUVRE:
             self.reprise.demarrer()
         self._etat = e

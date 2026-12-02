@@ -408,6 +408,45 @@ simulation ; `ligne --vitesse-max 120`).
   vérifiée). Entre les deux virages, les gains de la simulation oscillent beaucoup (angle 60 à 133) : gains de Ric en
   virage encore à essayer.
 - À corriger plus tard : le rattrapage mesure son recul par l'odométrie seule ; robot bloqué, il croit reculer quand même.
+- Vérification sur le robot du commit 2008fe7 (gains de la simulation, mêmes `--reglage` du rattrapage, 3 passages
+  `20261202_000635`, `000723`, `000809`) : ARRIVEE 3/3 (32,8 à 33,7 s) ; un seul rattrapage par passage, au 2e virage
+  (à gauche), ligne reprise en 1,8 à 1,9 s ; ESTIMEE 7 à 15 pas ; plus de recul du mauvais côté.
+- Gains de Ric en virage (même piste, mêmes `--reglage` du rattrapage + `suivi:kp=1.2 suivi:kd=0.03`, 3 passages
+  `20261202_001126`, `001207`, `001258`), comparés aux 3 passages ci-dessus (indicateurs calculés sur les pas en SUIVI ;
+  les virages comptent dans les butées) :
+
+| Gains | ARRIVEE | Temps | Rattrapages | Pas PERDUE | Pas en butée | Écart d'angle | Inversions |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Simulation (kp 1,8 ; kd 0,08) | 3/3 | 32,8 à 33,7 s | 1 (2e virage) | 39 à 40 | 21 à 25 % | 25,2 à 25,9° | 41 à 53 |
+| Ric (kp 1,2 ; kd 0,03) | 3/3 | 36,0 à 38,4 s | 2 à 3 (1er virage, une ou deux fois ; 2e virage) | 78 à 117 | 17 à 19 % | 21,7 à 22,8° | 37 à 44 |
+
+  En virage, les gains de Ric braquent trop tard : le 1er virage (à droite), passé sans rattrapage avec les gains de la
+  simulation, demande 1 ou 2 rattrapages ; 3 à 5 s de plus par passage. Leur avantage en ligne droite (étape 4b) ne
+  compense pas. **Décision de Mehdi (1er déc.) : gains de la simulation gardés** (ceux de `reglages_algorithmes.json`,
+  rien à passer en `--reglage`). Oscillations en ligne droite à calmer plus tard (piste : baisser un peu kd).
+
+- **Vitesse des réglages (220 mm/s, sans `--vitesse-max`), gains de la simulation, même piste** (2 déc., même
+  `--reglage` du rattrapage) :
+
+| Journal | Fin | Temps | Rattrapages | Pas PERDUE | Pas en butée | Écart d'angle | Inversions |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| 001842 | DEMI_TOUR à 23,1 s (échec) | - | 2 (un par virage) | 20 | 34 % | 23,7° | 24 |
+| 001936 | ARRIVEE | 28,2 s | 3 (1er virage deux fois, 2e) | 28 | 22 % | 19,0° | 25 |
+| 002016 | ARRIVEE | 27,7 s | 2 (un par virage) | 18 | 28 % | 22,4° | 43 |
+| 002047 | ARRIVEE | 28,4 s | 1 (2e virage) | 59 | 33 % | 24,3° | 36 |
+
+  Arrivées 3/4, 5 à 6 s plus vite qu'à 120 mm/s malgré plus de rattrapages : le 1er virage en demande maintenant 1 ou
+  2 dans 3 passages sur 4 (aucun à 120 mm/s).
+  **Échec de 001842 : faux contresens.** Après le rattrapage du 2e virage, le robot suit bien la ligne (cap
+  odométrique -0,72 rad, comme 002016 au même endroit : -0,77). La piste fait une épingle : la branche après le 2e
+  virage revient presque à l'opposé de la branche entre les virages (cap 2,3 puis -0,8 rad). Avec l'erreur de
+  l'odométrie (rattrapages mesurés par l'odométrie seule), la mémoire du parcours a placé le robot à moins de
+  `rayon_meme_ligne_mm` (100 mm) de la branche précédente, à contresens, sur plus de `contresens_max_mm` (70 mm) :
+  `remonte_le_chemin` (controleur.py, ligne 266) a lancé un demi-tour alors que le robot était dans le bon sens.
+  **Correction (2 déc.)** : contresens surveillé seulement sur `surveillance_contresens_mm` (1000 mm, hypothèse) de
+  suivi après une manœuvre qui quitte la ligne (contournement, recherche de la ligne, demi-tour), plus en suivi
+  continu ni après un rattrapage. Rejeu de 001842 (pas en suivi seulement) : plus de demi-tour. Simulation : scénarios
+  et banc identiques avant et après. À vérifier sur le robot : 3 passages à 220 mm/s sur la même piste.
 
 ## Commandes, dans l'ordre
 

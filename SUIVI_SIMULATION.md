@@ -4,6 +4,10 @@ Mis à jour le 20 novembre 2026 (corrections de l'audit : obstacles debout seule
 
 ## 0. Où en est le projet et ce qu'il reste à faire (état au 20 novembre 2026)
 
+### Mise à jour du 2 décembre (branche essai/suivi-ligne)
+
+- **Contresens surveillé seulement après une manœuvre qui quitte la ligne** (`surveillance_contresens_mm` = 1000 mm, hypothèse) : faux demi-tour du robot dans une épingle (journal 001842, `code_picar/ESSAIS_ROBOT.md` étape 4c). Scénarios et banc identiques avant et après (15/16, 40/40). `courbes_120` en échec depuis un commit antérieur (bloque_loin_fin_ligne) : à examiner à part.
+
 ### Mise à jour du 1er décembre (branche essai/ultrason)
 
 - **Arrêt à l'ultrason seul, essayé sur le robot** (D_arret de test 100 mm, commande 30, `--tr` 0, sans suivi de ligne) : 22 essais en roulant (départs à environ 500 et 250 mm), **20 dans la tolérance de ± 30 mm**, écart médian 3 mm, pires écarts +103 et −38 mm (même série, sans journal, cause non connue) ; 16/16 depuis celle de 17:42 (92 à 100 mm). **Limite : boîte d'essai de 175 × 140 mm (supposé largeur × hauteur), alors que l'obstacle de l'épreuve fait 75 × 114 mm ; pas de petite boîte disponible. Reste : refaire avec l'obstacle réel, vérifier `t_r`.** Détail : `code_picar/ESSAIS_ROBOT.md`.

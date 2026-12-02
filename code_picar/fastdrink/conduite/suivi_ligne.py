@@ -69,6 +69,13 @@ class SuiviLigne:
         ## virage, une seule lecture 00001 fait croire qu'elle est à droite, le rattrapage recule du mauvais côté et la
         ## voiture perd la piste (code_picar/ESSAIS_ROBOT.md).
         "saut_max_mm": float,
+        # ----- Vitesse maintenue après un virage
+        ## HYPOTHESE (2 déc.) : durée (s) pendant laquelle la vitesse cible reste plafonnée à vitesse_virage_mm_s après la
+        ## dernière lecture « en virage » (ligne perdue ou à 19 mm ou plus du centre) ; 0 = désactivé. Simulation, parcours
+        ## fourni : la bille est au plus haut 0,2 s après l'entrée dans le virage suivant, abordé à 0,19 m/s parce que la
+        ## vitesse est remontée dès la sortie du précédent (poussée latérale v² / R). Robot : la bille oscille le plus en
+        ## sortie de virage (Mehdi). Valeur de départ : une période de la bille (1,2 Hz, simulation, non mesurée).
+        "maintien_virage_s": float,
     }
 
     def __init__(self):
@@ -83,6 +90,7 @@ class SuiviLigne:
         self.aligne_avant_arrivee_s = 0.0
         self.pas_arrivee = 0
         self.saut_max_mm = 0.0
+        self.maintien_virage_s = 0.0
         self.arrivee = False
 
         ## Robot seulement (pas dans la simulation, où les sondes valent 0 ou 1) : noirceur de chaque sonde
@@ -111,6 +119,7 @@ class SuiviLigne:
         self._t_aligne = 0.0              # temps depuis lequel la ligne est vue bien centrée
         self._n_cinq = 0                  # mesures consécutives avec les 5 sondes allumées
         self._saut_vu = False             # lecture précédente ignorée parce que la ligne avait sauté (saut_max_mm)
+        self._t_hors_virage = 1.0e9       # temps depuis la dernière lecture « en virage » (maintien_virage_s)
 
     @staticmethod
     def lire(sondes):
@@ -137,6 +146,7 @@ class SuiviLigne:
         self._t_aligne = 0.0
         self._n_cinq = 0
         self._saut_vu = False
+        self._t_hors_virage = 1.0e9
 
     def position_avant_perte(self):
         """Dernière position de la ligne vue avant de la perdre (mm, > 0 = à droite). Proche de 0 : la ligne a disparu
@@ -187,7 +197,14 @@ class SuiviLigne:
             self._t_sans_ligne = 0.0
             self._erreur = e
             self.ligne = SuiviLigne.Ligne.VUE
-        self._derniere_sortie = self._pid(e, dt)
+        sortie = self._pid(e, dt)
+        if self.ligne != SuiviLigne.Ligne.VUE or gd.absf(self._erreur) >= 19.0:
+            self._t_hors_virage = 0.0
+        else:
+            self._t_hors_virage += dt
+        if self.maintien_virage_s > 0.0 and self._t_hors_virage < self.maintien_virage_s:
+            sortie = Vec2(sortie.x, gd.minf(sortie.y, self.vitesse_virage_mm_s))
+        self._derniere_sortie = sortie
         self._t_aligne = (self._t_aligne + dt
                           if self.ligne == SuiviLigne.Ligne.VUE and gd.absf(self._erreur) <= 19.0 else 0.0)
         return self._derniere_sortie

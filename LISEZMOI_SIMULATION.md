@@ -960,3 +960,24 @@ Source : `Claude outputs/AUDIT_INTEGRATION_2026-11-20.md` ; décisions de Mehdi 
 - `suivi_ligne.py` : avec `position_analogique` (réglé par `config.POSITION_ANALOGIQUE` = True, **hypothèse**) et 1 à 3 sondes allumées, la position est le barycentre des noirceurs des sondes allumées et de leurs voisines, au lieu du milieu des sondes allumées. But : enlever les marches de 9,5 mm qui donnent des coups de braquage en ligne droite.
 - **Écart avec la simulation** : `suivi_ligne.gd` n'a pas ce calcul (sondes 0/1, comme pour la ligne entre deux sondes). La simulation n'est pas modifiée.
 - Vérification : rejeu hors ligne des journaux `ligne_20261202_17*` (sauts de plus de 8 mm : 64 à 81 → 27 à 38 par passage) ; tests Python : 867 réussis (nouveau test `test_suivi_position_analogique`). Sur le robot : à essayer.
+
+## Rayon de braquage mesuré (2 déc.)
+- Source : cercle en butée au sol, `verifier_materiel.py cercle`, commande 18 (Mehdi, `code_picar/ESSAIS_ROBOT.md`) : rayon d'environ 215 mm à gauche et 205 mm à droite.
+- `reglages_robot.json` : `angle_roues_max_deg` 45 → 33,3° = atan(138 / 210). La valeur sert à la physique (`vehicule.gd`) et aux conversions servo ↔ roues des algorithmes (odométrie, contournements, recul), en simulation comme sur le robot (`reglages.py` lit le même fichier). Les passages plus haut qui citent « 138 mm à 45° » datent d'avant cette mesure.
+- Limites (hypothèses) : modèle symétrique, mesure à basse vitesse seulement ; l'écart avec les 45° du 14 nov. viendrait de la roue intérieure (Ackermann), du glissement et du jeu.
+- Vérification : banc 40/40 (43 rattrapages au lieu de 0 ; marge de la bille moyenne 0,51 au lieu de 0,59 ; temps moyen 76 s au lieu de 66 s) ; scénarios 16/16 ; références Godot des tests Python régénérées (`lot_b`, `arret_urgence`, 7 traces) ; tests Python : 867 réussis.
+
+## Bille en sortie de virage : pistes A et B (2 déc.)
+- Mesure (script d'analyse du journal `--journal`, modèle à 33,3°) : marge de la bille par situation. Parcours fourni : sortie de virage (1,5 s après que le servo quitte la butée) 0,47 ; ligne droite, butée et manœuvres 0,33 au plus. Le maximum vient 0,2 s après l'entrée dans le virage suivant, abordé à 0,19 m/s parce que la vitesse est remontée dès la sortie du précédent.
+- Piste A, `suivi:retour_centre_deg_s` (retour de l'angle vers le centre limité) : banc 0/40 à 55 °/s, rien de mieux à 120 à 300 °/s. Rejetée ; code retiré (décision de Mehdi).
+- Piste B, `suivi:maintien_virage_s` (vitesse plafonnée à `vitesse_virage_mm_s` tant que la ligne est perdue ou à 19 mm ou plus du centre, puis pendant cette durée) :
+
+| Maintien (s) | Parcours fourni : sortie max / moy, temps | courbes_120 : max global, résultat | s_serre : sortie max |
+| --- | --- | --- | --- |
+| 0 | 0,47 / 0,14 ; 66 s | 0,57 ; ARRET | 0,38 |
+| 0,4 | 0,35 / 0,12 ; 79 s | 0,69 ; ARRET | 0,27 |
+| 0,8 | 0,47 / 0,12 ; 80 s | 0,62 ; BLOQUE | 0,22 |
+| 1,2 | 0,24 / 0,09 ; 81 s | 0,61 ; ARRET | 0,22 |
+
+- Lecture : la piste B calme la bille en sortie de virage, mais le maximum global ne baisse pas (il passe à la butée ou en ligne droite), le temps augmente d'environ 20 % et un cas bloque. Réglage laissé à 0. Essai avec `acceleration_montee_mm_s2` 100 au lieu de 240 (sans code) : moyennes en sortie plus basses, maximum inchangé.
+- Vérification après retrait de la piste A : scénarios 16/16 ; références Godot des tests Python régénérées ; tests Python : 867 réussis.

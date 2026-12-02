@@ -545,6 +545,22 @@ simulation ; `ligne --vitesse-max 120`).
   (noirceurs cohérentes, servo de 50° à 135°) : la voiture oscille réellement. Ce rejeu ne ferme pas la boucle ;
   seul l'essai sur le robot dira si l'oscillation diminue. À mesurer : pas de SUIVI en butée (21 à 28 % avant).
 
+- **Essai sur le robot** (2 déc., commit 61cab0a, même commande à 150 mm/s ; Mehdi : les trois passages sont passés et
+  la bille est restée dans la cuvette les trois fois). Mêmes calculs pour les six passages d'avant (en SUIVI : pas où l'angle est à 45° ou 135°,
+  variation moyenne de l'angle d'un pas à l'autre, sauts de plus de 8 mm de la position analogique recalculée).
+
+| Journaux | Fin | Rattrapages | Pas en butée | Variation moyenne de l'angle | Sauts > 8 mm |
+| --- | --- | --- | --- | --- | --- |
+| 171259 à 172440 (binaire, 6) | 6 ARRIVEE | 0 à 2 | 20 à 27 % | 6,0 à 7,4° | 27 à 38 |
+| 173942 (analogique) | ARRIVEE, 26,2 s | 1 (135°) | 21 % | 5,2° | 15 |
+| 174100 (analogique) | ARRIVEE, 29,2 s | 2 (45°, 135°) | 21 % | 4,8° | 14 |
+| 174146 (analogique) | ARRIVEE, 29,3 s | 2 (45°, 135°) | 19 % | 4,3° | 8 |
+
+  3/3 à l'arrivée avec la bille, reculs du bon côté. Le braquage varie environ 30 % de moins d'un pas à l'autre et les sauts de
+  position sont deux à trois fois moins nombreux : l'oscillation en ligne droite diminue. Les pas en butée baissent peu
+  (ils viennent surtout des virages R120, plus serrés que le rayon de braquage). Trois passages seulement : tendance,
+  pas une preuve.
+
 ## Commandes, dans l'ordre
 
 **Ctrl-C arrête les moteurs.** Si les roues continuent de tourner : couper l'alimentation.

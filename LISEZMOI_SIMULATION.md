@@ -955,3 +955,8 @@ Source : `Claude outputs/AUDIT_INTEGRATION_2026-11-20.md` ; décisions de Mehdi 
 - Sur le robot (journal `ligne_20261202_010604`, 150 mm/s, sortie du 2e virage) : la ligne est vue à gauche, puis une seule lecture `00001` (environ 60 ms) fait passer `derniere_erreur` à droite. Le suivi braque du mauvais côté, le rattrapage recule du mauvais côté et la voiture perd la piste.
 - `suivi_ligne.gd` / `suivi_ligne.py` : une position qui saute de plus de `suivi:saut_max_mm` d'une lecture à l'autre est ignorée une fois (sortie précédente gardée). Elle est acceptée si la lecture suivante la confirme. Nouvelle clé `suivi.saut_max_mm` = 40 mm, **hypothèse** (deux espacements de sondes ; MESURES_ROBOT.md). 0 = désactivé.
 - Vérification : scénarios 15/16 et banc 40/40, identiques à avant (`courbes_120` déjà en échec). Tests Python : 866 réussis (nouveau test `test_suivi_saut_ignore_une_lecture_puis_confirme`). Sur le robot : à essayer.
+
+## Position analogique de la ligne, robot seulement (2 déc.)
+- `suivi_ligne.py` : avec `position_analogique` (réglé par `config.POSITION_ANALOGIQUE` = True, **hypothèse**) et 1 à 3 sondes allumées, la position est le barycentre des noirceurs des sondes allumées et de leurs voisines, au lieu du milieu des sondes allumées. But : enlever les marches de 9,5 mm qui donnent des coups de braquage en ligne droite.
+- **Écart avec la simulation** : `suivi_ligne.gd` n'a pas ce calcul (sondes 0/1, comme pour la ligne entre deux sondes). La simulation n'est pas modifiée.
+- Vérification : rejeu hors ligne des journaux `ligne_20261202_17*` (sauts de plus de 8 mm : 64 à 81 → 27 à 38 par passage) ; tests Python : 867 réussis (nouveau test `test_suivi_position_analogique`). Sur le robot : à essayer.

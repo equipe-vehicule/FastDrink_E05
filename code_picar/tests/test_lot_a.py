@@ -147,6 +147,27 @@ def test_suivi_saut_ignore_une_lecture_puis_confirme():
     assert s._erreur == 28.5
 
 
+def test_suivi_position_analogique():
+    s = _suivi()
+    s.position_analogique = True
+    s.noirceurs = [0.0, 0.0, 1.0, 0.0, 0.0]
+    s.calculer([0, 0, 1, 0, 0], 0.02)
+    assert s._erreur == 0.0
+    s.noirceurs = [0.0, 0.0, 0.75, 0.25, 0.0]         # ligne un peu à droite du centre, une seule sonde allumée
+    s.calculer([0, 0, 1, 0, 0], 0.02)
+    assert abs(s._erreur - 4.75) < 1e-9 and s.nom_ligne() == "VUE"
+    s.noirceurs = [0.0, -0.2, 1.3, 0.0, 0.0]          # noirceurs bornées à [0, 1]
+    s.calculer([0, 0, 1, 0, 0], 0.02)
+    assert s._erreur == 0.0
+    s.noirceurs = [0.0, 0.0, 0.0, 0.0, 0.0]           # aucun poids : position binaire
+    s.calculer([0, 0, 0, 1, 0], 0.02)
+    assert s._erreur == 19.0
+    s.position_analogique = False                     # désactivée : position binaire
+    s.noirceurs = [0.0, 0.0, 0.75, 0.25, 0.0]
+    s.calculer([0, 0, 1, 0, 0], 0.02)
+    assert s._erreur == 0.0
+
+
 def test_suivi_arrivee_et_reinitialiser():
     s = _suivi()
     for _ in range(30):

@@ -6,6 +6,7 @@ Mis à jour le 20 novembre 2026 (corrections de l'audit : obstacles debout seule
 
 ### Mise à jour du 2 décembre (branche essai/suivi-ligne)
 
+- **Position analogique, robot seulement** (`config.POSITION_ANALOGIQUE`, hypothèse) : contre les oscillations en ligne droite. Simulation inchangée (écart noté). Rejeu hors ligne encourageant ; à essayer sur le robot avec la bille.
 - **Lecture parasite ignorée** (`suivi:saut_max_mm` = 40 mm, hypothèse) : une seule lecture `00001` avait fait reculer le rattrapage du mauvais côté (journal 010604). Un saut de plus de 40 mm n'est accepté qu'à la 2e lecture. Scénarios et banc identiques (15/16, 40/40). À essayer sur le robot avec la bille.
 - **Rayon de braquage mesuré** : environ 215 mm à gauche et 205 mm à droite, plus grand que les virages de 120 mm. Le rattrapage est la manœuvre normale de ces virages. Le modèle de la simulation (45°, 138 mm) est trop optimiste : correction en attente de l'accord de Mehdi.
 - **Contresens surveillé seulement après une manœuvre qui quitte la ligne** (`surveillance_contresens_mm` = 1000 mm, hypothèse) : faux demi-tour du robot dans une épingle (journal 001842, `code_picar/ESSAIS_ROBOT.md` étape 4c). Scénarios et banc identiques avant et après (15/16, 40/40). `courbes_120` en échec depuis un commit antérieur (bloque_loin_fin_ligne) : à examiner à part.

@@ -91,6 +91,9 @@ class SuiviLigne:
         ## le ruban (18 mm) est entre deux sondes (19 mm) : journal ligne_20261201_231624, arrêt au milieu de la ligne.
         self.noirceurs = None
         self.seuil_paire_entre_sondes = 0.0
+        ## Robot seulement : position de la ligne par le barycentre des noirceurs (config.POSITION_ANALOGIQUE) au lieu
+        ## du milieu des sondes allumées, qui ne prend que les valeurs -38, -28,5, ..., 38 mm.
+        self.position_analogique = False
         self.estimee = False              # vrai si la position vient des valeurs brutes (journal : ligne ESTIMEE)
 
         ## Dernier écart non nul (mm) : sert à savoir de quel côté chercher la ligne quand on la perd.
@@ -150,6 +153,8 @@ class SuiviLigne:
     def calculer(self, sondes, dt):
         """Retourne Vec2(angle servo, vitesse cible)."""
         e = self._position(sondes)
+        if self.position_analogique and gd.is_finite(e):
+            e = self._position_analogique(sondes, e)
         self.estimee = False
         if gd.is_nan(e):
             e = self._position_entre_sondes()
@@ -204,6 +209,23 @@ class SuiviLigne:
         if derniere - premiere + 1 != n:
             return gd.INF
         return (SuiviLigne.POSITIONS_SONDES_MM[premiere] + SuiviLigne.POSITIONS_SONDES_MM[derniere]) / 2.0
+
+    def _position_analogique(self, sondes, e_binaire):
+        """1 à 3 sondes voisines allumées : barycentre des noirceurs (bornées à [0, 1]) des sondes allumées et de leurs
+        voisines immédiates. Sinon (4 ou 5 sondes : barre d'arrivée ou ligne coupée de face) : position binaire.
+        HYPOTHESE (journaux ligne_20261202_17*, rejoués hors ligne) : les sauts de plus de 8 mm d'une lecture à l'autre
+        en suivi passent d'environ 70 à environ 30 par passage ; ceux qui restent sont de vrais déplacements."""
+        allumees = [i for i in range(5) if sondes[i] == 1]
+        if self.noirceurs is None or len(allumees) > 3:
+            return e_binaire
+        p = SuiviLigne.POSITIONS_SONDES_MM
+        somme = 0.0
+        poids = 0.0
+        for i in range(max(allumees[0] - 1, 0), min(allumees[-1] + 1, 4) + 1):
+            w = gd.clampf(self.noirceurs[i], 0.0, 1.0)
+            somme += w * p[i]
+            poids += w
+        return somme / poids if poids > 0.0 else e_binaire
 
     def _position_entre_sondes(self):
         """Aucune sonde allumée : position (mm) estimée par les valeurs brutes, moyenne des positions de la paire de

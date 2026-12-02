@@ -522,6 +522,29 @@ simulation ; `ligne --vitesse-max 120`).
   `test_suivi_saut_ignore_une_lecture_puis_confirme` le vérifie sur PC seulement. Bilan à 150 mm/s avec la bille : 5 arrivées
   sur 6 passages, bille restée 6/6 ; 3 passages réussis de suite (critère proposé : 5 de suite, hypothèse).
 
+- **Deux passages de plus** (2 déc., même commande ; Mehdi : deux passages réussis, bille restée). Trois journaux
+  copiés au lieu de deux : 172225 a la même commande et arrive aussi, mais Mehdi n'en a pas parlé (bille non notée).
+
+| Journal | Fin | Temps | Rattrapages (angle de recul) | Pas de SUIVI en butée |
+| --- | --- | --- | --- | --- |
+| 172225 | ARRIVEE | 28,1 s | 1 : 2e virage (135°) | 21 % |
+| 172345 | ARRIVEE | 26,3 s | aucun | 26 % |
+| 172440 | ARRIVEE | 31,1 s | 2 : 1er virage (45°) et 2e virage (135°) | 24 % |
+
+  Aucune lecture ne saute de plus de 40 mm. **Critère proposé atteint** : 5 passages de suite à l'arrivée avec la
+  bille (171259, 171439, 171528, 172345, 172440), 6 de suite en comptant 172225. Tous les reculs partent du bon côté.
+  Reste connu : oscillations en suivi (21 à 28 % des pas en butée) ; anti-rebond pas encore sollicité sur le robot.
+
+- **Position analogique contre les oscillations** (2 déc., choix de Mehdi). En ligne droite, la position binaire ne
+  prend que 0, ±9,5 et ±19 mm : quand la ligne dérive doucement, elle saute d'une marche et le servo part d'un coup.
+  `config.POSITION_ANALOGIQUE = True` (HYPOTHESE) : avec 1 à 3 sondes allumées, la position devient le barycentre des
+  noirceurs (bornées à [0, 1]) des sondes allumées et de leurs voisines ; 4 ou 5 sondes : position binaire inchangée.
+  Robot seulement (la simulation lit des sondes 0/1). Rejeu hors ligne des six journaux 17xxxx, étalonnage du sol
+  (étape 2), qui redonne exactement leurs sondes binaires : sauts de plus de 8 mm entre deux lectures en SUIVI,
+  64 à 81 par passage en binaire, 27 à 38 en analogique. Les sauts restants sont de vrais déplacements de la ligne
+  (noirceurs cohérentes, servo de 50° à 135°) : la voiture oscille réellement. Ce rejeu ne ferme pas la boucle ;
+  seul l'essai sur le robot dira si l'oscillation diminue. À mesurer : pas de SUIVI en butée (21 à 28 % avant).
+
 ## Commandes, dans l'ordre
 
 **Ctrl-C arrête les moteurs.** Si les roues continuent de tourner : couper l'alimentation.

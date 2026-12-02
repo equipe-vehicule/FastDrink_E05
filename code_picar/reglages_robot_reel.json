@@ -9,5 +9,9 @@
   "suivi:kp": 1.2,
   "suivi:kd": 0.03,
   "_contresens": "Détection de contresens désactivée pour les essais de suivi : déclenchée à tort après un virage serré (odométrie).",
-  "contresens_max_mm": 100000
+  "contresens_max_mm": 100000,
+  "_recul": "Recul devant l'obstacle : 60 mm/s (commande 21) est trop proche de la commande 18 qui ne suffit pas toujours en marche arrière ; 100 mm/s donne la commande 26. HYPOTHÈSE : essayé en simulation seulement, pas sur le robot.",
+  "recul:vitesse_recul_ligne_mm_s": 100,
+  "_contournement": "false = contournement par phases (100 mm/s) au lieu du fluide (jusqu'à 260 mm/s), qui touchait la boîte en simulation selon le retard du moteur. HYPOTHÈSE : pas encore essayé sur le robot.",
+  "contournement_fluide": false
 }

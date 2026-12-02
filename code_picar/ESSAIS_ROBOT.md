@@ -67,6 +67,13 @@ sur le fichier ; `--sans-fichier-reglages` l'ignore. Les réglages appliqués s'
 1re ligne du journal. Un réglage inconnu empêche le démarrage (message d'erreur).
 Le mode `recul` s'arrête au début du contournement.
 
+**Séquence devant l'obstacle** (modes `contournement` et `complet`) : arrêt à D_arret, pause 0,3 s, recul de D_recul en
+suivant la ligne, pause 0,3 s, contournement, reprise de la ligne. Deux réglages de `reglages_robot_reel.json` la
+concernent : recul à 100 mm/s et contournement par phases (`contournement_fluide` = false). Vérifié sur PC seulement :
+ligne droite, boîte de 75 × 62 mm, robot simulé avec les mesures des 1er et 2 déc. (braquage 33,3°, table de vitesse),
+retard du moteur 0,08 à 0,26 s, vitesse ± 10 %, D_recul 100 à 190 mm. Pour revenir au contournement fluide :
+`--reglage contournement_fluide=true`. Côté : `--reglage contournement:cote_par_defaut=-1` (gauche ; 1 = droite, défaut).
+
 ## Quoi rapporter après chaque essai
 
 - La commande exacte, la ligne « Fin : … » (ou le message d'erreur) et le fichier `journaux/<mode>_<date>.csv`.

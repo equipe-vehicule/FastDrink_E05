@@ -36,7 +36,8 @@
 		"delai_entre_sondes_s": 0.15,
 		"abandon_s": 40.0,
 		"aligne_avant_arrivee_s": 0.5,
-		"pas_arrivee": 1
+		"pas_arrivee": 1,
+		"saut_max_mm": 40.0
 	},
 	"ultrason": {
 		"portee_max_mm": 1500.0,

@@ -62,6 +62,13 @@ class SuiviLigne:
         # ----- Ligne d'arrivée (barre noire en travers de la piste)
         "aligne_avant_arrivee_s": float,  # la voiture doit suivre la ligne bien centrée depuis au moins ça
         "pas_arrivee": int,           # mesures consécutives avec les 5 sondes allumées
+        # ----- Lecture parasite
+        ## HYPOTHESE (2 déc.) : une ligne qui saute de plus de ça (mm) d'une lecture à l'autre n'est acceptée qu'à la 2e
+        ## lecture de suite (0 = désactivé). Plus de deux espacements de sondes (19 mm) : la ligne ne passe pas d'un bord
+        ## à l'autre de la barre en 60 ms. Robot, journal ligne_20261202_010604 (21,0 s) : la ligne sort à gauche du 2e
+        ## virage, une seule lecture 00001 fait croire qu'elle est à droite, le rattrapage recule du mauvais côté et la
+        ## voiture perd la piste (code_picar/ESSAIS_ROBOT.md).
+        "saut_max_mm": float,
     }
 
     def __init__(self):
@@ -75,6 +82,7 @@ class SuiviLigne:
         self.abandon_s = 0.0
         self.aligne_avant_arrivee_s = 0.0
         self.pas_arrivee = 0
+        self.saut_max_mm = 0.0
         self.arrivee = False
 
         ## Robot seulement (pas dans la simulation, où les sondes valent 0 ou 1) : noirceur de chaque sonde
@@ -99,6 +107,7 @@ class SuiviLigne:
         self._ligne_visible_avant = False
         self._t_aligne = 0.0              # temps depuis lequel la ligne est vue bien centrée
         self._n_cinq = 0                  # mesures consécutives avec les 5 sondes allumées
+        self._saut_vu = False             # lecture précédente ignorée parce que la ligne avait sauté (saut_max_mm)
 
     @staticmethod
     def lire(sondes):
@@ -124,6 +133,7 @@ class SuiviLigne:
         self._t_sans_ligne = 0.0              # sinon RETROUVER repartait juste après un contournement (journal du 6 novembre)
         self._t_aligne = 0.0
         self._n_cinq = 0
+        self._saut_vu = False
 
     def position_avant_perte(self):
         """Dernière position de la ligne vue avant de la perdre (mm, > 0 = à droite). Proche de 0 : la ligne a disparu
@@ -146,6 +156,11 @@ class SuiviLigne:
             self.estimee = not gd.is_nan(e)
         if gd.is_inf(e):
             return self._derniere_sortie              # motif incohérent : lecture ignorée
+        if (not gd.is_nan(e) and self.saut_max_mm > 0.0 and gd.absf(e - self._erreur) > self.saut_max_mm
+                and not self._saut_vu):
+            self._saut_vu = True
+            return self._derniere_sortie              # saut d'un bord à l'autre : accepté seulement s'il se confirme
+        self._saut_vu = False
         # Barre d'arrivée : 5 sondes alors que la voiture suivait la ligne bien centrée
         if sondes.count(1) == 5 and self._t_aligne >= self.aligne_avant_arrivee_s:
             self._n_cinq += 1

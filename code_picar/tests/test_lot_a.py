@@ -134,6 +134,19 @@ def test_suivi_motif_incoherent_ignore_et_quatre_sondes_voisines():
     assert s._erreur == -9.5
 
 
+def test_suivi_saut_ignore_une_lecture_puis_confirme():
+    # Journal ligne_20261202_010604 : ligne à gauche (11000) puis une seule lecture 00001 à droite.
+    s = _suivi()
+    s.saut_max_mm = 40.0
+    avant = s.calculer([1, 1, 0, 0, 0], 0.02)         # -28,5 mm
+    assert s.calculer([0, 0, 0, 0, 1], 0.02) == avant  # saut de 66,5 mm : lecture ignorée
+    assert s.derniere_erreur < 0.0
+    s.calculer([0, 0, 0, 0, 1], 0.02)                 # confirmé à la 2e lecture : accepté
+    assert s._erreur == 38.0 and s.derniere_erreur == 38.0
+    s.calculer([0, 0, 0, 1, 1], 0.02)                 # petit pas (9,5 mm) : accepté tout de suite
+    assert s._erreur == 28.5
+
+
 def test_suivi_arrivee_et_reinitialiser():
     s = _suivi()
     for _ in range(30):

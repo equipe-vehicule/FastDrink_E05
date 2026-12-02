@@ -493,6 +493,20 @@ simulation ; `ligne --vitesse-max 120`).
   butée, mais il est calculé avec le modèle bicyclette (empattement, angle du servo), pas mesuré. À mesurer : cercle en
   butée de chaque côté, au ruban à mesurer, et rayon réel du 2e virage de la piste.
 
+- **Rayon de braquage mesuré** (2 déc., `verifier_materiel.py cercle`, commande 18, au sol, Mehdi) : diamètre environ
+  43 cm en butée à gauche (servo 45) et 41 cm à droite (servo 135), soit un rayon d'environ 215 et 205 mm. Le rayon
+  minimal de la voiture est donc plus grand que celui des virages de la piste (120 mm, exigence du guide) : la voiture
+  ne peut pas suivre un virage R120 d'un seul trait, braquée à fond. Le rattrapage (marche arrière) n'est donc pas un
+  défaut occasionnel mais la manœuvre normale de ces virages. Le modèle (45°, rayon 138 mm) est trop optimiste : angle
+  équivalent mesuré d'environ 33 à 34° (atan(138 / 210)).
+
+- **Cause du mauvais côté dans 010604, et correction** (2 déc.) : juste avant la perte, la ligne est vue à gauche, puis
+  une seule lecture `00001` (sonde de droite, environ 60 ms) fait passer `derniere_erreur` à droite. Le suivi braque
+  donc à droite, et le rattrapage recule du mauvais côté. Correction : `suivi:saut_max_mm` = 40 mm (HYPOTHESE, deux
+  espacements de sondes). Une position qui saute de plus de 40 mm d'une lecture à l'autre est ignorée une fois. Elle
+  n'est acceptée que si la lecture suivante la confirme. Coût : 60 ms de retard sur un vrai saut. À vérifier : 3
+  passages avec bille à 150 mm/s, et regarder dans le journal si la sortie du 2e virage recule bien braquée à 135°.
+
 ## Commandes, dans l'ordre
 
 **Ctrl-C arrête les moteurs.** Si les roues continuent de tourner : couper l'alimentation.

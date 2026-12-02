@@ -224,3 +224,17 @@ def test_reglages_valides_du_robot_par_defaut():
     c = creer_controleur("ligne", essai=conduire.reglages_essai(args), tau_s=args.tau)
     assert (c.suivi.vitesse_max_mm_s, c.rattrapage.vitesse_mm_s, c.rattrapage.glissement_max_mm) == (220, 60, 60)
     assert c.robot.constante_temps_moteur_s == 0.26
+
+
+@pytest.mark.parametrize("ignorer", [False, True])
+def test_contournement_objet_a_cote_de_la_piste(ignorer):
+    """Robot, 2 déc. : en ECART, boîte perdue puis autre objet vu à 44 cm ; il ne doit plus repousser l'écart demandé."""
+    c = creer_controleur("contournement")
+    k = c.contournement
+    k.ignorer_autres_objets = ignorer
+    k.demarrer(299.3, 0.0)
+    for x, y, cap, d in ((9.7, 70.0, 0.28, 262.2), (15.0, 87.0, 0.33, -1.0),      # boîte vue, puis perdue
+                         (76.0, 210.0, 0.57, 442.9), (127.0, 284.0, 0.63, -1.0)):  # autre objet, perdu à son tour
+        c.odo.x, c.odo.y, c.odo.cap = x, y, cap
+        k.calculer(0.0, 0, 100.0, d, d)
+    assert (k._x_requis < 230.0) == ignorer

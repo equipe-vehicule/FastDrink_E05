@@ -58,6 +58,7 @@ from .godot import Vec2
 
 class Contournement:
     Phase = Phase
+    CAP_LONGER_PARALLELE_DEG = 15.0        # HYPOTHÈSE (2 déc.) : demi-angle du cône de l'ultrason ; robot seulement
 
     ## Réglages : les valeurs sont dans reglages_algorithmes.json (objet « contournement »), lues au démarrage ; ici :
     ## type et justification seulement.
@@ -178,6 +179,11 @@ class Contournement:
         self._epreuve = epreuve
         self._x_requis = 0.0               # décalage latéral visé (mm, positif du côté du contournement)
         self._cap_ecart_deg = 40.0         # cap de la phase ECART en cours (choisir_cap, sinon cap_evitement_deg)
+        ## Robot seulement (config.IGNORER_AUTRES_OBJETS) : après avoir perdu l'obstacle en ECART, un écho qui ne vient pas
+        ## de lui ne compte plus ; en LONGER, pas de nouvel obstacle tant que la voiture n'est pas presque parallèle à la
+        ## ligne. Sinon un objet à côté de la piste repoussait _x_requis (robot, 2 déc. : départ en grande courbe).
+        self.ignorer_autres_objets = False
+        self._deja_perdu = False           # l'obstacle a déjà été perdu au moins une fois pendant cet ECART
         self._perdu = False                # l'ultrason a perdu l'obstacle pendant ECART
         self._d_vu = 0.0                   # dernière distance à laquelle l'obstacle a été vu (mm)
         self._e_reprise = gd.NAN           # écart lu par les sondes quand le PID reprend directement la main (mm)
@@ -400,11 +406,14 @@ class Contournement:
     def _phase_ecart(self, c, x, d_mm, v_mm_s):
         angle = self._angle_vers_cap(c * gd.deg_to_rad(self._cap_ecart_deg))
         vu = d_mm >= 0.0 and d_mm < self.distance_vue_mm
+        if self.ignorer_autres_objets and self._deja_perdu and not self.hors_ligne:
+            vu = vu and self._echo_connu(d_mm)
         if vu:
             self._perdu = False
             self._d_vu = d_mm
         elif not self._perdu:
             self._perdu = True
+            self._deja_perdu = True
             # l'obstacle vient de sortir du cône : son bord est au plus sur le rayon extrême (cap - demi-angle)
             cap_c = c * self._odo.cap
             x_ultrason = x + self._robot.longueur_avant_mm * gd.sin(cap_c)
@@ -576,6 +585,7 @@ class Contournement:
         """Un obstacle est vu à d_mm devant : il faudra le dépasser entièrement avant de revenir."""
         self._y_fin = self._odo.y + d_mm + self._robot.longueur_avant_mm + self._longueur_obstacle() + self.marge_longitudinale_mm
         self._perdu = False
+        self._deja_perdu = False
         self._d_vu = d_mm
         self.phase = Phase.ECART
 
@@ -590,6 +600,10 @@ class Contournement:
     def _nouvel_obstacle_devant(self, d_mm, d_brut_mm):
         """Vrai si un NOUVEL obstacle est devant (LONGER, RETOUR) : écho proche, hors de la zone d'un obstacle déjà
         contourné, et confirmé sur plusieurs pas de mesure brute."""
+        if (self.ignorer_autres_objets and not self.hors_ligne and self.phase == Phase.LONGER
+                and gd.absf(self._odo.cap) > gd.deg_to_rad(self.CAP_LONGER_PARALLELE_DEG)):
+            self._n_echos = 0              # encore tournée vers l'extérieur : l'écho vient d'à côté de la piste
+            return False
         if not (d_mm >= 0.0 and d_mm < self.distance_obstacle_suivant_mm) or self._echo_connu(d_mm):
             self._n_echos = 0
             return False

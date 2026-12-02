@@ -90,6 +90,7 @@ def boucle(controleur, pilote, etalonnage, mode, ecrire=None, duree_s=120.0, apr
     periode = 1.0 / controleur.robot.frequence_controle_hz
     controleur.suivi.seuil_paire_entre_sondes = config.SEUIL_PAIRE_ENTRE_SONDES
     controleur.suivi.position_analogique = config.POSITION_ANALOGIQUE
+    controleur.contournement.ignorer_autres_objets = config.IGNORER_AUTRES_OBJETS
     if mode == "recul-seul":
         controleur.demarrer_recul(controleur.epreuve.distance_recul_mm)
     fin = Fin(mode, controleur, apres_s)

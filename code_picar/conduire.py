@@ -43,6 +43,8 @@ TABLE_ARRIERE_ROBOT = [[0, 0], [10, 0], [18, 50], [20, 78], [25, 85], [30, 150],
 # Départ à reculons depuis l'arrêt : distance perdue / vitesse − retard du moteur (TAU_ROBOT_S), à 18 et 20 %
 # (commandes du recul en suivant la ligne) : 15 / 50 − 0,08 ≈ 0,22 s et 23 / 78 − 0,08 ≈ 0,21 s. HYPOTHÈSE : 0,2 s
 # à toutes les commandes (à 25 et 30 %, la perte mesurée est plus faible : ~0 et 15 mm).
+# Table et retard validés sur le robot le 2 déc. (ESSAIS_ROBOT.md, étape 6) : recul seul 137 à 157 mm pour 150,
+# arrêt + recul 2/2, virages refaits 3/3, bille gardée.
 RETARD_DEPART_ARRIERE_S = 0.2
 COMMANDE_ROUES_LEVEES = 30      # commande basse, comme VITESSE_DEFAUT de mesures/commun.py (choix de prudence)
 

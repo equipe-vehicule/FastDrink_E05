@@ -709,6 +709,36 @@ Effets sur les autres reculs (commande pour la même vitesse) : arrêt, recul à
 100 mm/s : −24 → −26 %, soit ~98 mm/s réels au lieu de ~84 d'après la table mesurée. À revérifier sur la piste
 (virages, étape 4) : le rattrapage a été validé à l'ancienne commande.
 
+**Recul seul refait avec la table arrière (2 déc., 20:28-20:29, commit b615420)** : journaux
+`recul-seul_20261202_202838`, `_202906`, `_202930`. Règle (Mehdi) : **157, 137, 137 mm** pour 150 demandés
+(moyenne 144 mm, −6 mm ; avant : 90, 110, 110, moyenne 103).
+Journaux : les 3 passages sont identiques au pas près (44 pas de 0,060 s, commandes −12, −15, −17, puis −19 % jusqu'à
+la fin, −16, −11, 0 ; odométrie 147,7 mm ; servo à 90° ; sondes 00100 tout le long). L'écart de 20 mm entre le
+premier passage et les deux suivants ne vient donc pas du code : il vient de la voiture (départ, roue libre à l'arrêt,
+batterie ou position de départ ; non mesuré). Écart odométrie − règle : −10, +11, +11 mm, dans ± 30 mm (tolérance
+de l'arrêt, guide ; aucune tolérance n'est imposée pour le recul). Bille : à confirmer par Mehdi.
+
+**Arrêt puis recul devant la boîte (2 déc., 20:39-20:40, b615420)** : `recul --d-arret 100 --d-recul 150`, boîte en
+ligne droite à ~540 mm (filtre au départ), journaux `recul_20261202_203913` et `_204019`. Mehdi : « arrêt 42 cm puis
+24 » et « arrêt 41 cm puis 28 », distances depuis le point de départ (précisé par Mehdi) ; elles concordent avec
+l'ultrason (départ − filtre : 428 puis 249 mm au passage 1, 418 puis 263 mm au passage 2).
+- Passage 1 : dépassement (filtre 113 mm, avant ~83 mm), recul de l'arrêt à −16 % pendant 1,15 s jusqu'à 138 mm
+  filtrés (avant ~108 mm), puis DECISION et recul de 2,6 s (−12, −15, −17, −19 %, puis −16, −11, 0). Recul : ultrason
+  138 → 292 mm = 154 mm, odométrie 145,6 mm ; règle 42 − 24 = 18 cm, qui comprend aussi les ~25 mm du recul de
+  l'arrêt si 42 cm est le point le plus avancé (soit ~155 mm pour le recul seul ; non précisé).
+- Passage 2 : arrêt sans dépassement à 121-125 mm filtrés (avant ~91-95 mm), recul identique. Ultrason 121 → 275 mm
+  = 154 mm, odométrie 147,6 mm ; règle 41 − 28 = 13 cm (écart de ~24 mm avec l'ultrason, inexpliqué ; lecture de la
+  règle sur un point de départ marqué à la main).
+- Servo à 90° et sondes 00100 pendant tout le recul ; CONTOURNEMENT_FLUIDE atteint 0,3 s après la fin, fin du mode.
+  Bille gardée aux deux passages (Mehdi). Arrêt et recul dans ± 30 mm, recul sous 200 mm.
+
+**Virages refaits avec la table arrière (2 déc., 20:53-20:56, b615420)** : `ligne` (réglages par défaut), même piste
+que l'étape 4, journaux `ligne_20261202_205321`, `_205422`, `_205539`. Mehdi : bille gardée sur tout le parcours aux 3
+passages. Les 3 finissent en ARRIVEE (25,9 à 28,1 s ; étape 4 : 26,2 à 29,3 s). Rattrapages : 2, 2 et 1 (étape 4 : 1,
+2 et 2), de 1,56 à 1,74 s chacun (étape 4 : 1,68 à 1,74 s), commande la plus forte −26 % au lieu de −24 %,
+déplacement compté par l'odométrie 53 à 70 mm (étape 4 : 56 à 62 mm). Aucun BLOQUE ni RETROUVER. Le changement de
+table ne dégrade pas le suivi en virage.
+
 ## Commandes, dans l'ordre
 
 **Ctrl-C arrête les moteurs.** Si les roues continuent de tourner : couper l'alimentation.
@@ -764,6 +794,8 @@ Effets sur les autres reculs (commande pour la même vitesse) : arrêt, recul à
    python3 conduire.py recul-seul --d-recul 150
    python3 conduire.py recul --d-arret 100 --d-recul 150
    ```
+   **Validé le 2 déc. (Mehdi)** avec `TABLE_ARRIERE_ROBOT` et `RETARD_DEPART_ARRIERE_S` par défaut (commit b615420) :
+   recul seul 157, 137, 137 mm ; arrêt + recul 2/2 (recul ~154 mm à l'ultrason) ; virages refaits 3/3 ; bille gardée.
 7. Contournement, puis parcours complet jusqu'au trait de fin :
    ```
    python3 conduire.py contournement --d-arret 100 --d-recul 150

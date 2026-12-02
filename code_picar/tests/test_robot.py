@@ -172,3 +172,16 @@ def test_arguments():
     essai = conduire.reglages_essai(args)
     c = creer_controleur("ligne", essai=essai)
     assert (c.suivi.vitesse_max_mm_s, c.contournement.actif) == (120, False)
+
+
+def test_reglages_valides_du_robot_par_defaut():
+    # réglages validés sur le robot (ESSAIS_ROBOT.md, 2 déc.) pris sans option ; une option les remplace
+    args = conduire.lire_arguments(["arret"])
+    c = creer_controleur("arret", essai=conduire.reglages_essai(args), filtre=args.filtre, tau_s=args.tau)
+    assert (c.suivi.vitesse_max_mm_s, c.rattrapage.vitesse_mm_s, c.rattrapage.glissement_max_mm) == (150, 100, 60)
+    assert (c.robot.filtre_ultrason, c.robot.constante_temps_moteur_s) == ("final", 0.08)
+    args = conduire.lire_arguments(["ligne", "--vitesse-max", "220", "--reglage", "rattrapage:vitesse_mm_s=60",
+                                    "--tau", "0.26"])
+    c = creer_controleur("ligne", essai=conduire.reglages_essai(args), tau_s=args.tau)
+    assert (c.suivi.vitesse_max_mm_s, c.rattrapage.vitesse_mm_s, c.rattrapage.glissement_max_mm) == (220, 60, 60)
+    assert c.robot.constante_temps_moteur_s == 0.26

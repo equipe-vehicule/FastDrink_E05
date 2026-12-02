@@ -95,6 +95,21 @@ Hors `reglages_robot.json`, dans **`reglages_algorithmes.json`** : valeurs chois
 | Glissement maximal admis au rattrapage | `rattrapage:glissement_max_mm` = 9 mm (20 nov.) : la vitesse de rattrapage est plafonnée à 9 / 0,26 ≈ 35 mm/s, sinon la roue libre fait dépasser la ligne en virage serré (35 fixe : échec en idéal sur `courbes_120` et `epingle_180` ; 60 requis en idéal). Hypothèse | `reglages_algorithmes.json` (`rattrapage`) | #51 | Hypothèse ; Python à reporter (`rattrapage`, `odometrie`, `arret_obstacle`, `recul_ligne`) |
 | Hystérésis de l'arrêt devant l'obstacle | `arret:hysteresis_mm` = 15 mm (**HYPOTHESE**, 20 nov. ; était la constante `HYSTERESIS_MM` = 30 mm, égale à la tolérance, sans source). Avec 30 mm, un seul écho filtré trop court (175 mm pour 200 réels, graine 293004) verrouillait l'arrêt jusqu'à 26 mm trop tôt ; à 15 mm (10 donne le même résultat) l'erreur d'arrêt max passe de 26,5 à 16,5 mm (banc 40, réaliste). À reporter dans `arret_obstacle.py` (`HYSTERESIS_MM` encore à 30). | `arret_obstacle.gd` (`hysteresis_mm`) | #51 | Hypothèse (à confirmer sur le robot) |
 
+## Valeurs du robot seulement (`code_picar/conduire.py`, 2 déc.)
+
+Prises par défaut par `conduire.py` ; elles remplacent pour le robot celles de `reglages_algorithmes.json` et
+`reglages_robot.json`, qui restent celles de la simulation. Détail et journaux : `code_picar/ESSAIS_ROBOT.md`.
+
+| Valeur | Robot | Simulation | Source | Statut |
+| --- | --- | --- | --- | --- |
+| `suivi:vitesse_max_mm_s` | 150 mm/s | 220 | bille 3/3 à 150 contre 0/3 à 220 (2 déc.) | validé sur une piste, 6 passages |
+| `rattrapage:vitesse_mm_s` | 100 mm/s | 60 | à 60, le robot se fige en reculant roues braquées (1er déc.) | HYPOTHÈSE prise large |
+| `rattrapage:glissement_max_mm` | 60 mm | 9 | idem | HYPOTHÈSE (plafond non vérifié) |
+| Retard du moteur (`TAU_ROBOT_S`) | 0,08 s | 0,26 | essai d'arrêt validé du 1er déc. | HYPOTHÈSE non mesurée |
+| Filtre de l'ultrason (`FILTRE_ROBOT`) | `final` | `mediane_kalman` | décision de Mehdi du 1er déc. | décidé |
+
+À reporter dans la simulation (ou à justifier l'écart) quand Mehdi le décidera.
+
 ## Épreuve (à demander au professeur)
 
 Ce ne sont pas des valeurs du robot : elles restent dans les fichiers de la simulation.

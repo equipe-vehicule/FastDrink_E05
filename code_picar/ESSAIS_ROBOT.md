@@ -562,6 +562,77 @@ simulation ; `ligne --vitesse-max 120`).
   (ils viennent surtout des virages R120, plus serrés que le rayon de braquage). Trois passages seulement : tendance,
   pas une preuve.
 
+## Arrêt devant la boîte avec le suivi de ligne (étape 5, 2 déc.)
+
+`conduire.py arret --d-arret 100 --tau 0.08` (filtre `final`), boîte de 75 mm centrée sur une ligne droite, départ à
+~620-640 mm (lecture de l'ultrason), sans bille. Journaux `journaux/arret_20261202_185801.csv`, `_185844.csv`,
+`_185945.csv`.
+
+**Série 1, ligne droite, sans bille (18:58-18:59)** : 95, 97, 100 mm à la règle (selon Mehdi), 3 sur 3 dans la
+tolérance, « Fin : arrêté devant l'obstacle » aux trois. Commande de croisière 36-38 % ; freinage progressif de
+~280 mm (filtrée) à l'arrêt en ~0,8 s, commandes jusqu'à 10-15 % avant 0 ; boucle à 60 ms (cadence de l'ultrason).
+
+Lecture des journaux :
+- **Arrêt plus loin que visé, compensé par l'étalonnage.** À la commande 0, le filtre lit 119 à 127 mm (avant du robot :
+  89 à 97 mm) ; au repos, 119 à 122 mm, soit 89 à 92 mm pour l'avant, alors que la règle donne 95 à 100 mm. Le capteur
+  corrigé (biais 13,4 mm, gain 0,971, provisoires) lit donc 5 à 11 mm de moins que la règle (déjà vu le 1er déc. :
+  « environ 5 mm de moins »), et le robot dépasse la cible de ~10 mm selon son propre filtre. Les deux erreurs se
+  compensent en partie ; à revoir si la règle sort de la tolérance (étalonnage, #20).
+- **Passage 1 : recul inutile et sans effet.** À l'arrêt, filtre à 115-119 mm (avant 85-89 mm, plus de 15 mm sous 100
+  avec le glissement estimé) : le contrôleur commande −15 % pendant ~3 s (49 tours). La distance ne bouge pas (117 à
+  123 mm) : à −15 %, le robot ne recule pas (le 1er déc., 22:28, il reculait à ~12 mm/s à cette commande). Le recul
+  finit à 6,2 s sur une lecture à 132 mm (bruit). Sans conséquence ici (règle : 95 mm), mais un recul qui ne bouge
+  pas peut retarder ou bloquer la suite en parcours complet. Non corrigé (décision à prendre) ; pistes : vitesse de
+  recul (`arret:vitesse_recul_mm_s`, 40) ou seuil (`arret:seuil_recul_mm`, 15).
+
+**Série 2, ligne droite, avec bille (19:07-19:10)** : 5 passages, journaux `arret_20261202_190739.csv`, `_190827`,
+`_190858`, `_190944`, `_191028`. Mehdi : 101 mm à la règle aux cinq passages (précisé le 2 déc.), soit 5 sur 5 dans
+la tolérance. Aux passages 1 à 4, le filtre (avant : 88 à 94 mm) lit 7 à 13 mm de moins que la règle, comme en
+série 1 ; au passage 5, il lit ~5 mm de plus (106 mm), écart inexpliqué (HYPOTHÈSE : robot de biais après le
+recul, ou lecture de la règle arrondie). Bille
+contre le support de l'ultrason au passage 3, « comportement bizarre » au passage 4. Bille non tombée (aucune chute
+rapportée).
+
+| Passage | Commande 0 à | Filtre au repos (avant du robot) | Recul | Remarque |
+|---|---|---|---|---|
+| 1 (190739) | 2,96 s | 124 mm (94) | non | — |
+| 2 (190827) | 2,90 s | 123 mm (93) | non | — |
+| 3 (190858) | 3,02 s | 118-120 mm (88-90) | non | bille contre le support |
+| 4 (190944) | 2,96 s | 124 mm (94) | oui, à 5,6 s | objet devant le capteur |
+| 5 (191028) | 3,56 s | 135-136 mm (105-106) | oui, à 2,96 s | dépassement puis recul |
+
+Lecture des journaux :
+- **Passage 3 (bille) :** freinage de 36 % à 0 en ~0,66 s (36, 33, 28, 23, 19, 14, 10, puis 0), angle stable (88 à
+  93°) ; c'est la même rampe que les autres passages. HYPOTHÈSE : la dernière marche (10 % → 0) et la décélération
+  sur ~0,7 s suffisent à faire avancer la bille dans la cuvette jusqu'au support ; à confirmer en répétant (la bille
+  n'a pas touché aux passages 1, 2, 4 et 5 avec la même rampe).
+- **Passage 4 (« bizarre ») :** arrêt normal à 124 mm (2,96 s). À 5,55 s, robot immobile, la lecture brute tombe d'un
+  coup à 56-84 mm pendant ~1,5 s, puis remonte à ~180 mm. Le filtre suit (72, 64, 47 mm...) : le contrôleur voit
+  l'obstacle à 17-40 mm de l'avant et recule à −15 %. Ensuite il réavance (16 à 28 %) et s'arrête de nouveau à
+  123-125 mm (9,2 s). HYPOTHÈSE : un objet (main ?) est passé entre le capteur et la boîte, ou la boîte a bougé ;
+  ce n'est pas un écho isolé (une vingtaine de lectures de suite). Le robot a bien réagi.
+- **Passage 5 (dépassement) :** approche à 37-38 %, la lecture passe de 168 à 140 mm en un tour (2,77 s) ; le filtre
+  tombe à 120 mm, plus de 15 mm sous la cible avec le glissement : recul à −12/−15 % pendant ~0,6 s. Cette fois le
+  robot recule réellement (filtre de 119 à 136 mm) et s'arrête à 135-136 mm, soit ~106 mm pour l'avant, puis ne
+  revient pas (hystérésis de 15 mm). Dans la tolérance, mais ~12 mm plus loin que les autres passages.
+- **Recul à −15 % :** sans effet au passage 1 de la série 1, mais efficace aux passages 4 et 5 de la série 2 (avec
+  bille). HYPOTHÈSE : le robot est à la limite de démarrage à −15 % (frottements, masse, état de la batterie).
+
+**Série 3, boîte ~300 mm après un virage, avec bille (19:18-19:20)** : 2 passages, journaux
+`arret_20261202_191849.csv`, `_192007.csv`. Mehdi : bille restée dans la cuvette, arrêt à ~95 mm (robot de biais,
+mesure imprécise), suivi « étrange » dans la ligne et le virage. Filtre au repos 117-120 mm (avant : 87-90 mm).
+
+Lecture des journaux : **même code de suivi, mais pas les réglages validés.** `conduire.py arret` prend
+`reglages_algorithmes.json` tel quel ; le suivi validé à l'étape 4 (journaux `ligne_20261202_173942` à `174146`)
+tournait avec `--vitesse-max 150 --reglage rattrapage:glissement_max_mm=60 --reglage rattrapage:vitesse_mm_s=100`.
+- Vitesse : commande médiane 33-34 % (max 38) contre 31 % (max 32) à 150 mm/s ; c'est le suivi à 220 mm/s du JSON,
+  où la bille tombait 0/3 le 1er déc.
+- Virage : les deux passages perdent la ligne à la sortie du virage (servo à 135°), puis RATTRAPAGE à −18 %, roues à
+  45°, pendant ~5 s, puis SUIVI ligne PERDUE à 135° pendant ~2 s avant de la retrouver. Pas en butée : 27-32 %
+  contre 19 % à l'étape 4.
+- L'arrêt lui-même reste correct (commande 0 vers 117 mm filtrés).
+À refaire avec les réglages validés, maintenant pris par défaut par `conduire.py` (voir « Commandes, dans l'ordre », étape 4).
+
 ## Commandes, dans l'ordre
 
 **Ctrl-C arrête les moteurs.** Si les roues continuent de tourner : couper l'alimentation.
@@ -585,22 +656,29 @@ simulation ; `ligne --vitesse-max 120`).
    ```
    python3 conduire.py ligne --roues-levees
    ```
-4. Suivi de ligne, d'abord lentement, puis sans `--vitesse-max` (220 mm/s des réglages) :
+4. Suivi de ligne :
    ```
-   python3 conduire.py ligne --vitesse-max 120
+   python3 conduire.py ligne
    ```
+   **Depuis le 2 déc. (soir), les réglages validés sur le robot sont pris par défaut** (`REGLAGES_ROBOT` et
+   `TAU_ROBOT_S` de `conduire.py`, robot seulement ; `reglages_algorithmes.json` et la simulation ne changent pas) :
+   `suivi:vitesse_max_mm_s` 150 (bille 3/3 contre 0/3 à 220), `rattrapage:vitesse_mm_s` 100 et
+   `rattrapage:glissement_max_mm` 60 (HYPOTHÈSES prises larges), retard du moteur 0,08 s (HYPOTHÈSE). Avant, il
+   fallait les passer en options à chaque essai ; la série 3 de l'étape 5 les avait oubliées. `--vitesse-max`,
+   `--reglage` et `--tau` les remplacent pour un essai.
 5. Arrêt devant la boîte (D_arret en mm, mesuré depuis **l'avant du robot**, le capteur de ligne) :
    ```
-   python3 conduire.py arret --d-arret 100 --tau 0.08
+   python3 conduire.py arret --d-arret 100
    ```
+   (`--tau 0.08` est maintenant le défaut ; les séries 1 et 2 ont roulé à 220 mm/s, la vitesse par défaut est 150.)
    **Aligné le 2 déc. sur l'essai validé du 1er déc.** (`essai_arret_ultrason.py -v 40 --freinage --tau 0.08
    --sigma-a 1000` : 10 arrêts sur 10 dans la tolérance, boîte de 75 mm, bille gardée). Avant, `conduire.py` filtrait
    l'ultrason avec `mediane_kalman` (filtre de la simulation) et l'odométrie prenait 0,26 s de retard du moteur.
    Maintenant, sur le robot seulement :
    - `--filtre final` par défaut : `FiltreFinal` (décision de Mehdi du 1er déc.), σa = 1000 mm/s²
      (`ultrason:sigma_a_mm_s2`), même test « en mouvement » que l'essai ; `--filtre mediane_kalman` rend l'ancien ;
-   - `--tau 0.08` : retard du moteur pour l'odométrie, **pour cet essai** comme le 1er déc. Sans l'option : 0,26 s de
-     `reglages_robot.json`. 0,08 n'est pas mesuré (HYPOTHÈSE reprise de l'essai validé).
+   - `--tau 0.08` : retard du moteur pour l'odométrie, comme le 1er déc. (défaut sur le robot depuis le 2 déc. au
+     soir ; `reglages_robot.json` garde 0,26 s). 0,08 n'est pas mesuré (HYPOTHÈSE reprise de l'essai validé).
    La simulation et `reglages_robot.json` ne changent pas. Le reste (freinage à décélération constante, vitesse
    d'approche minimale, recul si arrêté trop près, table commande → vitesse) était déjà le même code. La ligne
    « Mode … » affiche le filtre et le retard utilisés. Vérifié sur PC seulement : tests (867 réussis) et approche

@@ -2,7 +2,7 @@
 """Programme principal du robot. Voir ESSAIS_ROBOT.md.
 
     python3 conduire.py ligne --roues-levees
-    python3 conduire.py ligne --vitesse-max 120
+    python3 conduire.py ligne
     python3 conduire.py arret --d-arret 100
     python3 conduire.py complet --d-arret 100 --d-recul 150
 """
@@ -20,6 +20,20 @@ DOSSIER_JOURNAUX = os.path.join(os.path.dirname(os.path.abspath(__file__)), "jou
 # Filtre de l'ultrason sur le robot : FiltreFinal (décision de Mehdi du 1er déc., ESSAIS_ROBOT.md ; validé à l'arrêt
 # avec essai_arret_ultrason.py --freinage). La simulation garde filtre_ultrason de reglages_robot.json.
 FILTRE_ROBOT = "final"
+# Réglages validés sur le robot, pris par défaut (2 déc. ; ESSAIS_ROBOT.md, étapes 4 et 5). Ils remplacent ceux de
+# reglages_algorithmes.json pour le robot seulement : la simulation n'est pas changée. --reglage et --vitesse-max
+# les remplacent pour un essai.
+REGLAGES_ROBOT = {
+    # bille 3/3 à 150 mm/s contre 0/3 à 220 (journaux ligne_20261202_010411 à 010604, puis 173942 à 174146)
+    "suivi:vitesse_max_mm_s": 150.0,
+    # HYPOTHÈSES prises larges : à 60 mm/s et 9 mm, le robot se fige en reculant roues braquées (journaux
+    # ligne_20261201_235057, 235505) ; à 100 mm/s et 60 mm, plus de blocage (235827 à 235957)
+    "rattrapage:vitesse_mm_s": 100.0,
+    "rattrapage:glissement_max_mm": 60.0,
+}
+# Retard du moteur pour l'odométrie sur le robot : HYPOTHÈSE non mesurée, reprise de l'essai d'arrêt validé du
+# 1er déc. (essai_arret_ultrason.py --freinage --tau 0.08) ; reglages_robot.json garde 0,26 s pour la simulation.
+TAU_ROBOT_S = 0.08
 COMMANDE_ROUES_LEVEES = 30      # commande basse, comme VITESSE_DEFAUT de mesures/commun.py (choix de prudence)
 
 
@@ -37,14 +51,14 @@ def lire_arguments(argv=None):
                     help="réglage d'essai (répétable)")
     ap.add_argument("--filtre", choices=FILTRES, default=FILTRE_ROBOT,
                     help="filtre de l'ultrason (défaut %s ; mediane_kalman = celui de la simulation)" % FILTRE_ROBOT)
-    ap.add_argument("--tau", type=float,
-                    help="retard du moteur pour l'odométrie (s ; défaut : constante_temps_moteur_s de reglages_robot.json)")
+    ap.add_argument("--tau", type=float, default=TAU_ROBOT_S,
+                    help="retard du moteur pour l'odométrie (s ; défaut %.2f)" % TAU_ROBOT_S)
     ap.add_argument("--sans-attente", action="store_true", help="ne pas attendre Entrée avant de partir")
     return ap.parse_args(argv)
 
 
 def reglages_essai(args):
-    essai = {}
+    essai = dict(REGLAGES_ROBOT)
     for r in args.reglage:
         cle, sep, valeur = r.partition("=")
         if not sep:

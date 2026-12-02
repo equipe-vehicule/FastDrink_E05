@@ -103,6 +103,10 @@ class Controleur:
         self.contresens_max_mm = 0.0
         self.surveillance_contresens_mm = 0.0
         self.arret_urgence_max_s = 0.0
+        # Robot seulement (hors de reglages_algorithmes.json ; False = comme la simulation) : contournement fluide fini
+        # sans revoir la ligne -> RETROUVER (va où la ligne doit être, puis spirale) au lieu de SUIVI, dont le
+        # rattrapage recule braqué (fait pour les virages serrés). Journal contournement_20261202_220117.
+        self.retrouver_apres_fluide = False
 
         # ----- Modules (leurs réglages s'écrivent par ex. controleur.suivi.kp = 2.0,
         # controleur.epreuve.distance_recul_mm = 150)
@@ -177,6 +181,8 @@ class Controleur:
         mémoire après un contournement, sinon arrêt de sécurité."""
         if self._etat == Etat.CONTOURNEMENT and self.memoire.ligne:
             self._lancer_retrouver()
+        elif self._etat == Etat.CONTOURNEMENT_FLUIDE and self.retrouver_apres_fluide and self.memoire.ligne:
+            self._lancer_retrouver()
         else:
             self._changer_etat(Etat.BLOQUE)
 
@@ -190,10 +196,16 @@ class Controleur:
         elif e == Etat.CONTOURNEMENT:
             return self._etat_contournement(somme, n, d_mm, distance_cm, dt)
         elif e == Etat.CONTOURNEMENT_FLUIDE:
+            croisait = self.fluide.en_croisement()
             r = self.fluide.calculer(somme, n)
+            if not croisait and self.fluide.en_croisement():
+                self._t_etat = 0.0                 # le croisement a son propre délai (TIMEOUT_ETAT_S), comme une phase
             if self.fluide.termine:
                 self.suivi.derniere_erreur = self.fluide.e_reprise
-                self._changer_etat(Etat.SUIVI)
+                if self.fluide.fin_sans_ligne and self.retrouver_apres_fluide and self.memoire.ligne:
+                    self._lancer_retrouver()
+                else:
+                    self._changer_etat(Etat.SUIVI)
             return r
         elif e == Etat.RATTRAPAGE:
             r = self.rattrapage.calculer(sondes, somme, n, self._v_mm_s, self._t_etat, dt)

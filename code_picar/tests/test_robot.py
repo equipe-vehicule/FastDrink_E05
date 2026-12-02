@@ -224,3 +224,31 @@ def test_retard_au_depart_a_reculons():
         o.estimer_vitesse(0.0, dt)
     assert o.estimer_vitesse(-50.0, dt) == pytest.approx(0.0, abs=1e-9)   # nouveau départ depuis l'arrêt : nouvelle attente
     assert o.estimer_vitesse(40.0, dt) > 0.0                  # en marche avant : aucun retard
+
+
+def test_croisement_apres_le_fluide():
+    """Robot : croisement en biais après le S si la ligne n'est pas revue, puis fin sans ligne ; la simulation (et
+    --sans-croisement) garde l'ancien comportement (2 déc., journal contournement_20261202_220117)."""
+    sim = creer_controleur("contournement")
+    assert sim.fluide.croisement_deg == 0.0 and not sim.retrouver_apres_fluide
+    sans = conduire.controleur_robot(conduire.lire_arguments(["contournement", "--sans-croisement"]))
+    assert sans.fluide.croisement_deg == 0.0 and not sans.retrouver_apres_fluide
+    c = conduire.controleur_robot(conduire.lire_arguments(["contournement"]))
+    assert c.fluide.croisement_deg == conduire.CROISEMENT_DEG and c.retrouver_apres_fluide
+    f, odo = c.fluide, c.odo
+    assert f.choisir(250.0, 1)                       # D_arret 100 + D_recul 150
+    f.demarrer()
+    dt, x_y3, vu_croisement = 0.02, None, False
+    for _ in range(5000):
+        sortie = f.calculer(0.0, 0)                 # sondes ne voient jamais la ligne
+        if f.termine:
+            break
+        vu_croisement = vu_croisement or f.en_croisement()
+        if x_y3 is None and odo.y >= f._y3:
+            x_y3 = odo.x
+        odo.suivre_servo(sortie.x, dt)
+        odo.integrer(sortie.y, dt)
+    assert f.termine and f.fin_sans_ligne and vu_croisement
+    assert odo.x <= -conduire.CROISEMENT_MAX_MM      # côté opposé à l'obstacle (cote = 1), jusqu'au maximum
+    assert abs(x_y3) < 20.0                          # le S est inchangé jusqu'à sa fin
+    assert f.e_reprise < 0.0

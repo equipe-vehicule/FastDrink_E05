@@ -56,7 +56,14 @@ TABLE_ARRIERE_ROBOT = [[0, 0], [10, 0], [18, 50], [20, 78], [25, 85], [30, 150],
 # Table et retard validés sur le robot le 2 déc. (ESSAIS_ROBOT.md, étape 6) : recul seul 137 à 157 mm pour 150,
 # arrêt + recul 2/2, virages refaits 3/3, bille gardée.
 RETARD_DEPART_ARRIERE_S = 0.2
-COMMANDE_ROUES_LEVEES = 30      # commande basse, comme VITESSE_DEFAUT de mesures/commun.py (choix de prudence)
+# Contournement fluide fini sans revoir la ligne (2 déc., journal contournement_20261202_220117 : l'odométrie se
+# trompe de 0 à ~100 mm de côté, le S finissait parallèle à la ligne sans la voir ; décision de Mehdi) : la voiture
+# continue en biais de CROISEMENT_DEG jusqu'à CROISEMENT_MAX_MM de côté, puis RETROUVER. HYPOTHÈSES non mesurées :
+# 20° (moins que les ~31° d'arrivée observés, qui mettaient le servo en butée) ; 150 mm (erreur observée ~100 mm, plus
+# la portée des sondes à 217 mm devant l'essieu).
+CROISEMENT_DEG = 20.0
+CROISEMENT_MAX_MM = 150.0
+COMMANDE_ROUES_LEVEES = 30     # commande basse, comme VITESSE_DEFAUT de mesures/commun.py (choix de prudence)
 
 
 def lire_arguments(argv=None):
@@ -77,6 +84,8 @@ def lire_arguments(argv=None):
                     help="retard du moteur pour l'odométrie (s ; défaut %.2f)" % TAU_ROBOT_S)
     ap.add_argument("--table-avant-seule", action="store_true",
                     help="marche arrière calculée avec la table de la marche avant, sans retard au départ (avant le 2 déc.)")
+    ap.add_argument("--sans-croisement", action="store_true",
+                    help="contournement fluide sans croisement après le retour, puis SUIVI (avant le 2 déc. au soir)")
     ap.add_argument("--sans-attente", action="store_true", help="ne pas attendre Entrée avant de partir")
     return ap.parse_args(argv)
 
@@ -102,8 +111,12 @@ def reglages_essai(args):
 def controleur_robot(args):
     """Contrôleur du robot : réglages validés, filtre, retard du moteur et marche arrière du robot (options comprises)."""
     arriere = (None, None) if args.table_avant_seule else (TABLE_ARRIERE_ROBOT, RETARD_DEPART_ARRIERE_S)
-    return creer_controleur(args.mode, args.d_arret, args.d_recul, reglages_essai(args), args.filtre, args.tau,
-                            *arriere)
+    c = creer_controleur(args.mode, args.d_arret, args.d_recul, reglages_essai(args), args.filtre, args.tau, *arriere)
+    if not args.sans_croisement:
+        c.fluide.croisement_deg = CROISEMENT_DEG
+        c.fluide.croisement_max_mm = CROISEMENT_MAX_MM
+        c.retrouver_apres_fluide = True
+    return c
 
 
 def main(argv=None):

@@ -826,6 +826,35 @@ table ne dégrade pas le suivi en virage.
    90 = droit ; la colonne `angle_envoye` du journal montre 88 pour 90. HYPOTHÈSE tirée de ces deux journaux ; les
    scripts de `mesures/` ne sont pas changés. À vérifier : `ligne` sur la ligne droite (angle moyen proche de 90,
    cap de l'odométrie stable), puis 3 passages de `contournement`.
+   **Vérification après correction (2 déc., 21:50-21:53, 965bb76, sans bille)** : `ligne` sur la ligne droite
+   (`ligne_20261202_215026`) : angle moyen du contrôleur 90,37 (envoyé 88,37), cap de l'odométrie à ±4° au plus sur
+   2,26 m et 0,5° à la fin (avant : −8,8 et −10,2° en ~520 mm). Puis 3 passages de `contournement --d-arret 100
+   --d-recul 150` (`contournement_20261202_215134`, `_215231`, `_215308`) : arrêt (ultrason filtré 142, 121 et 139 mm),
+   recul, contournement fluide de 6,3 à 6,8 s, écart maximal compté par l'odométrie 150, 144 et 185 mm, et ligne
+   retrouvée aux 3 passages, suivie jusqu'à la fin. Passages 2 et 3 : ligne reprise directement. Passage 1 : la voiture
+   passe la ligne, puis un rattrapage (1,7 s) la retrouve. La voiture arrive sur la ligne avec un cap d'environ −31°
+   (−0,54 rad), puis le servo va jusqu'à la butée (135) pour se réaligner. À surveiller avec la bille.
+   **Avec la bille (2 déc., 21:59-22:01, 965bb76)** : `contournement_20261202_215929` et `_220117`. Passage 1 : tout
+   réussi, bille gardée (Mehdi). Passage 2 : ligne non retrouvée après le S. Les valeurs brutes des sondes ne montrent
+   aucun creux pendant tout le retour : les sondes sont passées de +70 à −84 mm de la ligne supposée par l'odométrie
+   sans la croiser. Le S s'est donc terminé parallèle à la ligne, sans la voir. Le SUIVI a alors lancé le RATTRAPAGE
+   (prévu pour un virage serré : marche arrière braquée), répété 3 fois ; la ligne est retrouvée à 32,9 s, mais à
+   l'envers (cap de l'odométrie 3,86 rad). Cause : erreur latérale de l'odométrie au bout de ~1 m sans voir la ligne,
+   de 0 à environ ±100 mm selon le passage (ligne vue à +109 mm au passage 1, à −17 à +8 mm aux essais de 21:51,
+   au-delà de −84 mm au passage 2), alors que les sondes ne couvrent que ±38 mm et que le S finit exactement sur la
+   ligne supposée. Écart latéral maximal compté par l'odométrie : 249 et 146 mm (prévu 170,5). La ligne est reprise
+   de 0,6 à 0,9 m après la boîte (rayon 300 mm, le plus grand des candidats).
+
+   **Correction (décision de Mehdi : « retour qui croise la ligne », robot seulement).** Si les sondes n'ont pas revu
+   la ligne à la fin du S, la voiture continue en biais de 20° vers le côté où la ligne doit être (opposé à
+   l'obstacle, ou côté où les sondes l'ont vue en dernier), jusqu'à 150 mm de côté ; dès que les sondes la voient, le
+   suivi reprend. Toujours rien : RETROUVER (va où la ligne doit être, puis spirale) au lieu du rattrapage en marche
+   arrière. Le croisement a son propre délai de 10 s ; une manœuvre trop longue passe aussi en RETROUVER au lieu de
+   BLOQUE. Valeurs HYPOTHÈSES (`conduire.py` `CROISEMENT_DEG`, `CROISEMENT_MAX_MM`) ; `--sans-croisement` rend
+   l'ancien comportement. Vérification sur PC (modèle cinématique, boîte 100 × 80, ligne décalée après la boîte) :
+   ligne reprise en suivi direct de −150 à +100 mm ; à −400 mm, RETROUVER puis ligne retrouvée. Le servo va encore
+   à ±45° à la reprise sur une ligne décalée (comme avant) : surveiller la bille. À vérifier sur le robot : 3 passages
+   avec la bille, `python3 conduire.py contournement --d-arret 100 --d-recul 150`.
 
 100 et 150 mm sont des **valeurs de test** : mettre celles du professeur.
 Autres options : `--duree 20`, `--reglage module:cle=valeur`, `--sans-attente` (voir `python3 conduire.py -h`).

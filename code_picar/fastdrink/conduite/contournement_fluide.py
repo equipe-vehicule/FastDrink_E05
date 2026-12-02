@@ -74,6 +74,13 @@ class ContournementFluide:
         self.acceleration_laterale_max = 0.0   # m/s^2
         ## (= ancienne commande 65 à 4 mm/s par commande ; sans chute de bille au banc du 12 nov.)
         self.vitesse_max_mm_s = 0.0
+        ## Croisement après le retour (robot seulement, hors de reglages_algorithmes.json : 0 = désactivé, comme dans
+        ## la simulation). Si les sondes n'ont pas revu la ligne à la fin du S, la voiture continue en biais de
+        ## croisement_deg vers le côté où la ligne doit être, jusqu'à croisement_max_mm de côté. Raison : l'odométrie se
+        ## trompe de 0 à ~100 mm de côté sur le robot ; le S finissait parallèle à la ligne sans la voir (2 déc.,
+        ## journal contournement_20261202_220117, ESSAIS_ROBOT.md étape 7). Valeurs dans conduire.py.
+        self.croisement_deg = 0.0
+        self.croisement_max_mm = 0.0
 
         self.cote = 1
         self.termine = False
@@ -81,6 +88,7 @@ class ContournementFluide:
         self.e_reprise = 0.0
         self._e_vu_retour = 0.0            # dernier écart vu par les sondes pendant le retour (mm)
         self._vue_retour = False           # les sondes ont vu la ligne pendant le retour
+        self._sens_croisement = 0.0        # côté (x) vers lequel on croise après le retour ; 0 = pas encore
         self.vitesse_mm_s = 260.0          # vitesse choisie pour la manœuvre en cours (mm/s)
         self.rayon_choisi_mm = 0.0         # journal / banc d'essai
 
@@ -127,6 +135,7 @@ class ContournementFluide:
         self.fin_sans_ligne = False
         self._e_vu_retour = 0.0
         self._vue_retour = False
+        self._sens_croisement = 0.0
 
     def _preparer(self, d_capteur_mm, rayon_mm):
         self._ecart = self.ecart_mm()
@@ -203,6 +212,8 @@ class ContournementFluide:
 
     def x_chemin(self, y):
         """Position latérale voulue de l'essieu (mm) à l'abscisse y."""
+        if self._sens_croisement != 0.0 and y > self._y3:
+            return self._sens_croisement * gd.tan(gd.deg_to_rad(self.croisement_deg)) * (y - self._y3)
         return self.cote * self._x_prevu(y)
 
     def nom_phase(self):
@@ -222,19 +233,35 @@ class ContournementFluide:
             self.e_reprise = somme / n
             self.termine = True
             return Vec2(90.0, self.vitesse_mm_s)
+        if self.croisement_deg > 0.0 and y >= self._y3:
+            if self._sens_croisement == 0.0:
+                self._sens_croisement = self._cote_de_la_ligne()
+            if gd.absf(self._odo.x) < self.croisement_max_mm:
+                return Vec2(self._angle_poursuite(Vec2(self._odo.x, self._odo.y), self._odo.cap), self.vitesse_mm_s)
+            self.e_reprise = self._sens_croisement * constantes.ERREUR_MAX_MM
+            self.fin_sans_ligne = True
+            self.termine = True
+            return Vec2(90.0, self.vitesse_mm_s)
         if y >= self._y3 + 150.0:
-            # Ligne non revue : elle est du côté opposé à la position latérale de la voiture (x = 0 sur la ligne).
-            # Avant : toujours -cote, faux si la voiture a déjà croisé la ligne (elle braquait alors à fond du mauvais
-            # côté).
-            signe = -gd.signf(self._odo.x) if gd.absf(self._odo.x) > 10.0 else float(-self.cote)
-            # Ligne croisée pendant le retour : côté où les sondes l'ont vue en dernier (revue 05).
-            if self._vue_retour and gd.absf(self._e_vu_retour) > 0.0:
-                signe = gd.signf(self._e_vu_retour)
-            self.e_reprise = signe * constantes.ERREUR_MAX_MM
+            self.e_reprise = self._cote_de_la_ligne() * constantes.ERREUR_MAX_MM
             self.fin_sans_ligne = True
             self.termine = True
             return Vec2(90.0, self.vitesse_mm_s)
         return Vec2(self._angle_poursuite(Vec2(self._odo.x, self._odo.y), self._odo.cap), self.vitesse_mm_s)
+
+    def en_croisement(self):
+        """Vrai pendant le croisement qui suit le retour (croisement_deg > 0, ligne pas revue à la fin du S)."""
+        return self._sens_croisement != 0.0 and not self.termine
+
+    def _cote_de_la_ligne(self):
+        """Côté (x, +1 ou -1) où la ligne doit être quand les sondes ne la voient pas à la fin du retour."""
+        # Ligne non revue : elle est du côté opposé à la position latérale de la voiture (x = 0 sur la ligne).
+        # Avant : toujours -cote, faux si la voiture a déjà croisé la ligne (elle braquait alors à fond du mauvais côté).
+        signe = -gd.signf(self._odo.x) if gd.absf(self._odo.x) > 10.0 else float(-self.cote)
+        # Ligne croisée pendant le retour : côté où les sondes l'ont vue en dernier (revue 05).
+        if self._vue_retour and gd.absf(self._e_vu_retour) > 0.0:
+            signe = gd.signf(self._e_vu_retour)
+        return signe
 
     def _angle_poursuite(self, p, c):
         """Loi de poursuite (pure pursuit) : angle du servo (deg, 90 = tout droit, borné à +-45) pour l'essieu en p au

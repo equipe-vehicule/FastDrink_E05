@@ -446,7 +446,20 @@ simulation ; `ligne --vitesse-max 120`).
   **Correction (2 déc.)** : contresens surveillé seulement sur `surveillance_contresens_mm` (1000 mm, hypothèse) de
   suivi après une manœuvre qui quitte la ligne (contournement, recherche de la ligne, demi-tour), plus en suivi
   continu ni après un rattrapage. Rejeu de 001842 (pas en suivi seulement) : plus de demi-tour. Simulation : scénarios
-  et banc identiques avant et après. À vérifier sur le robot : 3 passages à 220 mm/s sur la même piste.
+  et banc identiques avant et après.
+
+- **Vérification sur le robot du commit 9686ff7** (2 déc., 220 mm/s, même piste, même `--reglage`) :
+
+| Journal | Fin | Temps | Rattrapages | Pas PERDUE | Pas en butée | Écart d'angle | Inversions |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| 004637 | ARRIVEE | 29,1 s | 1 (2e virage, 3,9 s) | 76 | 35 % | 24,2° | 32 |
+| 004752 | ARRIVEE | 32,3 s | 3 (1er virage deux fois, 2e virage 3,9 s) | 26 | 23 % | 19,1° | 29 |
+| 005107 | ARRIVEE | 29,0 s | 2 (un par virage) | 18 | 28 % | 22,5° | 39 |
+
+  Arrivées 3/3, aucun demi-tour. Avec les 3 arrivées d'avant la correction : 6 passages réussis sur 6 depuis
+  001936, entre 27,7 et 32,3 s. Deux rattrapages durent 3,9 s au lieu d'environ 1,9 s : en 004637, marche arrière
+  de 2,9 s (commande -24) sans revoir la ligne, jusqu'à `distance_max_mm` selon l'odométrie, puis retour au suivi
+  qui la retrouve. À revoir si ces longues marches arrière font tomber la bille.
 
 ## Commandes, dans l'ordre
 

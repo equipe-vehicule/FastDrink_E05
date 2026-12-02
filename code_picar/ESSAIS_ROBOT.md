@@ -902,6 +902,16 @@ table ne dégrade pas le suivi en virage.
    Fin du mode `contournement` : 3 s après la reprise de la ligne (`--apres 3`), donc avant le trait de fin ;
    `--apres 60` pour aller jusqu'au trait.
 
+   **Essais avec la reprise de 3 s (2 déc., 23:47-23:49 ; journaux `contournement_20261202_234732`, `234822`,
+   `234946`) :** bille gardée 3/3, `ARRIVEE` 3/3 (rattrapage aux 1er et 2e essais : ligne perdue puis retrouvée).
+   Nouveau défaut : **la bille touche le support de l'ultrason à l'arrêt devant l'obstacle**. Approche à 150 mm/s ;
+   l'ultrason filtré est en retard (181 → 132 mm en 0,18 s) ; freinage de 150 à 0 en ~0,35 s, arrêt trop près
+   (filtre à 93-97 mm), puis petite marche arrière 2 fois sur 3. Correction (décision de Mehdi, robot seulement) :
+   `robot:deceleration_freinage_mm_s2` 300 au lieu de 500 dans `REGLAGES_ROBOT` (× marge 0,6 = 180 mm/s²
+   effectifs). Cette décélération sert aussi à tout ralentissement du contrôleur (`controleur.py`) et au freinage
+   de fin du recul (`recul_ligne.py`) : à revérifier, recul compris. HYPOTHÈSE à valider : `arret --d-arret 100`
+   (3 essais avec la bille, mesure à la règle), puis contournement avec `--apres 60`.
+
 100 et 150 mm sont des **valeurs de test** : mettre celles du professeur.
 Autres options : `--duree 20`, `--reglage module:cle=valeur`, `--sans-attente` (voir `python3 conduire.py -h`).
 Le mode `recul` s'arrête au début du contournement.

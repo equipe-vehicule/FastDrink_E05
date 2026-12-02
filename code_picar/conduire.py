@@ -47,6 +47,12 @@ REGLAGES_ROBOT = {
     # Vaut aussi après rattrapage et recherche de ligne. HYPOTHÈSE à valider sur le robot (étape 7). Décision de
     # Mehdi, 2 déc.
     "reprise:duree_s": 3.0,
+    # Freinage plus doux devant l'obstacle : 300 au lieu de 500 mm/s² (× marge 0,6 = 180 mm/s² effectifs). Journaux
+    # contournement_20261202_234732 à 234946 : à 150 mm/s, freinage tardif (ultrason filtré en retard : 181 → 132 mm
+    # en 0,18 s), 150 → 0 en ~0,35 s (~430 mm/s²), arrêt trop près puis marche arrière (2/3) ; la bille touche le
+    # support de l'ultrason. HYPOTHÈSE : freiner ~25 mm plus tôt évite le dépassement et le recul. À valider sur le
+    # robot (arret puis contournement, bille). Décision de Mehdi, 2 déc.
+    "robot:deceleration_freinage_mm_s2": 300.0,
     # Obstacle pris large, par prudence (décision de Mehdi, 2 déc.) : largeur et hauteur de la boîte annoncée par le
     # professeur (100 × 150 × 50 mm, 12 nov.) ; profondeur de la boîte d'essai de Mehdi (80 mm, la plus grande connue).
     # Boîte finale à confirmer (#56). reglages_algorithmes.json garde 75 × 114 × 62 mm pour la simulation.

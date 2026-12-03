@@ -1066,6 +1066,18 @@ table ne dégrade pas le suivi en virage.
    de dépassement, l'arrêt reste acquis jusqu'à DECISION ; un nouveau dépassement fait encore reculer. Retour en
    arrière : `--sans-verrou-arret`. Test : `test_arret_verrou_apres_recul` ; suite : 882 réussis. Le dépassement
    à l'approche (fausse remontée) n'est pas traité.
+   **Essais 150/100 avec 6c178c8 (3 déc., 04:52 à 04:55 UTC ; 045246, 045454, 045544)** : `ARRIVEE` 3/3, bille
+   gardée 3/3, distances « environ respectées » à la règle (Mehdi, sans valeurs). Plus aucun aller-retour : 1 seule
+   inversion de marche (recul de dépassement, 045246 et 045454) ou aucune (045544). `DECISION` à 192, 175 et
+   175 mm filtrés, soit ~162, 145 et 145 mm de l'avant du robot à la boîte (ultrason à 30 mm de l'avant ; cible
+   150 ± 30). Plus petite distance filtrée 134, 158 et 165 mm : le dépassement à l'approche reste. Arrivée sans
+   coup de volant (servo 84-88° ; 045454 : 01110 puis 11111).
+   **Autres distances avec 6c178c8 (3 déc., 05:03 à 05:07 UTC)** : 100/150 (050329), 200/60 (050411, 050522),
+   70/180 (050605, 050704). `ARRIVEE` 5/5, bille gardée 5/5, arrêt « plutôt bon, un peu proche mais dans les
+   normes » (Mehdi, sans valeurs). Aucune inversion de marche avant `DECISION` (pas de dépassement ni de recul
+   d'arrêt). Distance avant du robot → boîte à `DECISION` (filtré - 30 mm) : 100 ; 201 et 207 ; 65 et 64 mm
+   (cibles 100, 200, 70 ; ± 30). Recul selon l'odométrie : 150, 60, 60, 180, 180 mm (= consigne ; non mesuré à
+   la règle). 050605 : sondes 00000 à la fin du recul de 180 mm, contournement et arrivée quand même réussis.
 
 100 et 150 mm sont des **valeurs de test** : mettre celles du professeur.
 Autres options : `--duree 20`, `--reglage module:cle=valeur`, `--sans-attente` (voir `python3 conduire.py -h`).

@@ -19,6 +19,10 @@ Cause : un écho parasite au départ pouvait provoquer un faux arrêt programmé
 (approches simulées, parasites supposés) : 1,6 % de faux arrêts sans garde, 0 % avec. Non vérifié sur le
 robot ; les résultats du rapport ont été obtenus SANS cette garde. vitesse_max_mm_s=None la retire.
 
+AJOUT du 3 déc. (accord de Mehdi) : une mesure plus proche que la prédiction, rejetée 2 fois de suite
+(config.KALMAN_REJETS_PROCHES_AVANT_RESET), fait repartir le Kalman de la mesure au lieu d'attendre 5 rejets.
+Cause : arrêts 150/100 du 3 déc. dépassés de ~80 mm (code_picar/ESSAIS_ROBOT.md). rejets_proches_avant_reset=None la retire.
+
 Exemple (sur le Pi) :
     f = FiltreFinal()
     d = f.mettre_a_jour(z_mm, time.perf_counter(), en_mouvement=(commande != 0))
@@ -34,9 +38,11 @@ MESURE_RATEE = -1.0
 
 class FiltreFinal:
     def __init__(self, tau_repos_s=config.FILTRE_A_TAU_S, sigma_z=config.KALMAN_SIGMA_Z_MM,
-                 sigma_a=config.KALMAN_SIGMA_A_MM_S2, vitesse_max_mm_s=config.VITESSE_MAX_MM_S):
+                 sigma_a=config.KALMAN_SIGMA_A_MM_S2, vitesse_max_mm_s=config.VITESSE_MAX_MM_S,
+                 rejets_proches_avant_reset=config.KALMAN_REJETS_PROCHES_AVANT_RESET):
         self.tau = tau_repos_s
-        self.filtre_b = KalmanDistance(sigma_z=sigma_z, sigma_a=sigma_a, vitesse_max_mm_s=vitesse_max_mm_s)
+        self.filtre_b = KalmanDistance(sigma_z=sigma_z, sigma_a=sigma_a, vitesse_max_mm_s=vitesse_max_mm_s,
+                                       rejets_proches_avant_reset=rejets_proches_avant_reset)
         self.fenetre = []            # 3 dernières mesures valides (médiane du filtre A)
         self.y_repos = None          # sortie de l'exponentiel du filtre A
         self.t_prec = None

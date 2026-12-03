@@ -1017,6 +1017,25 @@ table ne dégrade pas le suivi en virage.
    passe sur la sonde 4 en ~0,5 s et le servo va en butée à droite (133°) pendant ~0,8 s ; la sonde 4 ne la perd pas
    et la ligne est centrée ~1,5 s après la reprise. **Mehdi (3 déc.) : bille tenue, reprise acceptable ; contournement
    validé tel quel** (e64b90a).
+   **Plusieurs distances (3 déc., 04:10 à 04:24 UTC, e64b90a, S seulement)** : 150/100 (041036, 041333, 041444),
+   200/50 (041949, 042051, 042132), 60/190 (042224, 042308, 042355). `ARRIVEE` 9/9, aucun rattrapage. Arrêt : 200/50
+   à 229-232 mm filtrés (cible 230), 60/190 à 81-91 mm (cible 90), sans aller-retour. Grille hors ligne (modèle
+   cinématique, biais du servo 0 et ±1°) : S si D_arret + D_recul ≥ 250 mm, par phases de 150 à 240 mm, ARRET en
+   dessous (#72) ; aucun contact. Distances à la règle et bille par essai : à demander à Mehdi.
+   - 150/100 : dépassement de l'arrêt 2/3 (041036, 041444 : jusqu'à ~93-106 mm filtrés), puis 2 à 3 allers-retours
+     pendant 4 à 6 s ; arrêt final 188-191 mm. Cause (rejeu du filtre final sur le journal) : vers 215-228 mm, l'écho
+     brut remonte alors que le robot avance ; le Kalman suit cette remontée (v = +130 mm/s) puis rejette les vraies
+     mesures plus proches (196, 189, 181, 169 mm) jusqu'au 5e rejet ; la sortie monte à 258 mm et le freinage part
+     ~0,18 s trop tard. Même blocage pendant le recul de l'arrêt (041444 : sortie 252 → 318 mm, mesures ~220 mm).
+   - 042308 (60/190) : bille tombée après la reprise ; le recul finit décentré (sondes 01000, ~19 mm), le S dure 9,3 s
+     (contre ~7 s), ligne revue à x = -82 mm de l'odométrie avec un cap de -16°, puis braquage jusqu'à 123° (cause
+     probable de la chute, HYPOTHÈSE). Roues qui tournent au recul (042224, 042308) : suivi normal de la ligne.
+   **Correction (robot seulement, accord de Mehdi, 3 déc.)** : dans le filtre final, une mesure plus proche que la
+   prédiction rejetée 2 fois de suite fait repartir le Kalman de la mesure (`config.KALMAN_REJETS_PROCHES_AVANT_RESET`,
+   HYPOTHÈSE ; les mesures plus loin gardent 5 rejets ; `mediane_kalman` et la simulation inchangés). Rejeu des 9
+   journaux : seules 3 séquences changent (041036 : 189 mm suivi dès 5,90 s au lieu de 168 mm à 6,08 s ; 041444 :
+   recul ; 042051 : 572 au lieu de 654 mm à 3,1 s), toutes vers la mesure réelle. Tests : 880 réussis. À valider sur
+   le robot : 150/100 trois fois (dépassement, allers-retours).
 
 100 et 150 mm sont des **valeurs de test** : mettre celles du professeur.
 Autres options : `--duree 20`, `--reglage module:cle=valeur`, `--sans-attente` (voir `python3 conduire.py -h`).

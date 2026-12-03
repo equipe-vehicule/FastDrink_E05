@@ -53,6 +53,12 @@ KALMAN_SIGMA_A_MM_S2 = 200.0   # Kalman seul : accélération non modélisée (m
 MEDIANE_KALMAN_SIGMA_A_MM_S2 = 1000.0
 KALMAN_SEUIL_REJET = 9.0       # écart normalisé max (9 = 3 écarts types)
 KALMAN_REJETS_AVANT_RESET = 5  # rejets consécutifs avant de repartir de la mesure
+# Filtre final du robot seulement (3 déc., accord de Mehdi) : rejets consécutifs d'une mesure PLUS PROCHE que la
+# prédiction avant de repartir de la mesure. Cause : journaux contournement_20261203_041036 et 041444 (150/100) :
+# l'écho brut remonte à tort (215 -> 228 mm) pendant le freinage, puis les vraies mesures (196, 189, 181, 169 mm)
+# sont rejetées 4 fois ; le robot freine 0,25 s trop tard et dépasse l'arrêt de ~80 mm. Freiner sur une mesure
+# plus proche est le côté prudent. HYPOTHÈSE : 2 (rejoué hors ligne), à vérifier sur le robot.
+KALMAN_REJETS_PROCHES_AVANT_RESET = 2
 DISTANCE_MIN_MM = 20.0         # plage acceptée ; en dehors = mesure ignorée
 DISTANCE_MAX_MM = 2000.0
 

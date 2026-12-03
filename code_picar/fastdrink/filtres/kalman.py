@@ -17,7 +17,7 @@ class KalmanDistance:
                  seuil_rejet=config.KALMAN_SEUIL_REJET,
                  rejets_avant_reset=config.KALMAN_REJETS_AVANT_RESET,
                  d_min=config.DISTANCE_MIN_MM, d_max=config.DISTANCE_MAX_MM,
-                 vitesse_max_mm_s=None):
+                 vitesse_max_mm_s=None, rejets_proches_avant_reset=None):
         self.R = sigma_z ** 2
         self.sigma_a = sigma_a
         self.seuil_rejet = seuil_rejet
@@ -28,6 +28,9 @@ class KalmanDistance:
         # distance ne varie pas plus vite que le robot ; graine 300923 des pistes libres : bord d'obstacle balayé en
         # virage (660 -> 572 mm en 62 ms), vitesse estimée -1400 mm/s, bille tombée. None = pas de contrôle.
         self.vitesse_max_mm_s = vitesse_max_mm_s
+        # Ajout du 3 déc. (config.KALMAN_REJETS_PROCHES_AVANT_RESET) : après ce nombre de rejets consécutifs d'une mesure
+        # plus proche que la prédiction, on repart de la mesure (freiner plus tôt est prudent). None = règle d'origine.
+        self.rejets_proches_avant_reset = rejets_proches_avant_reset
         self.reinitialiser()
 
     def reinitialiser(self):
@@ -36,12 +39,14 @@ class KalmanDistance:
         self.P = [[0.0, 0.0], [0.0, 0.0]]
         self.t = None
         self.rejets = 0          # rejets consécutifs
+        self.rejets_proches = 0  # rejets consécutifs d'une mesure plus proche que la prédiction
         self.derniere_mesure_acceptee = False
 
     def _demarrer(self, z, t):
         self.d, self.v, self.t = z, 0.0, t
         self.P = [[self.R, 0.0], [0.0, 1000.0 ** 2]]  # vitesse inconnue au départ
         self.rejets = 0
+        self.rejets_proches = 0
 
     def _predire(self, T):
         (p11, p12), (p21, p22) = self.P
@@ -73,12 +78,16 @@ class KalmanDistance:
         S = self.P[0][0] + self.R
         if y * y / S > self.seuil_rejet:    # mesure trop surprenante : ignorée
             self.rejets += 1
-            if self.rejets >= self.rejets_avant_reset:
+            self.rejets_proches = self.rejets_proches + 1 if y < 0 else 0
+            proche = (self.rejets_proches_avant_reset is not None
+                      and self.rejets_proches >= self.rejets_proches_avant_reset)
+            if self.rejets >= self.rejets_avant_reset or proche:
                 self._demarrer(z, t)        # on s'était trompé : on repart de la mesure
                 self.derniere_mesure_acceptee = True
             return self.d, self.v
 
         self.rejets = 0
+        self.rejets_proches = 0
         (p11, p12), (_, p22) = self.P
         k1, k2 = p11 / S, p12 / S          # gain K = P H^T / S
         self.d += k1 * y

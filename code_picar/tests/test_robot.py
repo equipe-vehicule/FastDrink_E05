@@ -302,6 +302,26 @@ def test_retour_recalcule_depuis_l_odometrie():
     assert f2.longueur_retour_reelle_mm < f.longueur_retour_reelle_mm
 
 
+def test_retour_recalcule_rend_la_main_des_la_ligne_vue():
+    """Robot : avec le retour recalculé, le PID reprend dès que les sondes voient la ligne pendant le retour, même
+    avant y3 - reprise_avant_fin_mm (3 déc., journal contournement_20261203_025041). Reprise douce à 120°/s."""
+    assert conduire.reglages_essai(conduire.lire_arguments(["contournement"]))["reprise:braquage_max_deg_s"] == 120.0
+    c = conduire.controleur_robot(conduire.lire_arguments(["contournement"]))
+    f, odo = c.fluide, c.odo
+    assert f.choisir(250.0, 1)
+    f.demarrer()
+    dt = 0.02
+    for _ in range(8000):
+        sortie = f.calculer(0.0, 0)
+        if f._retour_recalcule:
+            break
+        odo.suivre_servo(sortie.x, dt)
+        odo.integrer(sortie.y, dt)
+    assert f._retour_recalcule and odo.y < f._y3 - f.reprise_avant_fin_mm   # loin de la fin du retour
+    f.calculer(-38.0, 1)                              # ligne vue sur la sonde 0
+    assert f.termine and f.e_reprise == pytest.approx(-38.0)
+
+
 def test_contournement_finit_au_trait_par_defaut():
     """Mode contournement : sans --apres, aucune fin au temps après la reprise de la ligne, seulement au trait de fin
     (ARRIVEE), comme le mode ligne (demande de Mehdi, 3 déc.). --apres et le mode arret gardent leur fin au temps."""

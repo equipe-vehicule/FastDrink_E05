@@ -992,6 +992,16 @@ table ne dégrade pas le suivi en virage.
    ~618 mm si la sortie dépasse de 110 mm. Sans la ligne à la fin, le croisement continue du même côté. Valeurs dans
    `conduire.py` ; `--sans-retour-recalcule` pour revenir au S d'avant. Tests : 875 réussis. À valider sur le robot
    (contournement, bille, croisement et rattrapages).
+   Essais du retour recalculé (commit 411a831), 3 déc. 02:50 à 02:57 : 025041, 025352, 025546 valides (025447 : robot
+   posé dans le mauvais sens ; 025701 vide). Bille 3/3. **Le S trouve la ligne pendant le virage 3/3, sans croisement**
+   (remarque de Mehdi réglée). Mais **rattrapage 2/3** (025041, 025546), 0,7 et 0,9 s après la reprise : le robot
+   croise la ligne à 27-32° de cap ; la ligne passe sur les 5 sondes en ~0,6 s, et le servo, limité à 60°/s (reprise
+   douce), n'atteint 131° qu'après l'avoir perdue (025352 : atteint juste à temps). Deuxième cause : la ligne est vue
+   (sonde 0) avant `y3 - reprise_avant_fin_mm` (260 mm), car le retour allongé fait ~600 mm ; le S garde la main et le
+   PID ne reprend qu'avec la ligne déjà sur la sonde 4 (025041 : vue à y = 1520 mm, reprise à 1600 mm).
+   **Correction (robot seulement, décision de Mehdi, 3 déc.)** : avec le retour recalculé, le PID reprend dès que
+   les sondes voient la ligne pendant le retour ; reprise douce à 120°/s (`reprise:braquage_max_deg_s`,
+   `conduire.py`, HYPOTHÈSE). Tests : 876 réussis. À valider sur le robot (rattrapages, bille).
 
 100 et 150 mm sont des **valeurs de test** : mettre celles du professeur.
 Autres options : `--duree 20`, `--reglage module:cle=valeur`, `--sans-attente` (voir `python3 conduire.py -h`).

@@ -264,7 +264,11 @@ class ContournementFluide:
         if n > 0 and y >= self._y2:
             self._e_vu_retour = somme / n
             self._vue_retour = True
-        if n > 0 and y >= self._y3 - self.reprise_avant_fin_mm:
+        # Retour recalculé (robot) : le PID reprend dès que la ligne est vue pendant le retour (3 déc., journal
+        # contournement_20261203_025041 : retour de ~600 mm, ligne vue sur la sonde 0 avant y3 - 260 mm, reprise avec la
+        # ligne déjà sur la sonde 4, puis rattrapage).
+        reprise_retour = self._retour_recalcule and y >= self._y2
+        if n > 0 and (reprise_retour or y >= self._y3 - self.reprise_avant_fin_mm):
             self.e_reprise = somme / n
             self.termine = True
             return Vec2(90.0, self.vitesse_mm_s)

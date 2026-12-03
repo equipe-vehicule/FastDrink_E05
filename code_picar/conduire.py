@@ -47,6 +47,11 @@ REGLAGES_ROBOT = {
     # Vaut aussi après rattrapage et recherche de ligne. HYPOTHÈSE à valider sur le robot (étape 7). Décision de
     # Mehdi, 2 déc.
     "reprise:duree_s": 3.0,
+    # Braquage de la reprise douce : 120 au lieu de 60°/s (3 déc., journaux contournement_20261203_025041 et 025546 :
+    # ligne croisée à 27-32° de cap, servo à 60°/s trop lent, ligne perdue de l'autre côté puis rattrapage 2/3).
+    # Toujours sous le coup de ~500°/s du 2 déc. ; le suivi normal n'a aucune limite et la bille tient. HYPOTHÈSE à
+    # valider sur le robot (contournement, bille). Décision de Mehdi, 3 déc.
+    "reprise:braquage_max_deg_s": 120.0,
     # Freinage plus doux devant l'obstacle : 300 au lieu de 500 mm/s² (× marge 0,6 = 180 mm/s² effectifs). Journaux
     # contournement_20261202_234732 à 234946 : à 150 mm/s, freinage tardif (ultrason filtré en retard : 181 → 132 mm
     # en 0,18 s), 150 → 0 en ~0,35 s (~430 mm/s²), arrêt trop près puis marche arrière (2/3) ; la bille touche le

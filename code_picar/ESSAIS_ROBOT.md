@@ -1149,6 +1149,34 @@ table ne dégrade pas le suivi en virage.
    - **80 mm mis par défaut** (`DEPASSEMENT_LIGNE_MM`, accord de Mehdi, 3 déc.) ; `--depassement-ligne 40` redonne
      l'ancien comportement.
 
+**Retour serré en deux arcs à fond (3 déc. au soir, demande de Mehdi, pas encore essayé sur le robot).**
+- **Piste de l'épreuve, décrite par Mehdi :** carré de 120 cm, ligne sur la diagonale, boîte au centre. Il y a 60 cm
+  de ligne droite avant la boîte, puis 50 cm après, suivis du trait de fin. Le trait n'est détecté qu'en SUIVI : il
+  faut donc avoir retrouvé la ligne avant.
+- **Calcul (modèle bicyclette, retard du servo compris, D_arret 100 + D_recul 150) :**
+
+  | Retour du S | Sondes sur la ligne (depuis le centre de la boîte) |
+  |---|---|
+  | En quintique | ~+560 mm, après le trait (~+530 mm) |
+  | Serré | ~+380 mm |
+
+  La place sur les côtés n'est pas un problème : le point le plus proche du bord en reste à plus de 20 cm.
+- **Code :** `ContournementFluide.retour_serre`, inactif par défaut, donc la simulation ne change pas.
+  - Le retour commence quand l'essieu a dépassé l'arrière de la boîte de `DEBUT_RETOUR_SERRE_MM`, soit 20 mm. Avant,
+    il commençait quand l'arrière de la voiture l'avait dépassée de 40 mm.
+  - Le servo est mis en butée vers la ligne jusqu'à mi-chemin de la fin visée (`--depassement-ligne`), puis en
+    butée inverse jusqu'au cap de la ligne.
+  - La vérification de contact rejoue ces arcs.
+  - Le PID reprend dès que la ligne est vue. Après les arcs, le croisement est le même qu'avant.
+- **Options :** activé par `RETOUR_SERRE` dans `conduire.py` ; `--sans-retour-serre` redonne le retour en quintique.
+  Le rejeu des journaux 172529, 172940 et 171017 avec cette option est identique au code précédent.
+- **Tests :** `test_retour_serre_en_arcs` et `test_retour_serre_rend_la_main_des_la_ligne_vue`.
+- **Risques, HYPOTHÈSES non mesurées :**
+  - la ligne est abordée de biais, à 50-60° au calcul ;
+  - il reste ~15 cm de suivi avant le trait ;
+  - le passage du servo d'une butée à l'autre secoue la bille ;
+  - le début à 20 mm après la boîte est une hypothèse, que la vérification de contact refuse si la voiture touche.
+
 100 et 150 mm sont des **valeurs de test** : mettre celles du professeur.
 Autres options : `--duree 20`, `--reglage module:cle=valeur`, `--sans-attente` (voir `python3 conduire.py -h`).
 Le mode `recul` s'arrête au début du contournement.

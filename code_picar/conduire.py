@@ -113,6 +113,13 @@ CROISEMENT_MAX_MM = 150.0
 # ligne vue pendant le retour du S, de biais, S de 7 à 8,3 s au lieu de ~10 (170356 à 171017). HYPOTHÈSE non mesurée.
 RETOUR_DEPUIS_ODOMETRIE = True
 DEPASSEMENT_LIGNE_MM = 80.0
+# Retour du S en deux arcs au braquage maximal (3 déc. au soir, demande de Mehdi) : piste de l'épreuve en carré de
+# 120 cm, ligne sur la diagonale, boîte au centre, 50 cm de ligne après la boîte puis le trait de fin. Retour en
+# quintique : sondes sur la ligne vers +540 mm du centre de la boîte (calcul), après le trait ; en arcs : vers +320 mm.
+# HYPOTHÈSE non mesurée : retour commencé quand l'essieu a dépassé l'arrière de la boîte de 20 mm (la vérification de
+# contact rejoue les arcs et refuse le S s'il touche).
+RETOUR_SERRE = True
+DEBUT_RETOUR_SERRE_MM = 20.0
 # Cap gardé quand 4 sondes voisines voient la barre d'arrivée (3 déc., journal contournement_20261203_043643 : barre
 # abordée de biais, sondes 11110, coup de volant de 26° et bille projetée vers l'avant ; décision de Mehdi).
 CAP_SUR_QUATRE_SONDES = True
@@ -151,6 +158,8 @@ def lire_arguments(argv=None):
     ap.add_argument("--depassement-ligne", type=float, default=DEPASSEMENT_LIGNE_MM, metavar="MM",
                     help="fin du S visée au-delà de la ligne (mm, > 0 ; défaut %.0f). Essai du 3 déc. après-midi : "
                          "ligne décalée, S fini à côté (journal contournement_20261203_164552)" % DEPASSEMENT_LIGNE_MM)
+    ap.add_argument("--sans-retour-serre", action="store_true",
+                    help="retour du S en quintique au lieu de deux arcs à fond (avant le 3 déc. au soir)")
     ap.add_argument("--sans-cap-quatre-sondes", action="store_true",
                     help="suivi qui braque sur 4 sondes allumées (barre d'arrivée de biais ; avant le 3 déc.)")
     ap.add_argument("--sans-seuil-maintien", action="store_true",
@@ -198,6 +207,9 @@ def controleur_robot(args):
         if args.depassement_ligne <= 0.0:
             raise SystemExit("--depassement-ligne doit être > 0 mm")
         c.fluide.depassement_ligne_mm = args.depassement_ligne
+    if RETOUR_SERRE and not args.sans_retour_serre:
+        c.fluide.retour_serre = True
+        c.fluide.debut_retour_serre_mm = DEBUT_RETOUR_SERRE_MM
     return c
 
 

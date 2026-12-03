@@ -940,7 +940,21 @@ table ne dégrade pas le suivi en virage.
    pause). **Correction (robot seulement)** : `pause_a_l_arret` dans `rattrapage.py`, activé dans `boucle.py` ; la
    pause compte une fois arrêté (+0,3 s par rattrapage au plus). Vitesse de 150 mm/s, arrêt et contournement
    inchangés ; simulation inchangée (tests de rejeu). Test : `test_rattrapage_robot_attend_a_l_arret_avant_de_reculer`.
-   À valider sur le robot.
+   **Validé sur le robot** (essais ci-dessous).
+   **Suivi de ligne avec la pause à l'arrêt (3 déc., 01:29-01:33, commit dda30fc ; journaux `ligne_20261203_012923`,
+   `013056`, `013203`) :** bille gardée 3/3 (Mehdi), `ARRIVEE` 3/3 (31,7, 35,8 et 32,6 s), rattrapages 2, 3 et 2.
+   Remarques de Mehdi : (1) roues qui tournent parfois brusquement ; (2) aux rattrapages, la voiture passerait
+   peut-être le virage en le gardant un peu plus. (1) Confirmé : en SUIVI, sauts de 20 à 47° d'un pas à l'autre
+   (4 à 12 par essai), toujours quand la ligne passe d'une sonde à la voisine (19 mm × kp 1,8 = 34°) ; en ligne
+   droite, ±5° seulement. Non corrigé avant l'épreuve (la bille tient ; lisser le servo retarderait l'entrée en
+   virage). (2) Plausible : la ligne est perdue environ 0,4 s avant le rattrapage, et deux pertes courtes (0,2 s) se
+   sont corrigées seules ; à essayer avec `--reglage rattrapage:apres_s=1.2` (0,6 s par défaut), sans changer le code.
+   **Essai `rattrapage:apres_s=1.2` (3 déc., 01:38-01:41 ; journaux `ligne_20261203_013850`, `014006`, `014105`) :**
+   `ARRIVEE` 3/3 en 34,0, 36,1 et 36,0 s (contre 31,7, 35,8 et 32,6 s à 0,6 s) ; rattrapages 2, 2 et 2 (contre 2, 3
+   et 2). Les deux grands virages sont perdus à chaque essai malgré l'attente : la ligne reste perdue 3,3 à 3,6 s
+   (contre 2,5 s), puis rattrapage. Une seule perte (0,7 s) corrigée seule grâce à l'attente. Bille gardée 3/3 (Mehdi). Impression de
+   Mehdi : « un peu mieux ». Bilan : pas de rattrapage évité dans les virages, environ 2 s de plus en moyenne. **Non retenu** :
+   `apres_s` reste à 0,6 s.
 
 100 et 150 mm sont des **valeurs de test** : mettre celles du professeur.
 Autres options : `--duree 20`, `--reglage module:cle=valeur`, `--sans-attente` (voir `python3 conduire.py -h`).

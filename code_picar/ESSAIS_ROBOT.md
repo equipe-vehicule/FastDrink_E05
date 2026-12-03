@@ -955,6 +955,17 @@ table ne dégrade pas le suivi en virage.
    (contre 2,5 s), puis rattrapage. Une seule perte (0,7 s) corrigée seule grâce à l'attente. Bille gardée 3/3 (Mehdi). Impression de
    Mehdi : « un peu mieux ». Bilan : pas de rattrapage évité dans les virages, environ 2 s de plus en moyenne. **Non retenu** :
    `apres_s` reste à 0,6 s.
+   **Contournement après la pause du rattrapage (3 déc., 01:57-01:59, commit d5433ad ; journaux
+   `contournement_20261203_015708`, `015841`, `015941`) :** « bien passé » (Mehdi), `ARRIVEE` 3/3 (25,5, 25,5 et 24,0 s,
+   contre 22,5 à 23,1 s à 01:00). Rattrapage après le retour aux essais 1 et 2 (Mehdi en a vu un) : la voiture
+   traverse la ligne de biais (sondes 10000 → 00001 en 0,6 s) pendant que la reprise douce limite le braquage à
+   60°/s, puis perd la ligne de l'autre côté 1,2 s après le retour. Aucun rattrapage à 01:00 avec les mêmes réglages :
+   cas limite selon l'angle d'arrivée.
+   Remarque de Mehdi : rentrer plus tôt sur la ligne (le robot revient loin derrière l'obstacle). Pertinente pour le
+   temps, mais limitée par le braquage : le retour (S de `longueur_retour_mm` pour ~155 mm de côté) demande un rayon
+   de L² / (5,77 × 155) ; il faut L ≥ 434 mm pour le rayon minimal du robot (~210 mm), et 450 mm a déjà donné « ligne
+   pas revue » 2/3 (2 déc.). Le début du retour est fixé par l'obstacle, l'arrière de la voiture et `marge_arriere_mm`
+   (40). Gain possible : environ 50 mm (0,3 s), au prix de rattrapages plus fréquents. **Non changé avant l'épreuve.**
 
 100 et 150 mm sont des **valeurs de test** : mettre celles du professeur.
 Autres options : `--duree 20`, `--reglage module:cle=valeur`, `--sans-attente` (voir `python3 conduire.py -h`).

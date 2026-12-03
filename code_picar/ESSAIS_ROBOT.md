@@ -1177,6 +1177,48 @@ table ne dégrade pas le suivi en virage.
   - le passage du servo d'une butée à l'autre secoue la bille ;
   - le début à 20 mm après la boîte est une hypothèse, que la vérification de contact refuse si la voiture touche.
 
+**Essais du 3 déc. après-midi (journaux 163614 à 183727).** Le contournement évite la boîte, mais il s'en écarte trop.
+Pour l'essai 183727 (retour serré), la ligne n'a pas été vue pendant les arcs ; RETROUVER à 43, puis « 11111 » avec
+des valeurs de 0 à 3 : l'ARRIVEE est probablement fausse (sortie de la table, HYPOTHÈSE). L'odométrie dérive de +3 à
++8° de cap sur 400-600 mm de ligne droite : les positions latérales qu'elle donne ne sont pas fiables (les 185-224 mm
+de côté lus dans les journaux viennent de là).
+
+**Sortie serrée du S (3 déc. au soir, demande de Mehdi, pas encore essayée sur le robot).** Demande : « tourner moins
+large, longer l'obstacle et revenir plus court », avec des paramètres faciles à changer.
+
+- **Principe :** la sortie se fait en deux arcs, comme le retour serré.
+  - Un arc vers le côté (servo à 90 ± `braquage_sortie_deg`), puis un arc inverse de redressement.
+  - Le moment du changement d'arc est calculé (dichotomie) pour finir à l'écart prévu.
+  - La voiture longe ensuite la boîte, droite, jusqu'au début du retour.
+  - Si la vérification de contact refuse ces arcs, la sortie en quintique habituelle est reprise.
+- **Calcul (modèle, d = 250 mm, écart prévu 156 mm) :**
+
+  | Sortie | Écart atteint à 90 % après | Écart maximal | Sondes sur la ligne (depuis la face) |
+  |---|---|---|---|
+  | Quintique (avant) | 379 mm | 160 mm | 410 mm |
+  | Serrée, 45° | 251 mm | 161 mm | 405 mm |
+  | Serrée, 30° | 320 mm | 165 mm | — |
+
+  La quintique est refusée à d = 200 ; la sortie serrée y passe. À d = 150, les deux sont refusées : cette limite
+  existait déjà.
+- **Options (toutes avec `contournement`) :**
+
+  | Option | Effet | Défaut |
+  |---|---|---|
+  | `--sans-sortie-serree` | sortie en quintique, comme avant | sortie serrée |
+  | `--braquage-sortie DEG` | braquage des arcs de sortie (10 à 45 ; plus petit = plus large) | 45 |
+  | `--braquage-retour DEG` | braquage des arcs du retour (10 à 45) | 45 |
+  | `--debut-retour MM` | début du retour après l'arrière de la boîte (plus petit = revient plus tôt) | 20 |
+  | `--marge-laterale MM` | marge voulue entre le flanc de la voiture et la boîte (≥ ~20, sinon aucune trajectoire) | 25 |
+
+  Exemple : `python3 conduire.py contournement --d-arret 100 --braquage-sortie 35 --marge-laterale 20`.
+- **Vérification :** le rejeu des journaux 183727, 174325 et 182309 avec `--sans-sortie-serree` donne exactement les
+  mêmes sorties que le code précédent (f8ca110). Simulation inchangée (`sortie_serree` inactif par défaut).
+- **Tests :** `test_sortie_serree_options` et `test_sortie_serree_longe_l_obstacle` (888 tests réussis).
+- **Risques, HYPOTHÈSES non mesurées :**
+  - les deux butées du servo, l'une après l'autre, secouent la bille ;
+  - la marge de 25 mm suppose que la boîte est bien centrée sur la ligne (tolérance de 10 mm).
+
 100 et 150 mm sont des **valeurs de test** : mettre celles du professeur.
 Autres options : `--duree 20`, `--reglage module:cle=valeur`, `--sans-attente` (voir `python3 conduire.py -h`).
 Le mode `recul` s'arrête au début du contournement.

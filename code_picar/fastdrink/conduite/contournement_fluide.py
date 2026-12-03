@@ -104,6 +104,19 @@ class ContournementFluide:
         self.retour_serre = False
         self.debut_retour_serre_mm = 0.0
         self.phase_arcs = 0                    # journal : 0 = pas d'arcs, 1 = vers la ligne, 2 = redressement, 3 = fini
+        ## Sortie serrée (robot, 3 déc. au soir, demande de Mehdi : « il va trop loin, il peut tourner moins large,
+        ## longer l'obstacle et revenir plus court ») : la sortie est faite de deux arcs, servo à braquage_sortie_deg
+        ## de 90 vers le côté du contournement jusqu'à mi-chemin de l'écart, puis à l'opposé jusqu'au cap de la ligne ;
+        ## ensuite longement à l'écart (poursuite), puis le retour. Si la vérification de contact refuse ces arcs :
+        ## sortie en quintique habituelle. braquage_retour_deg : braquage des arcs du retour serré (45 = butée).
+        ## Valeurs dans conduire.py.
+        self.sortie_serree = False
+        self.braquage_sortie_deg = 45.0
+        self.braquage_retour_deg = 45.0
+        self.phase_sortie = 0                  # journal : 0 = pas d'arcs, 1 = vers le côté, 2 = redressement, 3 = fini
+        self._sortie_arcs = False              # sortie en arcs retenue pour la manœuvre en cours
+        self._sortie_milieu = 0.0              # position latérale (côté du contournement) du changement d'arc
+        self._sortie_cap_fin = 0.0             # cap (côté du contournement, rad) où finit le 2e arc
 
         self.cote = 1
         self.termine = False
@@ -142,6 +155,18 @@ class ContournementFluide:
         self.cote = cote_voulu
         self._x0 = self.cote * x0_mm
         self._cap0 = cap0
+        self._sortie_arcs = self.sortie_serree
+        if self._sortie_arcs:
+            r = self._rayon_arcs_mm(self.braquage_sortie_deg)
+            self._preparer(d_capteur_mm, r)
+            v = self._vitesse_pour(r)
+            self._sortie_cap_fin = self._cap_fin_sortie(v)
+            self._sortie_milieu = self._regler_milieu_sortie(v)
+            if self._poursuite_libre(v):
+                self.rayon_choisi_mm = r
+                self.vitesse_mm_s = v
+                return True
+            self._sortie_arcs = False                   # arcs refusés (contact) : sortie en quintique
         for r in self.rayons_candidats_mm:
             self._preparer(d_capteur_mm, r)
             v = self._vitesse_pour(r)
@@ -165,13 +190,17 @@ class ContournementFluide:
         self._retour_recalcule = False
         self.longueur_retour_reelle_mm = 0.0
         self.phase_arcs = 0
+        self.phase_sortie = 1 if self._sortie_arcs else 0
 
     def _preparer(self, d_capteur_mm, rayon_mm):
         self._ecart = self.ecart_mm()
         self._retour_recalcule = False                 # nouvelle trajectoire : retour prévu (nominal)
         # capteur et mesure dans l'axe de la voiture, qui peut être de travers par rapport à la ligne
         self._y_face = (d_capteur_mm + self._robot.longueur_avant_mm) * gd.cos(self._cap0)
-        self._y1 = gd.sqrt(5.77 * gd.maxf(gd.absf(self._ecart - self._x0), 1.0) * rayon_mm)
+        if self._sortie_arcs:
+            self._y1 = self._longueur_arcs_mm(self._ecart - self._x0, rayon_mm)
+        else:
+            self._y1 = gd.sqrt(5.77 * gd.maxf(gd.absf(self._ecart - self._x0), 1.0) * rayon_mm)
         if self.retour_serre:
             self._y2 = gd.maxf(self._y1, self._y_face + self._epreuve.profondeur_a_contourner_mm()
                                + self.debut_retour_serre_mm)
@@ -182,8 +211,80 @@ class ContournementFluide:
 
     def _rayon_braquage_max_mm(self):
         """Rayon de l'essieu avec le servo en butée (45 deg de commande) : modèle bicyclette du robot."""
-        delta = gd.deg_to_rad(gd.absf(self._robot.servo_vers_roues_deg(45.0)))
+        return self._rayon_arcs_mm(45.0)
+
+    def _rayon_arcs_mm(self, braquage_deg):
+        """Rayon de l'essieu avec le servo à braquage_deg de 90 (deg de commande) : modèle bicyclette du robot."""
+        delta = gd.deg_to_rad(gd.absf(self._robot.servo_vers_roues_deg(braquage_deg)))
         return gd.div_reel(self._robot.empattement_mm, gd.tan(delta))
+
+    @staticmethod
+    def _longueur_arcs_mm(lateral_mm, rayon_mm):
+        """Longueur (le long de la ligne) de deux arcs symétriques de rayon rayon_mm qui décalent de lateral_mm et
+        finissent au cap de départ (servo instantané, cap de départ nul : estimation pour y1 et y2)."""
+        h = gd.minf(gd.absf(lateral_mm) / 2.0, rayon_mm)
+        return 2.0 * gd.sqrt(h * (2.0 * rayon_mm - h))
+
+    def _cap_fin_sortie(self, v_mm_s):
+        """Sortie serrée : cap (côté du contournement, rad) où finir le 2e arc pour que la voiture finisse parallèle
+        à la ligne : rotation pendant le retour du servo à 90 (moitié du temps de retour) et un demi-pas de boucle.
+        Sans elle, le modèle finissait à -3,5 deg, l'avant vers l'obstacle, et la vérification refusait les arcs."""
+        delta = gd.deg_to_rad(gd.absf(self._robot.servo_vers_roues_deg(self.braquage_sortie_deg)))
+        vitesse_cap = v_mm_s / self._robot.empattement_mm * gd.tan(delta)
+        retour_servo = 0.0 if self._robot.vitesse_servo_deg_s <= 0.0             else gd.div_reel(self.braquage_sortie_deg, self._robot.vitesse_servo_deg_s)
+        return vitesse_cap * (retour_servo + gd.div_reel(1.0, self._robot.frequence_controle_hz)) / 2.0
+
+    def _x_fin_sortie(self, milieu, v_mm_s):
+        """Sortie serrée rejouée seule (mêmes lois que _poursuite_libre : servo à vitesse_servo_deg_s, un pas par
+        tour de boucle) avec le changement d'arc à milieu ; après le 2e arc, servo ramené à 90. Retourne la position
+        latérale finale de l'essieu (côté du contournement)."""
+        dt = gd.div_reel(1.0, self._robot.frequence_controle_hz)
+        p = Vec2(self.cote * self._x0, 0.0)
+        cap = self._cap0
+        servo = self._odo.servo_estime
+        phase = 1
+        for _ in range(int(gd.div_reel(5.0, dt)) + 1):                 # 5 s au plus
+            phase = self._phase_sortie_suivante(phase, self.cote * p.x, self.cote * cap, milieu,
+                                                self._sortie_cap_fin)
+            angle = self._angle_sortie(phase) if phase <= 2 else 90.0
+            if phase == 3 and gd.absf(servo - 90.0) < 0.5:
+                break
+            servo = angle if self._robot.vitesse_servo_deg_s <= 0.0                 else gd.move_toward(servo, angle, self._robot.vitesse_servo_deg_s * dt)
+            delta = gd.deg_to_rad(self._robot.servo_vers_roues_deg(servo - 90.0))
+            cap += v_mm_s / self._robot.empattement_mm * gd.tan(delta) * dt
+            p = p + Vec2(gd.sin(cap), gd.cos(cap)) * v_mm_s * dt
+        return self.cote * p.x
+
+    def _regler_milieu_sortie(self, v_mm_s):
+        """Sortie serrée : position latérale (côté du contournement) du changement d'arc pour finir à l'écart visé
+        malgré le retard du servo (à mi-chemin, le modèle dépassait de ~34 mm). Recherche par dichotomie entre le
+        départ et l'écart."""
+        bas, haut = self._x0, self._ecart
+        if self._x_fin_sortie(bas, v_mm_s) >= self._ecart:
+            return bas
+        for _ in range(20):
+            milieu = (bas + haut) / 2.0
+            if self._x_fin_sortie(milieu, v_mm_s) < self._ecart:
+                bas = milieu
+            else:
+                haut = milieu
+        return haut                                     # pas discrets : côté qui atteint l'écart
+
+    @staticmethod
+    def _phase_sortie_suivante(phase, x_cote, cap_cote, milieu, cap_fin):
+        """Sortie serrée : phase 1 (braquage vers le côté) jusqu'au milieu, phase 2 (braquage inverse) jusqu'à
+        cap_fin (cap de la ligne + ce que le servo fait encore tourner en revenant à 90), puis 3 (fini : longement en
+        poursuite)."""
+        if phase == 1 and x_cote >= milieu:
+            phase = 2
+        if phase == 2 and cap_cote <= cap_fin:
+            phase = 3
+        return phase
+
+    def _angle_sortie(self, phase):
+        """Sortie serrée : servo à braquage_sortie_deg vers le côté (phase 1) ou à l'opposé (phase 2)."""
+        vers_cote = self.cote if phase == 1 else -self.cote
+        return 90.0 + vers_cote * self.braquage_sortie_deg
 
     def _milieu_arcs(self, x_debut):
         """Retour serré : position latérale (côté du contournement) où l'on passe du 1er au 2e arc : à mi-chemin entre
@@ -203,14 +304,14 @@ class ContournementFluide:
     def _angle_arcs(self, phase):
         """Retour serré : servo en butée, vers la ligne (phase 1) ou à l'opposé (phase 2)."""
         vers_ligne = -self.cote if phase == 1 else self.cote
-        return 90.0 + vers_ligne * 45.0
+        return 90.0 + vers_ligne * self.braquage_retour_deg
 
     def _rayon_retour_mm(self):
         return gd.div_reel(self.longueur_retour_mm * self.longueur_retour_mm, 5.77 * self._ecart)
 
     def _vitesse_pour(self, rayon_mm):
         """Vitesse de la manœuvre (mm/s) pour le rayon de sortie rayon_mm (trajectoire déjà préparée)."""
-        r_retour = self._rayon_braquage_max_mm() if self.retour_serre else self._rayon_retour_mm()
+        r_retour = self._rayon_arcs_mm(self.braquage_retour_deg) if self.retour_serre else self._rayon_retour_mm()
         r_min_m = gd.minf(rayon_mm, r_retour) / 1000.0
         v_voulue = gd.sqrt(self.acceleration_laterale_max * r_min_m) * 1000.0   # mm/s
         # Vitesse atteignable par une commande ENTIÈRE (la commande du robot est un entier) : arrondie vers le bas
@@ -240,7 +341,12 @@ class ContournementFluide:
         cap = self._cap0
         servo = self._odo.servo_estime
         phase, milieu = 0, 0.0                          # retour serré rejoué (mêmes règles que calculer())
+        phase_s = 1 if self._sortie_arcs else 0         # sortie serrée rejouée
+        milieu_s = self._sortie_milieu
         while p.y < y_fin:
+            if 1 <= phase_s <= 2:
+                phase_s = self._phase_sortie_suivante(phase_s, self.cote * p.x, self.cote * cap, milieu_s,
+                                                     self._sortie_cap_fin)
             if self.retour_serre and phase == 0 and p.y >= self._y2:
                 phase, milieu = 1, self._milieu_arcs(self.cote * p.x)
             if 1 <= phase <= 2:
@@ -249,6 +355,8 @@ class ContournementFluide:
                 return True                             # arcs finis : essieu loin derrière l'obstacle, cap de la ligne
             if 1 <= phase <= 2:
                 angle = self._angle_arcs(phase)
+            elif 1 <= phase_s <= 2:
+                angle = self._angle_sortie(phase_s)
             else:
                 angle = gd.roundf(self._angle_poursuite(p, cap))
             servo = angle if self._robot.vitesse_servo_deg_s <= 0.0 \
@@ -267,6 +375,8 @@ class ContournementFluide:
         """Trajectoire prévue du côté droit (cote = 1)."""
         if y <= 0.0:
             return self._x0
+        if self._sortie_arcs and y < self._y2:
+            return self._ecart                          # sortie serrée : les arcs braquent eux-mêmes, puis longement
         if y < self._y1:
             return self._x0 + (self._ecart - self._x0) * self._q(gd.div_reel(y, self._y1))
         if y < self._y2 or (self.retour_serre and y < self._y3):
@@ -314,6 +424,12 @@ class ContournementFluide:
     def calculer(self, somme, n):
         """Retourne Vec2(angle servo, vitesse cible). Regarder `termine` ensuite."""
         y = self._odo.y
+        if 1 <= self.phase_sortie <= 2:
+            self.phase_sortie = self._phase_sortie_suivante(self.phase_sortie, self.cote * self._odo.x,
+                                                             self.cote * self._odo.cap, self._sortie_milieu,
+                                                             self._sortie_cap_fin)
+            if self.phase_sortie <= 2:
+                return Vec2(self._angle_sortie(self.phase_sortie), self.vitesse_mm_s)
         if self.retour_depuis_odometrie and not self._retour_recalcule and y >= self._y2:
             self._recalculer_retour()
         if self.retour_serre and self.phase_arcs == 0 and y >= self._y2:

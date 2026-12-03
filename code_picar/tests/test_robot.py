@@ -437,3 +437,57 @@ def test_rattrapage_robot_attend_a_l_arret_avant_de_reculer():
         t += 0.05
         arret += 0.05
     assert arret >= r.pause_s - 1e-9
+
+
+def _sortie(argv, d=250.0):
+    """Sortie du S sans voir la ligne : (x max, y où x atteint 90 % de l'écart, suite des (phase, angle))."""
+    c = conduire.controleur_robot(conduire.lire_arguments(["contournement"] + argv))
+    f, odo = c.fluide, c.odo
+    assert f.choisir(d, 1)
+    f.demarrer()
+    dt, x_max, y90, suite = 0.02, 0.0, None, []
+    for _ in range(8000):
+        s = f.calculer(0.0, 0)
+        if f.termine or odo.y > f._y_face:
+            break
+        if not suite or suite[-1] != (f.phase_sortie, round(s.x)):
+            suite.append((f.phase_sortie, round(s.x)))
+        x_max = max(x_max, odo.x)
+        if y90 is None and odo.x >= 0.9 * f._ecart:
+            y90 = odo.y
+        odo.suivre_servo(s.x, dt)
+        odo.integrer(s.y, dt)
+    return f, x_max, y90, suite
+
+
+def test_sortie_serree_options():
+    """Robot : sortie du S en deux arcs (demande de Mehdi, 3 déc. : « tourner moins large, longer l'obstacle et revenir
+    plus court »), réglable en ligne de commande. Simulation : inchangée (quintique)."""
+    assert not creer_controleur("contournement").fluide.sortie_serree
+    f = conduire.controleur_robot(conduire.lire_arguments(["contournement"])).fluide
+    assert f.sortie_serree == conduire.SORTIE_SERREE and f.braquage_sortie_deg == conduire.BRAQUAGE_SORTIE_DEG
+    assert f.braquage_retour_deg == conduire.BRAQUAGE_RETOUR_DEG
+    assert not conduire.controleur_robot(
+        conduire.lire_arguments(["contournement", "--sans-sortie-serree"])).fluide.sortie_serree
+    f = conduire.controleur_robot(conduire.lire_arguments(
+        ["contournement", "--braquage-sortie", "30", "--braquage-retour", "35", "--debut-retour", "60"])).fluide
+    assert f.braquage_sortie_deg == 30.0 and f.braquage_retour_deg == 35.0 and f.debut_retour_serre_mm == 60.0
+    assert f._angle_arcs(1) == 55.0 and f._angle_arcs(2) == 125.0
+    essai = conduire.reglages_essai(conduire.lire_arguments(["contournement", "--marge-laterale", "20"]))
+    assert essai["fluide:marge_laterale_mm"] == 20.0
+    for mauvais in (["--braquage-sortie", "50"], ["--braquage-retour", "5"], ["--marge-laterale", "-1"]):
+        with pytest.raises(SystemExit):
+            conduire.controleur_robot(conduire.lire_arguments(["contournement"] + mauvais))
+
+
+def test_sortie_serree_longe_l_obstacle():
+    """Robot : arc vers le côté (servo 135 pour cote = 1), arc de redressement (45), puis droit le long de la boîte ;
+    écart atteint bien plus tôt qu'avec la quintique, sans le dépasser de plus de ~10 mm."""
+    f, x_max, y90, suite = _sortie([])
+    assert f._sortie_arcs and suite[0] == (1, 135) and suite[1] == (2, 45) and suite[2][0] == 3
+    assert f._ecart - 5.0 <= x_max <= f._ecart + 10.0
+    _, x_max_q, y90_q, suite_q = _sortie(["--sans-sortie-serree"])
+    assert all(p == 0 for p, _ in suite_q)
+    assert y90 < y90_q - 80.0                         # calcul du 3 déc. : ~251 mm au lieu de ~379
+    _, _, y90_30, _ = _sortie(["--braquage-sortie", "30"])
+    assert y90 < y90_30 < y90_q                        # moins braqué : plus long, mais plus court que la quintique

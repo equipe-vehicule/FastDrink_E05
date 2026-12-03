@@ -120,6 +120,15 @@ DEPASSEMENT_LIGNE_MM = 80.0
 # contact rejoue les arcs et refuse le S s'il touche).
 RETOUR_SERRE = True
 DEBUT_RETOUR_SERRE_MM = 20.0
+# Sortie du S en deux arcs (3 déc. au soir, demande de Mehdi après les essais 174325 à 183727 : « quand il entame le
+# contournement il évite bien, il va trop loin, il peut tourner moins large, longer l'obstacle et revenir plus court ») :
+# sortie en quintique de rayon 300 (~520 mm pour se décaler) remplacée par deux arcs (~305 à 330 mm, calcul avec un
+# rayon de ~210 mm à 45, modèle non mesuré), puis longement de la boîte, puis le retour serré. Si la vérification de
+# contact refuse les arcs, sortie en quintique comme avant. HYPOTHÈSES non mesurées : braquage de 45 (butée) pour la
+# sortie et le retour. Réglables à l'essai : --braquage-sortie, --braquage-retour, --debut-retour, --marge-laterale.
+SORTIE_SERREE = True
+BRAQUAGE_SORTIE_DEG = 45.0
+BRAQUAGE_RETOUR_DEG = 45.0
 # Cap gardé quand 4 sondes voisines voient la barre d'arrivée (3 déc., journal contournement_20261203_043643 : barre
 # abordée de biais, sondes 11110, coup de volant de 26° et bille projetée vers l'avant ; décision de Mehdi).
 CAP_SUR_QUATRE_SONDES = True
@@ -160,6 +169,21 @@ def lire_arguments(argv=None):
                          "ligne décalée, S fini à côté (journal contournement_20261203_164552)" % DEPASSEMENT_LIGNE_MM)
     ap.add_argument("--sans-retour-serre", action="store_true",
                     help="retour du S en quintique au lieu de deux arcs à fond (avant le 3 déc. au soir)")
+    ap.add_argument("--sans-sortie-serree", action="store_true",
+                    help="sortie du S en quintique au lieu de deux arcs (avant le 3 déc. au soir)")
+    ap.add_argument("--braquage-sortie", type=float, default=BRAQUAGE_SORTIE_DEG, metavar="DEG",
+                    help="braquage des arcs de la sortie (deg de servo depuis 90, de 10 à 45 ; défaut %.0f ; "
+                         "plus petit = sortie plus large)" % BRAQUAGE_SORTIE_DEG)
+    ap.add_argument("--braquage-retour", type=float, default=BRAQUAGE_RETOUR_DEG, metavar="DEG",
+                    help="braquage des arcs du retour (deg de servo depuis 90, de 10 à 45 ; défaut %.0f ; "
+                         "plus petit = retour plus long)" % BRAQUAGE_RETOUR_DEG)
+    ap.add_argument("--debut-retour", type=float, default=DEBUT_RETOUR_SERRE_MM, metavar="MM",
+                    help="le retour commence quand l'essieu a dépassé l'arrière de la boîte de tant (mm ; défaut %.0f ; "
+                         "plus grand = longe plus longtemps)" % DEBUT_RETOUR_SERRE_MM)
+    ap.add_argument("--marge-laterale", type=float, metavar="MM",
+                    help="espace voulu entre le flanc de la voiture et la boîte, en plus de 10 mm de tolérance de "
+                         "centrage (mm ; défaut %.0f ; plus petit = passe plus près)"
+                         % REGLAGES_ROBOT["fluide:marge_laterale_mm"])
     ap.add_argument("--sans-cap-quatre-sondes", action="store_true",
                     help="suivi qui braque sur 4 sondes allumées (barre d'arrivée de biais ; avant le 3 déc.)")
     ap.add_argument("--sans-seuil-maintien", action="store_true",
@@ -187,6 +211,10 @@ def reglages_essai(args):
                 essai[cle] = valeur
     if args.vitesse_max is not None:
         essai["suivi:vitesse_max_mm_s"] = args.vitesse_max
+    if args.marge_laterale is not None:
+        if args.marge_laterale < 0.0:
+            raise SystemExit("--marge-laterale doit être >= 0 mm")
+        essai["fluide:marge_laterale_mm"] = args.marge_laterale
     return essai
 
 
@@ -209,7 +237,14 @@ def controleur_robot(args):
         c.fluide.depassement_ligne_mm = args.depassement_ligne
     if RETOUR_SERRE and not args.sans_retour_serre:
         c.fluide.retour_serre = True
-        c.fluide.debut_retour_serre_mm = DEBUT_RETOUR_SERRE_MM
+        c.fluide.debut_retour_serre_mm = args.debut_retour
+    for nom in ("braquage_sortie", "braquage_retour"):
+        if not 10.0 <= getattr(args, nom) <= 45.0:
+            raise SystemExit("--%s doit être entre 10 et 45" % nom.replace("_", "-"))
+    c.fluide.braquage_retour_deg = args.braquage_retour
+    if SORTIE_SERREE and not args.sans_sortie_serree:
+        c.fluide.sortie_serree = True
+        c.fluide.braquage_sortie_deg = args.braquage_sortie
     return c
 
 

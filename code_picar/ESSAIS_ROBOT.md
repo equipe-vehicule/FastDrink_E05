@@ -1002,6 +1002,21 @@ table ne dégrade pas le suivi en virage.
    **Correction (robot seulement, décision de Mehdi, 3 déc.)** : avec le retour recalculé, le PID reprend dès que
    les sondes voient la ligne pendant le retour ; reprise douce à 120°/s (`reprise:braquage_max_deg_s`,
    `conduire.py`, HYPOTHÈSE). Tests : 876 réussis. À valider sur le robot (rattrapages, bille).
+   **Essais de 03:19 à 03:23 (UTC)** : 031949, 032051, 032146, 032229, 032315, 032359 (`--d-arret 100 --d-recul 150`).
+   Bille 6/6. Mehdi : deux fois, la voiture dépasse la ligne puis revient (032051, 032146 : la ligne passe des sondes
+   0 à 4 vers y = 1615 mm et 1590 mm, le S garde la main jusqu'à son croisement, ~2 s plus tard ; rattrapage aussi
+   dans 031949). **Le Pi exécutait encore 411a831, pas e64b90a** : en rejouant les journaux (mêmes sondes, ultrason
+   et dt) dans 411a831, la reprise tombe au même instant que sur le robot (032051 : 20,59 s) ; avec e64b90a, le PID
+   reprend dès la première sonde (032051 : 17,34 s ; 032146 : 15,81 s). Le rejeu n'est plus valable après ce point
+   (sondes d'une autre trajectoire). Rien à corriger : refaire l'essai après `git pull` (vérifier `git log -1` =
+   e64b90a sur le Pi).
+   **Essais de 03:32 à 03:36 (UTC), avec e64b90a** : 033212, 033547, 033630 (rejeu : 033630 reprend à 16,37 s comme
+   le journal ; 411a831 aurait repris à 17,09 s). **Aucun rattrapage 3/3**, le S rend la main dès la sonde 0. Le robot
+   arrive encore à 29-30° de cap (odométrie : ligne vue à x = -18, 58 et 117 mm, donc erreur de l'odométrie jusqu'à
+   ~120 mm). À la reprise, le PID braque d'abord vers la ligne (60-67°, ce qui accentue le croisement), puis la ligne
+   passe sur la sonde 4 en ~0,5 s et le servo va en butée à droite (133°) pendant ~0,8 s ; la sonde 4 ne la perd pas
+   et la ligne est centrée ~1,5 s après la reprise. **Mehdi (3 déc.) : bille tenue, reprise acceptable ; contournement
+   validé tel quel** (e64b90a).
 
 100 et 150 mm sont des **valeurs de test** : mettre celles du professeur.
 Autres options : `--duree 20`, `--reglage module:cle=valeur`, `--sans-attente` (voir `python3 conduire.py -h`).

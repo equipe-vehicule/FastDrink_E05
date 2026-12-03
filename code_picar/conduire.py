@@ -179,6 +179,16 @@ VERROU_ARRET_APRES_RECUL = True
 # virage à ~15 mm, maintien jamais déclenché, vitesse en yo-yo et bille tombée ; décision de Mehdi). N'agit que si
 # suivi:maintien_virage_s > 0. HYPOTHÈSE non mesurée : pas de freinage en ligne droite (écart sous ~8 mm).
 SEUIL_MAINTIEN_VIRAGE_MM = 12.0
+# Suivi doux (3 déc. au soir, demande de Mehdi : le suivi réagit « au quart de tour » et secoue la bille). Journaux
+# contournement_20261203_214121 à 214800 : 36 fausses pertes de ligne en suivi (valeurs brutes encore sur la ligne),
+# 9 braquées à fond du mauvais côté, servo qui saute jusqu'à 80° en 0,06 s. Toutes les valeurs sont des HYPOTHÈSES
+# (non mesurées), choisies sur le rejeu hors ligne de ces journaux ; --suivi-ancien revient au suivi d'avant.
+SUIVI_DOUX = True
+SUIVI_DOUX_SEUIL_NOIRCEUR = 0.25     # une sonde à 25 % de noirceur suffit à voir la ligne (fond : sous ~0,1)
+SUIVI_DOUX_TAU_ERREUR_S = 0.1        # passe-bas sur l'écart (~2 pas de la boucle à 16,6 Hz)
+SUIVI_DOUX_ZONE_MORTE_MM = 4.0       # écart ignoré : alignement « pas au millimètre près » (ruban de 18 mm)
+SUIVI_DOUX_SERVO_DEG_S = 60.0        # comme la reprise douce (reprise:braquage_max_deg_s) ; 3,6° par pas
+SUIVI_DOUX_KD = 0.04                 # moitié de reglages_algorithmes.json (0,08) : la dérivée amplifiait le bruit
 COMMANDE_ROUES_LEVEES = 30     # commande basse, comme VITESSE_DEFAUT de mesures/commun.py (choix de prudence)
 
 
@@ -229,6 +239,9 @@ def lire_arguments(argv=None):
                          % REGLAGES_ROBOT["fluide:marge_laterale_mm"])
     ap.add_argument("--sans-cap-quatre-sondes", action="store_true",
                     help="suivi qui braque sur 4 sondes allumées (barre d'arrivée de biais ; avant le 3 déc.)")
+    ap.add_argument("--suivi-ancien", action="store_true",
+                    help="suivi d'avant le 3 déc. au soir (sans fausses pertes corrigées, filtre, zone morte ni "
+                         "limite de vitesse du servo ; kd du JSON)")
     ap.add_argument("--sans-seuil-maintien", action="store_true",
                     help="maintien de vitesse en virage déclenché à 19 mm d'écart (avant le 3 déc. au matin)")
     ap.add_argument("--sans-verrou-arret", action="store_true",
@@ -297,6 +310,8 @@ def controleur_robot(args):
         c.contournement.cote_par_defaut = 1 if args.cote == "droite" else -1
     if not args.sans_seuil_maintien:
         c.suivi.seuil_maintien_virage_mm = SEUIL_MAINTIEN_VIRAGE_MM
+    if SUIVI_DOUX and not args.suivi_ancien:
+        regler_suivi_doux(c, args)
     if not args.sans_croisement:
         c.fluide.croisement_deg = CROISEMENT_DEG
         c.fluide.croisement_max_mm = CROISEMENT_MAX_MM
@@ -322,6 +337,17 @@ def controleur_robot(args):
     if args.contournement == "court":
         regler_court(c, args)
     return c
+
+
+def regler_suivi_doux(c, args):
+    """Suivi doux du robot (voir SUIVI_DOUX). --reglage suivi:kd=... garde la priorité sur SUIVI_DOUX_KD."""
+    c.suivi.seuil_noirceur_seule = SUIVI_DOUX_SEUIL_NOIRCEUR
+    c.suivi.cote_perte_brut = True
+    c.suivi.constante_erreur_s = SUIVI_DOUX_TAU_ERREUR_S
+    c.suivi.zone_morte_mm = SUIVI_DOUX_ZONE_MORTE_MM
+    c.braquage_max_suivi_deg_s = SUIVI_DOUX_SERVO_DEG_S
+    if not any(r.startswith("suivi:kd=") for r in args.reglage):
+        c.suivi.kd = SUIVI_DOUX_KD
 
 
 def regler_court(c, args):

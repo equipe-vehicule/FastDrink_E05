@@ -38,8 +38,10 @@ class RepriseDouce:
     def limiter_vitesse(self, cible):
         return self.vitesse_max_mm_s if cible > self.vitesse_max_mm_s else cible
 
-    def limiter_angle(self, angle, dt):
-        return gd.move_toward(self._angle_prec, angle, self.braquage_max_deg_s * dt)
+    def limiter_angle(self, angle, dt, braquage_max_deg_s=None):
+        """braquage_max_deg_s : autre vitesse maximale (suivi doux du robot) ; None = celle de la reprise."""
+        v = self.braquage_max_deg_s if braquage_max_deg_s is None else braquage_max_deg_s
+        return gd.move_toward(self._angle_prec, angle, v * dt)
 
     def memoriser_angle(self, angle):
         """À appeler à chaque pas avec l'angle finalement commandé."""

@@ -1,0 +1,142 @@
+"""Tests du suivi doux du robot (3 déc. au soir) : fausses pertes de ligne, côté de la perte, filtre, zone morte et
+vitesse du servo limitée en SUIVI (conduire.py, SUIVI_DOUX ; --suivi-ancien revient au suivi d'avant).
+
+Le virage en boucle fermée utilise un monde cinématique simple (la pose de l'odométrie est la vérité) et une noirceur
+de sonde linéaire sur 19 mm autour du bord du ruban : HYPOTHÈSES du test, pas des mesures.
+"""
+import math
+import os
+import sys
+
+import pytest
+
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
+
+import conduire  # noqa: E402
+from fastdrink import config  # noqa: E402
+from fastdrink.conduite.reglages import ReglagesRobot  # noqa: E402
+
+DEMI_BANDE_MM = 9.0          # ruban de 18 mm (guide, section 1)
+
+
+def controleur(*options):
+    c = conduire.controleur_robot(conduire.lire_arguments(["ligne", *options]))
+    c.suivi.seuil_paire_entre_sondes = config.SEUIL_PAIRE_ENTRE_SONDES     # comme boucle.py
+    c.suivi.position_analogique = config.POSITION_ANALOGIQUE
+    return c
+
+
+def test_reglages_par_defaut_et_retour_a_l_ancien():
+    c = controleur()
+    assert c.suivi.seuil_noirceur_seule == conduire.SUIVI_DOUX_SEUIL_NOIRCEUR
+    assert c.suivi.cote_perte_brut
+    assert c.suivi.zone_morte_mm == conduire.SUIVI_DOUX_ZONE_MORTE_MM
+    assert c.braquage_max_suivi_deg_s == conduire.SUIVI_DOUX_SERVO_DEG_S
+    assert c.suivi.kd == conduire.SUIVI_DOUX_KD
+    a = controleur("--suivi-ancien")
+    assert a.suivi.seuil_noirceur_seule == 0.0 and not a.suivi.cote_perte_brut
+    assert a.suivi.constante_erreur_s == 0.0 and a.suivi.zone_morte_mm == 0.0
+    assert a.braquage_max_suivi_deg_s == 0.0 and a.suivi.kd != conduire.SUIVI_DOUX_KD
+    assert controleur("--reglage", "suivi:kd=0.1").suivi.kd == 0.1      # --reglage garde la priorité
+
+
+def pas(c, sondes, noirceurs, n=1):
+    c.suivi.noirceurs = noirceurs
+    for _ in range(n):
+        _, angle = c.calculer(sondes, -1.0, 0.06, True)
+    return angle
+
+
+CENTRE = [0.0, 0.1, 1.0, 0.1, 0.0]
+
+
+def test_sonde_seule_assez_noire_garde_la_ligne():
+    """Ligne qui glisse de la sonde du centre vers la gauche, sous le seuil 0/1 et sous le seuil de la paire."""
+    for options, nom in (((), "ESTIMEE"), (("--suivi-ancien",), "PERDUE")):
+        c = controleur(*options)
+        pas(c, [0, 0, 1, 0, 0], CENTRE, 5)
+        pas(c, [0, 0, 0, 0, 0], [0.0, 0.3, 0.05, 0.0, 0.0], 4)
+        assert c.suivi.nom_ligne() == nom
+        if nom == "ESTIMEE":
+            assert c.suivi.position_avant_perte() < -10.0
+
+
+def test_perte_au_centre_braque_du_cote_des_valeurs_brutes():
+    """Journal 214559, 3,3 s : dernier écart de +1 mm, la ligne part à gauche ; l'ancien suivi braquait à droite."""
+    for options, attendu in (((), ReglagesRobot.ANGLE_MIN), (("--suivi-ancien",), ReglagesRobot.ANGLE_MAX)):
+        c = controleur(*options)
+        pas(c, [0, 0, 1, 0, 0], [0.0, 0.1, 1.0, 0.2, 0.0], 5)        # écart analogique légèrement à droite
+        assert c.suivi.derniere_erreur > 0.0
+        c.braquage_max_suivi_deg_s = 0.0                              # on regarde la demande du suivi seule
+        angle = pas(c, [0, 0, 0, 0, 0], [0.2, 0.18, 0.0, 0.0, 0.0], 6)
+        assert c.suivi.nom_ligne() == "PERDUE"
+        assert angle == attendu
+
+
+def test_perte_au_centre_sans_indice_garde_l_angle():
+    c = controleur()
+    c.braquage_max_suivi_deg_s = 0.0
+    a0 = pas(c, [0, 0, 1, 0, 0], [0.0, 0.1, 1.0, 0.2, 0.0], 5)
+    angle = pas(c, [0, 0, 0, 0, 0], [0.0, 0.0, 0.0, 0.0, 0.0], 6)
+    assert c.suivi.nom_ligne() == "PERDUE"
+    assert abs(angle - a0) <= 1
+
+
+def test_zone_morte_ignore_un_petit_ecart():
+    c = controleur()
+    angle = pas(c, [0, 0, 1, 0, 0], [0.0, 0.0, 1.0, 0.15, 0.0], 20)    # ~2,5 mm à droite
+    assert angle == 90
+    assert abs(controleur("--suivi-ancien").calculer([0, 0, 1, 0, 0], -1.0, 0.06, True)[1] - 90) <= 1
+
+
+def test_servo_limite_en_suivi():
+    c = controleur()
+    pas(c, [0, 0, 1, 0, 0], CENTRE, 5)
+    angles = [pas(c, [1, 0, 0, 0, 0], [1.0, 0.1, 0.0, 0.0, 0.0]) for _ in range(10)]
+    pas_max = conduire.SUIVI_DOUX_SERVO_DEG_S * 0.06 + 1.0           # +1 : arrondi à l'entier
+    precedent = 90
+    for a in angles:
+        assert abs(a - precedent) <= pas_max
+        precedent = a
+    assert angles[-1] < 70                                            # il braque quand même, progressivement
+    a = controleur("--suivi-ancien")
+    pas(a, [0, 0, 1, 0, 0], CENTRE, 5)
+    assert pas(a, [1, 0, 0, 0, 0], [1.0, 0.1, 0.0, 0.0, 0.0]) < 50  # avant : d'un coup
+
+
+def distance_piste(px, py, r_mm, cote):
+    """Piste : droite x = 0 jusqu'à y = 400, puis quart de cercle de rayon r_mm (cote +1 = à droite), puis droite."""
+    if py <= 400.0:
+        return px
+    cx = cote * r_mm
+    if math.atan2(py - 400.0, -(px - cx) * cote) <= math.pi / 2.0:
+        return (r_mm - math.hypot(px - cx, py - 400.0)) * cote
+    return -(py - (400.0 + r_mm)) * cote
+
+
+@pytest.mark.parametrize("cote", [1, -1])
+def test_virage_r120_passe_sans_saut_du_servo(cote):
+    """Rayon minimal du guide (section 1) : 120 mm. Le servo limité doit encore suivre le virage."""
+    c = controleur()
+    r = c.robot
+    dt = 1.0 / r.frequence_controle_hz
+    precedent, t, etats = 90, 0.0, set()
+    while t < 14.0:
+        o = c.odo
+        x, y, cap = o.x_global, o.y_global, o.cap_global
+        noir = []
+        for p in (-38.0, -19.0, 0.0, 19.0, 38.0):
+            sx = x + r.distance_sondes_mm * math.sin(cap) + p * math.cos(cap)
+            sy = y + r.distance_sondes_mm * math.cos(cap) - p * math.sin(cap)
+            d = abs(distance_piste(sx, sy, 120.0, cote))
+            noir.append(min(max((DEMI_BANDE_MM + 9.5 - d) / 19.0, 0.0), 1.0))
+        c.suivi.noirceurs = noir
+        _, angle = c.calculer([1 if n >= 0.5 else 0 for n in noir], -1.0, dt, True)
+        assert abs(angle - precedent) < 10
+        precedent = angle
+        etats.add(c.etat_court())
+        t += dt
+        if x * cote > 420.0:
+            break
+    assert x * cote > 420.0 and abs(y - 520.0) < 40.0               # sorti du virage sur la droite qui suit
+    assert etats == {"SUIVI"}

@@ -107,6 +107,10 @@ class Controleur:
         # sans revoir la ligne -> RETROUVER (va où la ligne doit être, puis spirale) au lieu de SUIVI, dont le
         # rattrapage recule braqué (fait pour les virages serrés). Journal contournement_20261202_220117.
         self.retrouver_apres_fluide = False
+        # Robot seulement, suivi doux (3 déc. au soir, accord de Mehdi ; 0 = désactivé, comme la simulation) : vitesse
+        # maximale de rotation du servo (deg/s) en SUIVI, hors reprise douce. Journaux contournement_20261203_214121 à
+        # 214800 : sauts du servo jusqu'à 80° en un pas (0,06 s), bille secouée avant et après le contournement.
+        self.braquage_max_suivi_deg_s = 0.0
 
         # ----- Modules (leurs réglages s'écrivent par ex. controleur.suivi.kp = 2.0,
         # controleur.epreuve.distance_recul_mm = 150)
@@ -245,6 +249,8 @@ class Controleur:
         if self.reprise.en_cours(self._etat == Etat.SUIVI, dt):
             cible = self.reprise.limiter_vitesse(cible)
             angle = self.reprise.limiter_angle(angle, dt)
+        elif self._etat == Etat.SUIVI and self.braquage_max_suivi_deg_s > 0.0:
+            angle = self.reprise.limiter_angle(angle, dt, self.braquage_max_suivi_deg_s)
         self.reprise.memoriser_angle(angle)
         acceleration = self.robot.deceleration_freinage_mm_s2
         # Changement de sens (cible * _v_mm_s < 0) : décélération de freinage, choix volontaire

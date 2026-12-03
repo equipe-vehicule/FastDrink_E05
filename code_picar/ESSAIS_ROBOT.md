@@ -1390,6 +1390,62 @@ python3 conduire.py contournement --d-arret 100 --sans-reprise-retour
 Le deuxième sert si 90 mm/s recule trop vite ; le troisième compare avec l'ancien retour. À regarder : le recul
 démarre-t-il tout de suite, la voiture part-elle toujours à droite, l'avant dépasse-t-il encore la ligne au retour.
 
+### Essais du 3 déc. au soir, 2e série : suivi trop brusque (journaux contournement_20261203_214121 à 214800)
+
+Retour de Mehdi : le contournement est bon et fluide, l'arrêt, le recul et la vitesse aussi quand c'est calme. Mais le
+suivi réagit « au quart de tour » au moindre détail (poussière, lumière, relief) et secoue la bille avant et après le
+contournement. Les lignes de l'épreuve sont droites avec des courbes, sans petits zigzags : aligné, mais pas au
+millimètre près.
+
+Analyse (10 journaux, 8 finis en ARRIVEE, 214344 fini en RATTRAPAGE) :
+
+- 2 à 18 sauts du servo de 10° ou plus d'un pas au suivant par essai, jusqu'à 80° en 0,06 s (45 ↔ 135) ;
+- cause principale : 36 passages en PERDUE pendant le suivi alors que la ligne était encore sous les sondes, entre
+  deux sondes. 9 sont braqués à fond **du mauvais côté** : le côté vient du dernier écart, souvent +1 ou +2 mm quand la
+  ligne était au centre. Exemple 214559, 3,3 s : la ligne glisse de la sonde 2 vers la sonde 1, servo à 135 (droite)
+  pendant 0,12 s, puis 55 (gauche) ;
+- l'estimation entre deux sondes (paire ≥ 0,40) ne la trouve pas : **l'étalonnage utilisé est celui du sol du 1er déc.**
+  (fond 128, 119, 149, 124, 135) alors que le fond de la piste de ce soir lit ~155 à 200. La ligne à moitié sous une
+  sonde ne donne qu'environ 0,3 de noirceur. Refaire l'étalonnage sur la piste de l'essai aidera aussi.
+
+### Corrections : suivi doux (3 déc. au soir)
+
+Toutes les valeurs sont des HYPOTHÈSES (non mesurées), choisies sur le rejeu hors ligne des 10 journaux.
+
+| Correction | Défaut | Ancien comportement |
+|---|---|---|
+| Une sonde seule assez noire (≥ 0,25) suffit à voir la ligne, dans la continuité de la ligne suivie (19 mm) | oui | `--suivi-ancien` |
+| Ligne perdue au centre : côté donné par les valeurs brutes (gauche contre droite) ; sans indice, angle gardé | oui | `--suivi-ancien` |
+| Écart filtré (passe-bas de 0,1 s) et zone morte de 4 mm | oui | `--suivi-ancien` |
+| Vitesse du servo limitée en SUIVI (comme la reprise douce : 60°/s, 3,6° par pas) | 60°/s | `--suivi-ancien` |
+| kd réduit (la dérivée amplifiait le bruit) | 0,04 au lieu de 0,08 | `--suivi-ancien` ou `--reglage suivi:kd=0.08` |
+
+Code : `fastdrink/conduite/suivi_ligne.py` (`seuil_noirceur_seule`, `cote_perte_brut`, `constante_erreur_s`,
+`zone_morte_mm`), `controleur.py` (`braquage_max_suivi_deg_s`), `conduire.py` (`SUIVI_DOUX_*`, `regler_suivi_doux`).
+La simulation Godot n'est pas changée (tout est désactivé par défaut dans les modules).
+
+Vérification :
+
+- rejeu hors ligne des 10 journaux avec l'étalonnage du Pi : l'ancien suivi redonne exactement les angles enregistrés
+  (contrôle du rejeu) ; le nouveau donne **0 saut de 10° ou plus** (2 à 18 avant), 8° au plus d'un pas au suivant
+  (80° avant), et environ 3 fois moins de pas en PERDUE. Rejeu en boucle ouverte : la trajectoire réelle changera ;
+- boucle fermée cinématique, virage de rayon 120 mm des deux côtés (`tests/test_suivi_doux.py`) : virage passé sans
+  quitter SUIVI ni saut du servo ; environ 0,5 s de plus qu'avant (on ralentit un peu plus longtemps dans le virage) ;
+- 8 nouveaux tests, 919 réussis en tout.
+
+Essais sur le robot, dans l'ordre (refaire d'abord l'étalonnage sur la piste : `python3 verifier_materiel.py
+etalonner`) :
+
+```
+python3 conduire.py ligne
+python3 conduire.py contournement --d-arret 100
+python3 conduire.py contournement --d-arret 100 --suivi-ancien
+```
+
+À regarder : la bille reste-t-elle calme en ligne droite, le robot prend-il encore les virages serrés sans rattrapage,
+et reste-t-il assez centré pour l'arrêt devant l'obstacle. Si les virages deviennent difficiles :
+`--reglage suivi:kd=0.08` d'abord ; la limite du servo (60°/s) se change dans `SUIVI_DOUX_SERVO_DEG_S`.
+
 ## Quoi rapporter après chaque essai
 
 - La commande exacte, la ligne « Fin : … » (ou le message d'erreur) et le fichier `journaux/<mode>_<date>.csv`.

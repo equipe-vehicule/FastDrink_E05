@@ -116,6 +116,22 @@ class SuiviLigne:
         self.position_analogique = False
         self.estimee = False              # vrai si la position vient des valeurs brutes (journal : ligne ESTIMEE)
 
+        ## Robot seulement, SUIVI DOUX (3 déc. au soir, accord de Mehdi ; réglé par conduire.py, 0 / False = désactivé,
+        ## comme la simulation). Journaux contournement_20261203_214121 à 214800 : 36 passages en PERDUE pendant le
+        ## suivi alors que les valeurs brutes voyaient encore la ligne (sonde la plus noire à 0,4-0,9), dont 9 braqués
+        ## à fond du mauvais côté ; servo qui saute jusqu'à 80° en un pas (214559, 3,3 s : 135 puis 55) ; bille secouée.
+        ## - seuil_noirceur_seule : aucune sonde allumée et aucune paire au seuil, mais une sonde au moins aussi noire :
+        ##   la ligne est là (barycentre de cette sonde et de ses voisines), dans la continuité de la ligne suivie.
+        ## - cote_perte_brut : ligne perdue alors qu'elle était au centre (moins de 19 mm) : le côté vient des valeurs
+        ##   brutes (gauche contre droite), pas d'un ancien écart de 1 ou 2 mm ; sans indice, on garde l'angle.
+        ## - constante_erreur_s : passe-bas sur l'écart avant le PID ; zone_morte_mm : écart retranché (aligné « pas au
+        ##   millimètre près »). La vitesse et derniere_erreur gardent l'écart brut.
+        self.seuil_noirceur_seule = 0.0
+        self.cote_perte_brut = False
+        self.constante_erreur_s = 0.0
+        self.zone_morte_mm = 0.0
+        self._erreur_filtree = 0.0
+
         ## Dernier écart non nul (mm) : sert à savoir de quel côté chercher la ligne quand on la perd.
         ## Mis à jour aussi par le recul et par la fin du contournement.
         self.derniere_erreur = 0.0
@@ -271,12 +287,55 @@ class SuiviLigne:
                 meilleure = i
         a = max(self.noirceurs[meilleure], 0.0)
         b = max(self.noirceurs[meilleure + 1], 0.0)
-        if a + b < self.seuil_paire_entre_sondes:
-            return gd.NAN
         p = SuiviLigne.POSITIONS_SONDES_MM
+        if a + b < self.seuil_paire_entre_sondes:
+            return self._position_sonde_seule()
         e = (a * p[meilleure] + b * p[meilleure + 1]) / (a + b)
         if gd.absf(e - self._erreur) > p[1] - p[0]:
             return gd.NAN                             # pas dans la continuité de la ligne suivie : fond plus sombre
+        return e
+
+    def _position_sonde_seule(self):
+        """Suivi doux : la sonde la plus noire atteint seuil_noirceur_seule : barycentre des noirceurs (bornées à
+        [0, 1]) de cette sonde et de ses voisines ; NAN sinon, ou hors de la continuité de la ligne suivie (19 mm)."""
+        if self.seuil_noirceur_seule <= 0.0:
+            return gd.NAN
+        n = self.noirceurs
+        i = max(range(5), key=lambda k: n[k])
+        if n[i] < self.seuil_noirceur_seule:
+            return gd.NAN
+        p = SuiviLigne.POSITIONS_SONDES_MM
+        somme = 0.0
+        poids = 0.0
+        for k in range(max(i - 1, 0), min(i + 1, 4) + 1):
+            w = gd.clampf(n[k], 0.0, 1.0)
+            somme += w * p[k]
+            poids += w
+        e = somme / poids
+        if gd.absf(e - self._erreur) > p[1] - p[0]:
+            return gd.NAN
+        return e
+
+    def _cote_perte(self):
+        """Suivi doux, ligne perdue : +1 (droite), -1 (gauche) ou 0 (on garde l'angle). Ligne perdue au bord : côté de
+        derniere_erreur, comme avant. Perdue au centre : côté le plus noir des valeurs brutes (écart d'au moins 0,1)."""
+        if gd.absf(self._erreur) >= SuiviLigne.POSITIONS_SONDES_MM[3] or self.noirceurs is None:
+            return 1 if self.derniere_erreur > 0.0 else (-1 if self.derniere_erreur < 0.0 else 0)
+        n = [gd.clampf(v, 0.0, 1.0) for v in self.noirceurs]
+        d = (n[3] + n[4]) - (n[0] + n[1])
+        if gd.absf(d) < 0.1:
+            return 0
+        return 1 if d > 0.0 else -1
+
+    def _erreur_douce(self, erreur, dt):
+        """Suivi doux : écart filtré (passe-bas) puis zone morte. Sans réglage : l'écart tel quel."""
+        if self.constante_erreur_s > 0.0 and self._ligne_visible_avant:
+            self._erreur_filtree = gd.lerpf(self._erreur_filtree, erreur, 1.0 - gd.exp(-dt / self.constante_erreur_s))
+        else:
+            self._erreur_filtree = erreur
+        e = self._erreur_filtree
+        if self.zone_morte_mm > 0.0:
+            e = gd.maxf(gd.absf(e) - self.zone_morte_mm, 0.0) * (1.0 if e > 0.0 else -1.0)
         return e
 
     def _pid(self, erreur, dt):
@@ -286,6 +345,8 @@ class SuiviLigne:
         if not gd.is_nan(erreur):
             if erreur != 0.0:
                 self.derniere_erreur = erreur
+            e_brut = erreur
+            erreur = self._erreur_douce(erreur, dt)
 
             # Terme I : remis à zéro quand la ligne change de côté (fin de courbe)
             if self._ligne_visible_avant and erreur * self._erreur_prec < 0.0:
@@ -304,12 +365,18 @@ class SuiviLigne:
             angle = 90.0 + self.kp * erreur + self.ki * self._integrale + self.kd * self._derivee
 
             # Vitesse adaptative : plus on est décentré, plus on ralentit
-            ratio = gd.clampf(gd.absf(erreur) / SuiviLigne.ERREUR_MAX_MM, 0.0, 1.0)
+            ratio = gd.clampf(gd.absf(e_brut) / SuiviLigne.ERREUR_MAX_MM, 0.0, 1.0)
             cible = gd.lerpf(self.vitesse_max_mm_s, self.vitesse_virage_mm_s, ratio)
         else:
             # Ligne perdue : braquage maximal du dernier côté vu, vitesse réduite
             self.geler()
             self._ligne_visible_avant = False
+            if self.cote_perte_brut:
+                cote = self._cote_perte()
+                if cote == 0:
+                    return Vec2(self._derniere_sortie.x, cible)   # aucun indice : on garde l'angle
+                self.derniere_erreur = cote * gd.maxf(gd.absf(self.derniere_erreur), 1.0)
+                return Vec2(ReglagesRobot.ANGLE_MAX if cote > 0 else ReglagesRobot.ANGLE_MIN, cible)
             if self.derniere_erreur > 0.0:
                 angle = ReglagesRobot.ANGLE_MAX
             elif self.derniere_erreur < 0.0:

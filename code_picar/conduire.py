@@ -7,6 +7,7 @@
     python3 conduire.py complet --d-arret 100 --d-recul 150
 """
 import argparse
+import math
 import csv
 import datetime
 import os
@@ -129,6 +130,10 @@ DEBUT_RETOUR_SERRE_MM = 20.0
 SORTIE_SERREE = True
 BRAQUAGE_SORTIE_DEG = 45.0
 BRAQUAGE_RETOUR_DEG = 45.0
+# Cap maximal du 1er arc de la sortie (3 déc. au soir, journal contournement_20261203_185611 : 1er arc tenu 1,7 s
+# jusqu'à ~44 deg de cap, « il braque bien mais trop longtemps », Mehdi) : au-delà, palier droit en diagonale puis
+# redressement. HYPOTHÈSE non mesurée (valeur choisie sur calcul) ; --cap-sortie 0 = sans limite (avant).
+CAP_SORTIE_MAX_DEG = 25.0
 # Cap gardé quand 4 sondes voisines voient la barre d'arrivée (3 déc., journal contournement_20261203_043643 : barre
 # abordée de biais, sondes 11110, coup de volant de 26° et bille projetée vers l'avant ; décision de Mehdi).
 CAP_SUR_QUATRE_SONDES = True
@@ -174,6 +179,9 @@ def lire_arguments(argv=None):
     ap.add_argument("--braquage-sortie", type=float, default=BRAQUAGE_SORTIE_DEG, metavar="DEG",
                     help="braquage des arcs de la sortie (deg de servo depuis 90, de 10 à 45 ; défaut %.0f ; "
                          "plus petit = sortie plus large)" % BRAQUAGE_SORTIE_DEG)
+    ap.add_argument("--cap-sortie", type=float, default=CAP_SORTIE_MAX_DEG, metavar="DEG",
+                    help="cap maximal du 1er arc de la sortie, puis palier droit (deg, 0 = sans limite ; défaut %.0f ; "
+                         "plus petit = braque moins longtemps, sortie plus longue)" % CAP_SORTIE_MAX_DEG)
     ap.add_argument("--braquage-retour", type=float, default=BRAQUAGE_RETOUR_DEG, metavar="DEG",
                     help="braquage des arcs du retour (deg de servo depuis 90, de 10 à 45 ; défaut %.0f ; "
                          "plus petit = retour plus long)" % BRAQUAGE_RETOUR_DEG)
@@ -245,6 +253,9 @@ def controleur_robot(args):
     if SORTIE_SERREE and not args.sans_sortie_serree:
         c.fluide.sortie_serree = True
         c.fluide.braquage_sortie_deg = args.braquage_sortie
+        if not 0.0 <= args.cap_sortie <= 60.0:
+            raise SystemExit("--cap-sortie doit être entre 0 et 60")
+        c.fluide.cap_sortie_max_rad = math.radians(args.cap_sortie)
     return c
 
 

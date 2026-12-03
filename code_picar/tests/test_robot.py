@@ -483,11 +483,37 @@ def test_sortie_serree_options():
 def test_sortie_serree_longe_l_obstacle():
     """Robot : arc vers le côté (servo 135 pour cote = 1), arc de redressement (45), puis droit le long de la boîte ;
     écart atteint bien plus tôt qu'avec la quintique, sans le dépasser de plus de ~10 mm."""
-    f, x_max, y90, suite = _sortie([])
+    f, x_max, y90, suite = _sortie(["--cap-sortie", "0"])
     assert f._sortie_arcs and suite[0] == (1, 135) and suite[1] == (2, 45) and suite[2][0] == 3
     assert f._ecart - 5.0 <= x_max <= f._ecart + 10.0
-    _, x_max_q, y90_q, suite_q = _sortie(["--sans-sortie-serree"])
+    _, x_max_q, y90_q, suite_q = _sortie(["--sans-sortie-serree", "--cap-sortie", "0"])
     assert all(p == 0 for p, _ in suite_q)
     assert y90 < y90_q - 80.0                         # calcul du 3 déc. : ~251 mm au lieu de ~379
-    _, _, y90_30, _ = _sortie(["--braquage-sortie", "30"])
+    _, _, y90_30, _ = _sortie(["--braquage-sortie", "30", "--cap-sortie", "0"])
     assert y90 < y90_30 < y90_q                        # moins braqué : plus long, mais plus court que la quintique
+
+
+def test_sortie_serree_cap_limite():
+    """Robot : 1er arc de la sortie arrêté à --cap-sortie (défaut CAP_SORTIE_MAX_DEG), palier droit (servo à 90,
+    phase 4), puis redressement (3 déc. au soir, journal contournement_20261203_185611 : « il braque bien mais trop
+    longtemps », 1er arc jusqu'à ~44 deg). Écart toujours atteint ; 0 = sans limite (avant)."""
+    assert creer_controleur("contournement").fluide.cap_sortie_max_rad == 0.0
+    f, x_max, _, suite = _sortie([])
+    assert f.cap_sortie_max_rad == pytest.approx(math.radians(conduire.CAP_SORTIE_MAX_DEG))
+    assert [p for p, _ in suite[:4]] == [1, 4, 2, 3] and suite[1] == (4, 90)
+    assert f._ecart - 5.0 <= x_max <= f._ecart + 10.0
+    c = conduire.controleur_robot(conduire.lire_arguments(["contournement"]))
+    fl, odo = c.fluide, c.odo
+    assert fl.choisir(250.0, 1)
+    fl.demarrer()
+    cap_max = 0.0
+    for _ in range(8000):
+        s = fl.calculer(0.0, 0)
+        if fl.phase_sortie == 3:
+            break
+        cap_max = max(cap_max, odo.cap)
+        odo.suivre_servo(s.x, 0.02)
+        odo.integrer(s.y, 0.02)
+    assert cap_max < math.radians(conduire.CAP_SORTIE_MAX_DEG + 6.0)     # ~44-49 deg sans limite
+    with pytest.raises(SystemExit):
+        conduire.controleur_robot(conduire.lire_arguments(["contournement", "--cap-sortie", "70"]))

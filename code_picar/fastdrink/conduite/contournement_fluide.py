@@ -113,7 +113,12 @@ class ContournementFluide:
         self.sortie_serree = False
         self.braquage_sortie_deg = 45.0
         self.braquage_retour_deg = 45.0
-        self.phase_sortie = 0                  # journal : 0 = pas d'arcs, 1 = vers le côté, 2 = redressement, 3 = fini
+        ## Cap maximal du 1er arc de la sortie (rad, 0 = sans limite) : une fois atteint, servo à 90 (palier droit en
+        ## diagonale) jusqu'au changement d'arc (3 déc. au soir, journal contournement_20261203_185611 : 1er arc de
+        ## 1,7 s jusqu'à ~44 deg de cap, « il braque bien mais trop longtemps », Mehdi).
+        self.cap_sortie_max_rad = 0.0
+        self.phase_sortie = 0                  # journal : 0 = pas d'arcs, 1 = vers le côté, 2 = redressement, 3 = fini,
+                                               # 4 = palier droit (entre 1 et 2)
         self._sortie_arcs = False              # sortie en arcs retenue pour la manœuvre en cours
         self._sortie_milieu = 0.0              # position latérale (côté du contournement) du changement d'arc
         self._sortie_cap_fin = 0.0             # cap (côté du contournement, rad) où finit le 2e arc
@@ -245,8 +250,8 @@ class ContournementFluide:
         phase = 1
         for _ in range(int(gd.div_reel(5.0, dt)) + 1):                 # 5 s au plus
             phase = self._phase_sortie_suivante(phase, self.cote * p.x, self.cote * cap, milieu,
-                                                self._sortie_cap_fin)
-            angle = self._angle_sortie(phase) if phase <= 2 else 90.0
+                                                self._sortie_cap_fin, self.cap_sortie_max_rad)
+            angle = self._angle_sortie(phase) if self._sortie_en_cours(phase) else 90.0
             if phase == 3 and gd.absf(servo - 90.0) < 0.5:
                 break
             servo = angle if self._robot.vitesse_servo_deg_s <= 0.0                 else gd.move_toward(servo, angle, self._robot.vitesse_servo_deg_s * dt)
@@ -271,18 +276,30 @@ class ContournementFluide:
         return haut                                     # pas discrets : côté qui atteint l'écart
 
     @staticmethod
-    def _phase_sortie_suivante(phase, x_cote, cap_cote, milieu, cap_fin):
-        """Sortie serrée : phase 1 (braquage vers le côté) jusqu'au milieu, phase 2 (braquage inverse) jusqu'à
-        cap_fin (cap de la ligne + ce que le servo fait encore tourner en revenant à 90), puis 3 (fini : longement en
-        poursuite)."""
+    def _sortie_en_cours(phase):
+        """Sortie serrée : arcs ou palier droit encore en cours (phases 1, 4 et 2)."""
+        return phase == 1 or phase == 2 or phase == 4
+
+    @staticmethod
+    def _phase_sortie_suivante(phase, x_cote, cap_cote, milieu, cap_fin, cap_max=0.0):
+        """Sortie serrée : phase 1 (braquage vers le côté) jusqu'au milieu, ou jusqu'à cap_max (si > 0) puis phase 4
+        (palier droit) jusqu'au milieu ; phase 2 (braquage inverse) jusqu'à cap_fin (cap de la ligne + ce que le servo
+        fait encore tourner en revenant à 90), puis 3 (fini : longement en poursuite)."""
         if phase == 1 and x_cote >= milieu:
+            phase = 2
+        elif phase == 1 and cap_max > 0.0 and cap_cote >= cap_max:
+            phase = 4
+        if phase == 4 and x_cote >= milieu:
             phase = 2
         if phase == 2 and cap_cote <= cap_fin:
             phase = 3
         return phase
 
     def _angle_sortie(self, phase):
-        """Sortie serrée : servo à braquage_sortie_deg vers le côté (phase 1) ou à l'opposé (phase 2)."""
+        """Sortie serrée : servo à braquage_sortie_deg vers le côté (phase 1), à 90 (palier, phase 4) ou à l'opposé
+        (phase 2)."""
+        if phase == 4:
+            return 90.0
         vers_cote = self.cote if phase == 1 else -self.cote
         return 90.0 + vers_cote * self.braquage_sortie_deg
 
@@ -344,9 +361,9 @@ class ContournementFluide:
         phase_s = 1 if self._sortie_arcs else 0         # sortie serrée rejouée
         milieu_s = self._sortie_milieu
         while p.y < y_fin:
-            if 1 <= phase_s <= 2:
+            if self._sortie_en_cours(phase_s):
                 phase_s = self._phase_sortie_suivante(phase_s, self.cote * p.x, self.cote * cap, milieu_s,
-                                                     self._sortie_cap_fin)
+                                                     self._sortie_cap_fin, self.cap_sortie_max_rad)
             if self.retour_serre and phase == 0 and p.y >= self._y2:
                 phase, milieu = 1, self._milieu_arcs(self.cote * p.x)
             if 1 <= phase <= 2:
@@ -355,7 +372,7 @@ class ContournementFluide:
                 return True                             # arcs finis : essieu loin derrière l'obstacle, cap de la ligne
             if 1 <= phase <= 2:
                 angle = self._angle_arcs(phase)
-            elif 1 <= phase_s <= 2:
+            elif self._sortie_en_cours(phase_s):
                 angle = self._angle_sortie(phase_s)
             else:
                 angle = gd.roundf(self._angle_poursuite(p, cap))
@@ -424,11 +441,11 @@ class ContournementFluide:
     def calculer(self, somme, n):
         """Retourne Vec2(angle servo, vitesse cible). Regarder `termine` ensuite."""
         y = self._odo.y
-        if 1 <= self.phase_sortie <= 2:
+        if self._sortie_en_cours(self.phase_sortie):
             self.phase_sortie = self._phase_sortie_suivante(self.phase_sortie, self.cote * self._odo.x,
                                                              self.cote * self._odo.cap, self._sortie_milieu,
-                                                             self._sortie_cap_fin)
-            if self.phase_sortie <= 2:
+                                                             self._sortie_cap_fin, self.cap_sortie_max_rad)
+            if self._sortie_en_cours(self.phase_sortie):
                 return Vec2(self._angle_sortie(self.phase_sortie), self.vitesse_mm_s)
         if self.retour_depuis_odometrie and not self._retour_recalcule and y >= self._y2:
             self._recalculer_retour()

@@ -1219,6 +1219,25 @@ large, longer l'obstacle et revenir plus court », avec des paramètres faciles 
   - les deux butées du servo, l'une après l'autre, secouent la bille ;
   - la marge de 25 mm suppose que la boîte est bien centrée sur la ligne (tolérance de 10 mm).
 
+**Essai 185611 (`--marge-laterale 20 --debut-retour 10`, 150 mm/s) et cap limité à la sortie (3 déc. au soir).**
+Mehdi : « ça passe très bien », mais la bille tombe dans les virages du contournement, et au premier arc « il braque
+bien mais trop longtemps ». Au journal, le premier arc (servo à 135) dure 1,7 s, et le cap monte à ~44° avant le
+redressement. C'est la géométrie de deux arcs seuls : pour 75 mm de côté par arc, au rayon de 210 mm, il faut ~50°.
+
+- **Vitesse :** `--reglage fluide:vitesse_max_mm_s=80` est accepté par le calcul (pas encore essayé sur le robot).
+- **Cap limité :** le premier arc s'arrête au cap `--cap-sortie` (défaut 25°, HYPOTHÈSE choisie sur calcul). La
+  voiture roule ensuite droit en diagonale (phase 4, servo à 90), puis se redresse.
+
+  | `--cap-sortie` | Cap maximal (calcul, 150 et 80 mm/s) | Écart atteint à 90 % après |
+  |---|---|---|
+  | 0 (sans limite, avant) | 48-49° | 242-252 mm |
+  | 30 | 32-33° | 288-290 mm |
+  | 25 (défaut) | 26-28° | 319-328 mm |
+  | 20 et moins | refusé : pas la place avant la boîte (d = 250) | — |
+
+- **Vérification :** avec `--cap-sortie 0`, le rejeu des journaux 185611 et 183727 est identique au commit 073273e.
+  Test : `test_sortie_serree_cap_limite` (889 tests réussis).
+
 100 et 150 mm sont des **valeurs de test** : mettre celles du professeur.
 Autres options : `--duree 20`, `--reglage module:cle=valeur`, `--sans-attente` (voir `python3 conduire.py -h`).
 Le mode `recul` s'arrête au début du contournement.

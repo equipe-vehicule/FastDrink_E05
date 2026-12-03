@@ -920,6 +920,9 @@ table ne dégrade pas le suivi en virage.
    en ~23 s, sans rattrapage ni perte de ligne (SUIVI → DECISION → RECUL_OBSTACLE → CONTOURNEMENT_FLUIDE → SUIVI →
    ARRIVEE). Recul de 150 mm à l'odométrie aux 3 essais (le freinage plus doux ne change pas le recul). Servo en
    butée après le retour : 0,8, 0,2 et 0 s (0,9 à 1,2 s avant). **Freinage à 300 et reprise de 3 s validés.**
+   **Fin du mode `contournement` (3 déc., demande de Mehdi) :** au trait de fin (`ARRIVEE`) par défaut, comme le mode
+   `ligne` ; `--apres N` n'est plus nécessaire (il garde la fin N s après la reprise de la ligne). Test :
+   `test_contournement_finit_au_trait_par_defaut`.
 
 100 et 150 mm sont des **valeurs de test** : mettre celles du professeur.
 Autres options : `--duree 20`, `--reglage module:cle=valeur`, `--sans-attente` (voir `python3 conduire.py -h`).

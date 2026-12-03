@@ -86,7 +86,7 @@ class Fin:
                 return "arrêté devant l'obstacle"
         elif self.mode == "recul" and e.startswith("CONTOURNEMENT"):
             return "recul terminé"
-        elif self.mode == "contournement":
+        elif self.mode == "contournement" and self.apres_s is not None:   # None : fin au trait (ARRIVEE) seulement
             if e.startswith("CONTOURNEMENT"):
                 self._contourne = True
             self._t = self._t + dt if self._contourne and e == "SUIVI" else 0.0

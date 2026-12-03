@@ -252,3 +252,22 @@ def test_croisement_apres_le_fluide():
     assert odo.x <= -conduire.CROISEMENT_MAX_MM      # côté opposé à l'obstacle (cote = 1), jusqu'au maximum
     assert abs(x_y3) < 20.0                          # le S est inchangé jusqu'à sa fin
     assert f.e_reprise < 0.0
+
+
+def test_contournement_finit_au_trait_par_defaut():
+    """Mode contournement : sans --apres, aucune fin au temps après la reprise de la ligne, seulement au trait de fin
+    (ARRIVEE), comme le mode ligne (demande de Mehdi, 3 déc.). --apres et le mode arret gardent leur fin au temps."""
+    assert conduire.apres_s(conduire.lire_arguments(["contournement"])) is None
+    assert conduire.apres_s(conduire.lire_arguments(["contournement", "--apres", "3"])) == 3.0
+    assert conduire.apres_s(conduire.lire_arguments(["arret"])) == 3.0
+    from fastdrink.robot.boucle import Fin
+
+    class Faux:
+        def etat_court(self):
+            return "SUIVI"
+    fin = Fin("contournement", Faux(), None)
+    fin._contourne = True
+    assert all(fin.verifier(30, 0.1) is None for _ in range(1000))   # 100 s de suivi après le contournement
+    fin3 = Fin("contournement", Faux(), 3.0)
+    fin3._contourne = True
+    assert any(fin3.verifier(30, 0.1) for _ in range(40))

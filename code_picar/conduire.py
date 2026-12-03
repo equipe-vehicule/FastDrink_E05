@@ -94,7 +94,9 @@ def lire_arguments(argv=None):
                     help="roues dans le vide : commande limitée à %d, 30 s au plus" % COMMANDE_ROUES_LEVEES)
     ap.add_argument("--vitesse-max", type=float, help="vitesse de suivi réduite (mm/s, réglage suivi:vitesse_max_mm_s)")
     ap.add_argument("--duree", type=float, help="arrêt de sécurité après tant de secondes (défaut 120)")
-    ap.add_argument("--apres", type=float, default=3.0, help="modes arret et contournement : secondes avant de finir")
+    ap.add_argument("--apres", type=float,
+                    help="mode arret : secondes à l'arrêt avant de finir (défaut 3) ; mode contournement : secondes après "
+                         "la reprise de la ligne (défaut : aucune, fin au trait de fin comme le mode ligne)")
     ap.add_argument("--reglage", action="append", default=[], metavar="module:cle=valeur",
                     help="réglage d'essai (répétable)")
     ap.add_argument("--filtre", choices=FILTRES, default=FILTRE_ROBOT,
@@ -138,6 +140,14 @@ def controleur_robot(args):
     return c
 
 
+def apres_s(args):
+    """Contournement : fin au trait de fin (ARRIVEE) par défaut, comme le mode ligne (demande de Mehdi, 3 déc.) ;
+    --apres garde la fin après tant de secondes de suivi. Autres modes : 3 s par défaut."""
+    if args.apres is not None:
+        return args.apres
+    return None if args.mode == "contournement" else 3.0
+
+
 def main(argv=None):
     args = lire_arguments(argv)
     controleur = controleur_robot(args)
@@ -162,7 +172,7 @@ def main(argv=None):
             if not args.sans_attente:
                 input("Entrée pour démarrer (Ctrl-C pour arrêter)... ")
             raison = boucle(controleur, pilote, etalonnage, args.mode, ecrire=w.writerow, duree_s=duree,
-                            apres_s=args.apres)
+                            apres_s=apres_s(args))
         print("Fin : %s" % raison)
     except KeyboardInterrupt:
         print("\nInterrompu : moteurs arrêtés.")

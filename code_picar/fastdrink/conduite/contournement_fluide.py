@@ -248,7 +248,10 @@ class ContournementFluide:
         cap = self._cap0
         servo = self._odo.servo_estime
         phase = 1
-        for _ in range(int(gd.div_reel(5.0, dt)) + 1):                 # 5 s au plus
+        # durée maximale : 3 fois le trajet d'un S de 2 arcs à 90 deg (5 s coupaient la sortie à 80 mm/s avec un
+        # braquage de 20, rayon ~520 mm : changement d'arc mal placé, sortie à 200 mm au lieu de 150 ; 3 déc. au soir)
+        duree_max = gd.maxf(5.0, gd.div_reel(3.0 * gd.PI * self._rayon_arcs_mm(self.braquage_sortie_deg), v_mm_s))
+        for _ in range(int(gd.div_reel(duree_max, dt)) + 1):
             phase = self._phase_sortie_suivante(phase, self.cote * p.x, self.cote * cap, milieu,
                                                 self._sortie_cap_fin, self.cap_sortie_max_rad)
             angle = self._angle_sortie(phase) if self._sortie_en_cours(phase) else 90.0

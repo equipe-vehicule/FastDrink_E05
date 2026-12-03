@@ -493,6 +493,31 @@ def test_sortie_serree_longe_l_obstacle():
     assert y90 < y90_30 < y90_q                        # moins braqué : plus long, mais plus court que la quintique
 
 
+def test_sortie_serree_braquage_faible_finit_a_l_ecart():
+    """Robot : avec --braquage-sortie 20 (rayon ~520 mm) et 80 mm/s, la sortie dure plus de 5 s ; le calcul du
+    changement d'arc s'arrêtait à 5 s et plaçait le changement trop tard : sortie à ~210 mm au lieu de 150 et retour
+    commencé ~330 mm après la face (journaux contournement_20261203_185954 et 190338, 3 déc. au soir). La sortie doit
+    finir à l'écart et avant le début du retour."""
+    argv = ["contournement", "--d-arret", "100", "--marge-laterale", "20", "--debut-retour", "10",
+            "--reglage", "fluide:vitesse_max_mm_s=80", "--braquage-sortie", "20", "--braquage-retour", "45"]
+    c = conduire.controleur_robot(conduire.lire_arguments(argv))
+    f, odo = c.fluide, c.odo
+    assert f.choisir(350.0, 1) and f._sortie_arcs
+    f.demarrer()
+    x_max, fin = 0.0, None
+    for _ in range(20000):
+        s = f.calculer(0.0, 0)
+        if f.termine or f.phase_arcs >= 1:
+            break
+        x_max = max(x_max, odo.x)
+        if fin is None and f.phase_sortie == 3:
+            fin = odo.y
+        odo.suivre_servo(s.x, 0.02)
+        odo.integrer(s.y, 0.02)
+    assert f._ecart - 5.0 <= x_max <= f._ecart + 10.0
+    assert fin is not None and fin <= f._y2
+
+
 def test_sortie_serree_cap_limite():
     """Robot : 1er arc de la sortie arrêté à --cap-sortie (défaut CAP_SORTIE_MAX_DEG), palier droit (servo à 90,
     phase 4), puis redressement (3 déc. au soir, journal contournement_20261203_185611 : « il braque bien mais trop

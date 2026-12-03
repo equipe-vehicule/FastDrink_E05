@@ -1238,6 +1238,14 @@ redressement. C'est la géométrie de deux arcs seuls : pour 75 mm de côté par
 - **Vérification :** avec `--cap-sortie 0`, le rejeu des journaux 185611 et 183727 est identique au commit 073273e.
   Test : `test_sortie_serree_cap_limite` (889 tests réussis).
 
+**Essais 185849 à 190844 (3 déc. au soir) : sortie trop large avec un braquage faible.**
+
+- Commande de Mehdi (« meilleurs paramètres ») : `--d-arret 100 --marge-laterale 20 --debut-retour 10 --reglage fluide:vitesse_max_mm_s=80 --braquage-sortie 20 --braquage-retour 45` (journaux 185954 et 190338). La sortie dure ~8,6 s, finit à x = 206-215 mm (écart visé 150) et ~330 mm après la face ; le retour ne commence qu'à ce moment. Mehdi : « il dépasse trop l'obstacle ».
+- Cause : `_x_fin_sortie` (calcul du point de changement d'arc) arrêtait sa simulation à 5 s. À 80 mm/s et un rayon de ~520 mm, la sortie est plus longue : la fin calculée était trop courte, donc le changement d'arc placé trop tard.
+- Correction : durée maximale = max(5 s, 3π·r / v). Sur PC (d = 350) : sortie finie à 151 mm de côté, 12 mm après la face ; retour commencé ~92 mm après la face. Rejeu : 183727 et 185611 (braquage 45) identiques à 1dad625 ; 20 et 30 changent (voulu). Test `test_sortie_serree_braquage_faible_finit_a_l_ecart`, 890 tests réussis.
+- Place nécessaire (calcul PC, d = distance lue au début du contournement ; sur le robot d ≈ 280-300) : braquage 20 refusé sous ~350 mm (repli en quintique, rayon 190) ; 25 passe dès 300 ; 30 dès 280. HYPOTHÈSE à valider sur le robot.
+- Braquage 10 (190052 à 190844) : arcs et quintique refusés, contournement par phases.
+
 100 et 150 mm sont des **valeurs de test** : mettre celles du professeur.
 Autres options : `--duree 20`, `--reglage module:cle=valeur`, `--sans-attente` (voir `python3 conduire.py -h`).
 Le mode `recul` s'arrête au début du contournement.

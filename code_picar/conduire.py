@@ -146,6 +146,9 @@ def lire_arguments(argv=None):
                     help="marche arrière calculée avec la table de la marche avant, sans retard au départ (avant le 2 déc.)")
     ap.add_argument("--sans-retour-recalcule", action="store_true",
                     help="contournement fluide avec le retour prévu au départ (avant le 3 déc.)")
+    ap.add_argument("--depassement-ligne", type=float, default=DEPASSEMENT_LIGNE_MM, metavar="MM",
+                    help="fin du S visée au-delà de la ligne (mm, > 0 ; défaut %.0f). Essai du 3 déc. après-midi : "
+                         "ligne décalée, S fini à côté (journal contournement_20261203_164552)" % DEPASSEMENT_LIGNE_MM)
     ap.add_argument("--sans-cap-quatre-sondes", action="store_true",
                     help="suivi qui braque sur 4 sondes allumées (barre d'arrivée de biais ; avant le 3 déc.)")
     ap.add_argument("--sans-seuil-maintien", action="store_true",
@@ -190,7 +193,9 @@ def controleur_robot(args):
         c.retrouver_apres_fluide = True
     if not args.sans_retour_recalcule:
         c.fluide.retour_depuis_odometrie = RETOUR_DEPUIS_ODOMETRIE
-        c.fluide.depassement_ligne_mm = DEPASSEMENT_LIGNE_MM
+        if args.depassement_ligne <= 0.0:
+            raise SystemExit("--depassement-ligne doit être > 0 mm")
+        c.fluide.depassement_ligne_mm = args.depassement_ligne
     return c
 
 

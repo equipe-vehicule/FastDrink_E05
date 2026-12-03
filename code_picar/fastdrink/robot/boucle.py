@@ -41,6 +41,7 @@ def creer_controleur(mode, d_arret=None, d_recul=None, essai=None, filtre=None, 
     if mode == "arret":
         essai["contournement:actif"] = False       # la voiture reste arrêtée devant l'obstacle
     controleur = regler_controleur(Controleur(), essai=essai)
+    controleur.rattrapage.pause_a_l_arret = True   # pause comptée à l'arrêt avant de reculer (bille, essais du 3 déc.)
     if filtre is not None:
         if filtre not in FILTRES:
             raise ValueError("filtre inconnu : %s" % filtre)

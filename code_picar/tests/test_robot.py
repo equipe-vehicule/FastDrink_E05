@@ -271,3 +271,24 @@ def test_contournement_finit_au_trait_par_defaut():
     fin3 = Fin("contournement", Faux(), 3.0)
     fin3._contourne = True
     assert any(fin3.verifier(30, 0.1) for _ in range(40))
+
+
+def test_rattrapage_robot_attend_a_l_arret_avant_de_reculer():
+    """3 déc. : sur le robot, la pause avant la marche arrière compte une fois arrêté (bille), pas pendant le freinage."""
+    c = creer_controleur("ligne")
+    r = c.rattrapage
+    assert r.pause_a_l_arret
+    r.demarrer(1.0)
+    sondes = [0, 0, 0, 0, 0]
+    # freinage plus long que pause_s : pas de recul tant qu'on n'a pas été arrêté pendant pause_s
+    t = 0.0
+    while t < r.pause_s + 0.2:
+        r.calculer(sondes, 0.0, 0, 50.0, t, 0.05)
+        t += 0.05
+    assert not r._recule
+    arret = 0.0
+    while not r._recule:
+        r.calculer(sondes, 0.0, 0, 0.0, t, 0.05)
+        t += 0.05
+        arret += 0.05
+    assert arret >= r.pause_s - 1e-9

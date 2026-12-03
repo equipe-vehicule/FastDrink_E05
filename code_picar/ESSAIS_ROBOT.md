@@ -927,6 +927,20 @@ table ne dégrade pas le suivi en virage.
    `010046`, `010128`, `contournement --d-arret 100 --d-recul 150`) :** `ARRIVEE` 3/3 (23,1, 22,5 et 23,0 s), sans
    rattrapage ; recul de 150 mm à l'odométrie aux 3 essais ; distance filtrée au début de DECISION : 134, 127 et
    121 mm. Bille gardée 3/3 (Mehdi). **Fin au trait par défaut validée sur le robot.**
+   **Suivi de ligne, piste de Mehdi avec virages (3 déc., 01:18-01:21 ; journaux `ligne_20261203_011822`, `011945`,
+   `012042`, `ligne`) :** `ARRIVEE` 3/3 (32,6, 30,7 et 28,5 s). Bille tombée 2/3 (Mehdi) : au 1er virage (essai 1) et
+   au 2e virage (essai 3). Rattrapages : 3, 2 et 1. Les deux chutes tombent sur un virage où le robot, servo en butée
+   (135° ou 45°), perd la ligne puis fait un rattrapage (arrêt, puis recul braqué) ; à l'essai 3, le 1er virage passé
+   sans rattrapage n'a pas fait tomber la bille. Accélération maximale d'après l'odométrie : environ 275 mm/s² en SUIVI,
+   environ 640 mm/s² en RATTRAPAGE (changement de sens et passage de la zone morte du moteur, deux fois). **HYPOTHÈSE** :
+   la bille tombe au rattrapage ; elle ne l'a pas fait à tous les rattrapages (essai 2 : 2 rattrapages sans chute).
+   Rayon des virages de cette piste non mesuré.
+   Constat : la pause de 0,3 s avant la marche arrière (`rattrapage:pause_s`) comptait depuis le début de la
+   manœuvre, donc pendant le freinage ; dans les journaux, la commande passe de 0 à -12 en 0,18 s (pas de vraie
+   pause). **Correction (robot seulement)** : `pause_a_l_arret` dans `rattrapage.py`, activé dans `boucle.py` ; la
+   pause compte une fois arrêté (+0,3 s par rattrapage au plus). Vitesse de 150 mm/s, arrêt et contournement
+   inchangés ; simulation inchangée (tests de rejeu). Test : `test_rattrapage_robot_attend_a_l_arret_avant_de_reculer`.
+   À valider sur le robot.
 
 100 et 150 mm sont des **valeurs de test** : mettre celles du professeur.
 Autres options : `--duree 20`, `--reglage module:cle=valeur`, `--sans-attente` (voir `python3 conduire.py -h`).

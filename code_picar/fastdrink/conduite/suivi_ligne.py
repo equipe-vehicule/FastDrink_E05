@@ -98,6 +98,12 @@ class SuiviLigne:
         ## contournement_20261203_043643, 23,88 s : sondes 11110 pendant un tour, position -9,5 mm, servo à 62° (-26°)
         ## pendant 0,06 s, bille projetée vers l'avant de la cuvette. Le suivi normal n'allume jamais plus de 3 sondes.
         self.cap_sur_quatre_sondes = False
+        ## Robot seulement (3 déc., accord de Mehdi ; mis à 12 par conduire.py, 19 = valeur d'origine de la simulation) :
+        ## écart (mm) à partir duquel une lecture compte « en virage » pour maintien_virage_s. Journal
+        ## ligne_20261203_055358, 8,0 à 8,8 s : entrée de virage avec la ligne entre les sondes 2 et 3 (~15 mm), maintien
+        ## jamais déclenché, commande 31 -> 26 -> 30 -> 22 -> 18 % (yo-yo) et bille tombée. HYPOTHÈSE : en ligne droite
+        ## l'écart reste sous ~8 mm (servo à ±14° au plus), donc 12 mm ne freine pas en ligne droite ; à vérifier.
+        self.seuil_maintien_virage_mm = 19.0
 
         ## Robot seulement (pas dans la simulation, où les sondes valent 0 ou 1) : noirceur de chaque sonde
         ## (0 = fond, 1 = ruban), donnée à chaque pas par la boucle, et seuil sur la somme de deux sondes voisines
@@ -207,7 +213,7 @@ class SuiviLigne:
             self._erreur = e
             self.ligne = SuiviLigne.Ligne.VUE
         sortie = self._pid(e, dt)
-        if self.ligne != SuiviLigne.Ligne.VUE or gd.absf(self._erreur) >= 19.0:
+        if self.ligne != SuiviLigne.Ligne.VUE or gd.absf(self._erreur) >= self.seuil_maintien_virage_mm:
             self._t_hors_virage = 0.0
         else:
             self._t_hors_virage += dt

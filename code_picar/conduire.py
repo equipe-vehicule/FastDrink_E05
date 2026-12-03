@@ -99,6 +99,10 @@ CAP_SUR_QUATRE_SONDES = True
 # Arrêt gardé après le recul de dépassement (3 déc., journaux contournement_20261203_044425, 044531, 044630 : faux
 # écho à ~23 cm à chaque fin de recul, le robot repartait en avant ; décision de Mehdi).
 VERROU_ARRET_APRES_RECUL = True
+# Seuil du maintien de vitesse en virage abaissé de 19 à 12 mm (3 déc., journal ligne_20261203_055358 : entrée de
+# virage à ~15 mm, maintien jamais déclenché, vitesse en yo-yo et bille tombée ; décision de Mehdi). N'agit que si
+# suivi:maintien_virage_s > 0. HYPOTHÈSE non mesurée : pas de freinage en ligne droite (écart sous ~8 mm).
+SEUIL_MAINTIEN_VIRAGE_MM = 12.0
 COMMANDE_ROUES_LEVEES = 30     # commande basse, comme VITESSE_DEFAUT de mesures/commun.py (choix de prudence)
 
 
@@ -126,6 +130,8 @@ def lire_arguments(argv=None):
                     help="contournement fluide avec le retour prévu au départ (avant le 3 déc.)")
     ap.add_argument("--sans-cap-quatre-sondes", action="store_true",
                     help="suivi qui braque sur 4 sondes allumées (barre d'arrivée de biais ; avant le 3 déc.)")
+    ap.add_argument("--sans-seuil-maintien", action="store_true",
+                    help="maintien de vitesse en virage déclenché à 19 mm d'écart (avant le 3 déc. au matin)")
     ap.add_argument("--sans-verrou-arret", action="store_true",
                     help="arrêt qui peut reprendre après le recul de dépassement (avant le 3 déc.)")
     ap.add_argument("--sans-croisement", action="store_true",
@@ -158,6 +164,8 @@ def controleur_robot(args):
     c = creer_controleur(args.mode, args.d_arret, args.d_recul, reglages_essai(args), args.filtre, args.tau, *arriere)
     c.suivi.cap_sur_quatre_sondes = CAP_SUR_QUATRE_SONDES and not args.sans_cap_quatre_sondes
     c.arret.verrou_apres_recul = VERROU_ARRET_APRES_RECUL and not args.sans_verrou_arret
+    if not args.sans_seuil_maintien:
+        c.suivi.seuil_maintien_virage_mm = SEUIL_MAINTIEN_VIRAGE_MM
     if not args.sans_croisement:
         c.fluide.croisement_deg = CROISEMENT_DEG
         c.fluide.croisement_max_mm = CROISEMENT_MAX_MM

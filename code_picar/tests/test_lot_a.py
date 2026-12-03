@@ -195,6 +195,28 @@ def test_suivi_cap_sur_quatre_sondes():
     assert SuiviLigne().cap_sur_quatre_sondes is False        # inactif par défaut (simulation inchangée)
 
 
+def test_suivi_seuil_maintien_virage():
+    # Entrée de virage à ~15 mm (journal 055358, 3 déc.) : le maintien se déclenche à 12 mm, pas à 19 mm.
+    vitesses = {}
+    for seuil in (12.0, 19.0):
+        s = _suivi()
+        s.maintien_virage_s = 0.8
+        s.seuil_maintien_virage_mm = seuil
+        s.position_analogique = True                   # comme sur le robot (config.POSITION_ANALOGIQUE)
+        for _ in range(30):
+            s.calculer([0, 0, 1, 0, 0], 0.02)
+        s.noirceurs = [0.0, 0.8, 0.2, 0.0, 0.0]          # ligne à -15,2 mm (barycentre)
+        for _ in range(5):
+            s.calculer([0, 1, 1, 0, 0], 0.02)
+        s.noirceurs = None
+        for _ in range(10):                              # ligne recentrée depuis 0,2 s
+            r = s.calculer([0, 0, 1, 0, 0], 0.02)
+        vitesses[seuil] = r.y
+    assert vitesses[12.0] <= 20.0                        # vitesse de virage maintenue
+    assert vitesses[19.0] > 20.0                         # comportement d'origine : la vitesse remonte
+    assert SuiviLigne().seuil_maintien_virage_mm == 19.0  # 19 mm par défaut (simulation inchangée)
+
+
 def test_suivi_abandon():
     s = _suivi()
     s.calculer([0, 0, 1, 0, 0], 0.02)

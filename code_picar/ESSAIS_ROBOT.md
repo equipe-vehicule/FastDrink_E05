@@ -1078,6 +1078,21 @@ table ne dégrade pas le suivi en virage.
    d'arrêt). Distance avant du robot → boîte à `DECISION` (filtré - 30 mm) : 100 ; 201 et 207 ; 65 et 64 mm
    (cibles 100, 200, 70 ; ± 30). Recul selon l'odométrie : 150, 60, 60, 180, 180 mm (= consigne ; non mesuré à
    la règle). 050605 : sondes 00000 à la fin du recul de 180 mm, contournement et arrivée quand même réussis.
+   **Suivi de ligne avec virages, bille au rattrapage (3 déc., 05:11 à 05:13 UTC, commit 043ed5c ; `ligne`, journaux
+   `051123`, `051240`, `051324`) :** `ARRIVEE` 3/3, 2 rattrapages par essai (1er et 2e grand virage, ligne perdue
+   servo en butée). Bille tombée 2/3 (051240, 051324) au 1er virage, « dans deux sens différents » (Mehdi). Les
+   commandes du 1er rattrapage sont les mêmes aux 3 essais (freinage de 18 % à 0, pause, recul jusqu'à −26 %,
+   arrêt quand la ligne revient, reprise à 24 %) : le journal n'explique pas pourquoi la bille tombe ou non.
+   L'odométrie est estimée à partir des commandes (pas d'encodeur) : les accélérations ne sont pas mesurées.
+   **HYPOTHÈSE** : les à-coups du rattrapage, surtout la marche arrière rapide.
+   **Essai `--reglage rattrapage:vitesse_mm_s=70` (05:21 à 05:23 UTC ; journaux `052102`, `052254`) :** la
+   commande de recul reste à −19 % et le robot **ne bouge pas** (roues braquées ; Mehdi : « bloqué »). Le
+   rattrapage dure ~5 s et se termine par `distance_max_mm` (250 mm d'après l'odométrie, faux). En 052254, la ligne
+   est déjà sous la sonde 4 et le suivi la reprend ; en 052102, le suivi repart ligne perdue, braqué du côté
+   retenu, et la retrouve après 3,5 s. `ARRIVEE` 2/2, bille gardée 2/2, mais seulement parce que le robot n'a
+   pas reculé. **Non retenu** : −19 % ne suffit pas pour reculer roues braquées ; `rattrapage:vitesse_mm_s`
+   reste à 100 (−26 %). Bilan à 100 mm/s avec la pause à l'arrêt : bille gardée 7/9 (01:29 à 01:41, puis 05:11
+   à 05:13).
 
 100 et 150 mm sont des **valeurs de test** : mettre celles du professeur.
 Autres options : `--duree 20`, `--reglage module:cle=valeur`, `--sans-attente` (voir `python3 conduire.py -h`).

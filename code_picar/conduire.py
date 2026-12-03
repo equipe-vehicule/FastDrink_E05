@@ -96,6 +96,9 @@ DEPASSEMENT_LIGNE_MM = 40.0
 # Cap gardé quand 4 sondes voisines voient la barre d'arrivée (3 déc., journal contournement_20261203_043643 : barre
 # abordée de biais, sondes 11110, coup de volant de 26° et bille projetée vers l'avant ; décision de Mehdi).
 CAP_SUR_QUATRE_SONDES = True
+# Arrêt gardé après le recul de dépassement (3 déc., journaux contournement_20261203_044425, 044531, 044630 : faux
+# écho à ~23 cm à chaque fin de recul, le robot repartait en avant ; décision de Mehdi).
+VERROU_ARRET_APRES_RECUL = True
 COMMANDE_ROUES_LEVEES = 30     # commande basse, comme VITESSE_DEFAUT de mesures/commun.py (choix de prudence)
 
 
@@ -123,6 +126,8 @@ def lire_arguments(argv=None):
                     help="contournement fluide avec le retour prévu au départ (avant le 3 déc.)")
     ap.add_argument("--sans-cap-quatre-sondes", action="store_true",
                     help="suivi qui braque sur 4 sondes allumées (barre d'arrivée de biais ; avant le 3 déc.)")
+    ap.add_argument("--sans-verrou-arret", action="store_true",
+                    help="arrêt qui peut reprendre après le recul de dépassement (avant le 3 déc.)")
     ap.add_argument("--sans-croisement", action="store_true",
                     help="contournement fluide sans croisement après le retour, puis SUIVI (avant le 2 déc. au soir)")
     ap.add_argument("--sans-attente", action="store_true", help="ne pas attendre Entrée avant de partir")
@@ -152,6 +157,7 @@ def controleur_robot(args):
     arriere = (None, None) if args.table_avant_seule else (TABLE_ARRIERE_ROBOT, RETARD_DEPART_ARRIERE_S)
     c = creer_controleur(args.mode, args.d_arret, args.d_recul, reglages_essai(args), args.filtre, args.tau, *arriere)
     c.suivi.cap_sur_quatre_sondes = CAP_SUR_QUATRE_SONDES and not args.sans_cap_quatre_sondes
+    c.arret.verrou_apres_recul = VERROU_ARRET_APRES_RECUL and not args.sans_verrou_arret
     if not args.sans_croisement:
         c.fluide.croisement_deg = CROISEMENT_DEG
         c.fluide.croisement_max_mm = CROISEMENT_MAX_MM

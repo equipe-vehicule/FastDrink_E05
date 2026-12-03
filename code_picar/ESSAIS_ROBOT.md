@@ -1052,6 +1052,20 @@ table ne dégrade pas le suivi en virage.
    comportement : `--sans-cap-quatre-sondes`. Test : `test_suivi_cap_sur_quatre_sondes` ; suite : 881 réussis.
    Risque (HYPOTHÈSE à vérifier) : un virage serré qui allume 4 sondes après une ligne droite garderait le cap
    un tour de trop ; à surveiller au S et au cercle de 120 mm.
+   **Essais 150/100 avec 84104ef (3 déc., 04:44 à 04:46 UTC ; 044425, 044531, 044630)** : `ARRIVEE` 3/3, bille
+   gardée 3/3 (Mehdi), aucun rattrapage. Barre d'arrivée abordée droite aux 3 essais (00100 puis 11111, servo à
+   88°) : la correction des 4 sondes n'a pas servi, elle reste à voir sur une arrivée de biais. Arrêt : plus petite
+   distance filtrée 165, 139 et 165 mm ; `DECISION` à 172, 170 et 170 mm. Toujours UN aller-retour avant la
+   décision : en reculant, l'écho brut saute à ~23 cm (044425 : 6,76 s ; 044531 : 7,66 s) et le robot
+   repart en avant. Distances à la règle non relevées.
+   Cause de l'aller-retour (même schéma aux 3 essais) : dépassement (165, 142, 168 mm filtrés < 165 = cible 180 -
+   15), recul doux, puis à la fin du recul l'écho brut saute de ~19 à ~23 cm en 0,18 s (> 250 mm/s, impossible
+   en reculant) ; le filtre suit (221-227 mm), restante 40 mm > hystérésis 15 mm, l'arrêt est relâché.
+   **Correction** (robot seulement, accord de Mehdi, 3 déc.) : `ArretObstacle.verrou_apres_recul` (inactif par
+   défaut, simulation inchangée), activé par `conduire.py` (`VERROU_ARRET_APRES_RECUL = True`) : après le recul
+   de dépassement, l'arrêt reste acquis jusqu'à DECISION ; un nouveau dépassement fait encore reculer. Retour en
+   arrière : `--sans-verrou-arret`. Test : `test_arret_verrou_apres_recul` ; suite : 882 réussis. Le dépassement
+   à l'approche (fausse remontée) n'est pas traité.
 
 100 et 150 mm sont des **valeurs de test** : mettre celles du professeur.
 Autres options : `--duree 20`, `--reglage module:cle=valeur`, `--sans-attente` (voir `python3 conduire.py -h`).

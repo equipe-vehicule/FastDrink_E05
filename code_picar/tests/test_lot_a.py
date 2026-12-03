@@ -245,6 +245,24 @@ def test_arret_obstacle_trop_pres_recule():
     assert b.limiter(90.0, 50.0, 100.0) == 0.0                        # recul interdit : seulement l'arrêt
 
 
+def test_arret_verrou_apres_recul():
+    # Faux écho à ~23 cm à la fin du recul (journaux 044425, 044531, 044630, 3 déc.) : restante = 40 > hystérésis.
+    for verrou in (True, False):
+        a = ArretObstacle(_robot())
+        a.recul_autorise, a.seuil_recul_mm, a.vitesse_recul_mm_s = True, 15.0, 8.0
+        a.hysteresis_mm = 15.0
+        a.verrou_apres_recul = verrou
+        assert a.limiter(90.0, 50.0, 100.0) == -8.0                   # dépassement : recul
+        assert a.limiter(110.0, 50.0, 100.0) == 0.0 and a.arrete      # fin du recul
+        v = a.limiter(150.0, 50.0, 100.0)                             # faux écho plus loin
+        assert (v == 0.0 and a.arrete) if verrou else (v > 0.0 and not a.arrete)
+        if verrou:
+            assert a.limiter(80.0, 50.0, 100.0) == -8.0               # un vrai dépassement fait encore reculer
+            a.relacher()
+            assert a.limiter(150.0, 50.0, 100.0) > 0.0                # relâché : le verrou est levé
+    assert ArretObstacle(_robot()).verrou_apres_recul is False         # inactif par défaut (simulation inchangée)
+
+
 # ----- RepriseDouce ----------------------------------------------------------------------------------------------
 
 def test_reprise_douce():

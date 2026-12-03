@@ -235,9 +235,9 @@ def test_croisement_apres_le_fluide():
     --sans-croisement) garde l'ancien comportement (2 déc., journal contournement_20261202_220117)."""
     sim = creer_controleur("contournement")
     assert sim.fluide.croisement_deg == 0.0 and not sim.retrouver_apres_fluide
-    sans = conduire.controleur_robot(conduire.lire_arguments(["contournement", "--sans-croisement"]))
+    sans = conduire.controleur_robot(conduire.lire_arguments(["contournement", "--contournement", "fluide", "--sans-croisement"]))
     assert sans.fluide.croisement_deg == 0.0 and not sans.retrouver_apres_fluide
-    c = conduire.controleur_robot(conduire.lire_arguments(["contournement", "--sans-retour-recalcule",
+    c = conduire.controleur_robot(conduire.lire_arguments(["contournement", "--contournement", "fluide", "--sans-retour-recalcule",
                                                            "--sans-retour-serre"]))
     assert c.fluide.croisement_deg == conduire.CROISEMENT_DEG and c.retrouver_apres_fluide
     assert not c.fluide.retour_depuis_odometrie and c.fluide.depassement_ligne_mm == 0.0
@@ -290,7 +290,7 @@ def test_retour_recalcule_depuis_l_odometrie():
     du même côté (3 déc., journaux contournement_20261203_022349 à 022716). Simulation : inchangée."""
     sim = creer_controleur("contournement")
     assert not sim.fluide.retour_depuis_odometrie and sim.fluide.depassement_ligne_mm == 0.0
-    c = conduire.controleur_robot(conduire.lire_arguments(["contournement", "--sans-retour-serre"]))
+    c = conduire.controleur_robot(conduire.lire_arguments(["contournement", "--contournement", "fluide", "--sans-retour-serre"]))
     f = c.fluide
     assert f.retour_depuis_odometrie and f.depassement_ligne_mm == conduire.DEPASSEMENT_LIGNE_MM
     x_y3, x_min, vu_croisement = _rejouer_fluide(c, 70.0)
@@ -299,7 +299,7 @@ def test_retour_recalcule_depuis_l_odometrie():
     assert vu_croisement and f.fin_sans_ligne and f.e_reprise < 0.0  # ligne cherchée plus loin, du même côté
     assert x_min <= -conduire.CROISEMENT_MAX_MM + 5.0             # jusqu'au maximum (au pas près)
     # Sortie sans dépassement : allongé seulement pour les DEPASSEMENT_LIGNE_MM (rayon du retour prévu gardé)
-    c2 = conduire.controleur_robot(conduire.lire_arguments(["contournement", "--sans-retour-serre"]))
+    c2 = conduire.controleur_robot(conduire.lire_arguments(["contournement", "--contournement", "fluide", "--sans-retour-serre"]))
     _rejouer_fluide(c2, 0.0)
     f2 = c2.fluide
     attendu = (5.77 * (f2.ecart_mm() + f2.depassement_ligne_mm) * f2._rayon_retour_mm()) ** 0.5
@@ -310,7 +310,7 @@ def test_retour_recalcule_depuis_l_odometrie():
 def test_option_depassement_ligne():
     """Robot : --depassement-ligne change le point visé au bout du S (3 déc., journal contournement_20261203_164552 :
     ligne décalée à gauche, S fini à côté). Sans l'option, le défaut reste DEPASSEMENT_LIGNE_MM."""
-    c = conduire.controleur_robot(conduire.lire_arguments(["contournement", "--depassement-ligne", "60",
+    c = conduire.controleur_robot(conduire.lire_arguments(["contournement", "--contournement", "fluide", "--depassement-ligne", "60",
                                                            "--sans-retour-serre"]))
     f = c.fluide
     assert f.depassement_ligne_mm == 60.0
@@ -318,7 +318,7 @@ def test_option_depassement_ligne():
     assert x_y3 == pytest.approx(-60.0, abs=25.0)
     assert f._rayon_retour_mm() >= 210.0                              # rayon gardé au-dessus du minimal du robot
     with pytest.raises(SystemExit):
-        conduire.controleur_robot(conduire.lire_arguments(["contournement", "--depassement-ligne", "0"]))
+        conduire.controleur_robot(conduire.lire_arguments(["contournement", "--contournement", "fluide", "--depassement-ligne", "0"]))
 
 
 def _sondes_sur_la_ligne(c):
@@ -343,16 +343,16 @@ def test_retour_serre_en_arcs():
     (piste de l'épreuve : 50 cm de ligne après la boîte, 3 déc. au soir). Simulation et --sans-retour-serre : retour
     en quintique, inchangé."""
     assert not creer_controleur("contournement").fluide.retour_serre
-    sans = conduire.controleur_robot(conduire.lire_arguments(["contournement", "--sans-retour-serre"]))
+    sans = conduire.controleur_robot(conduire.lire_arguments(["contournement", "--contournement", "fluide", "--sans-retour-serre"]))
     assert not sans.fluide.retour_serre
-    c = conduire.controleur_robot(conduire.lire_arguments(["contournement"]))
+    c = conduire.controleur_robot(conduire.lire_arguments(["contournement", "--contournement", "fluide"]))
     f = c.fluide
     assert f.retour_serre and f.debut_retour_serre_mm == conduire.DEBUT_RETOUR_SERRE_MM
     # sondes sur la ligne bien plus tôt qu'avec la quintique (calcul du 3 déc. : ~+320 mm au lieu de ~+540 du centre)
     serre, quintique = _sondes_sur_la_ligne(c), _sondes_sur_la_ligne(sans)
     assert serre < quintique - 150.0
     # sans voir la ligne : arcs finis au-delà de la ligne, puis croisement du même côté (comme le retour recalculé)
-    c2 = conduire.controleur_robot(conduire.lire_arguments(["contournement"]))
+    c2 = conduire.controleur_robot(conduire.lire_arguments(["contournement", "--contournement", "fluide"]))
     x_y3, x_min, vu_croisement = _rejouer_fluide(c2, 0.0)
     assert c2.fluide.phase_arcs == 3
     assert x_y3 == pytest.approx(-conduire.DEPASSEMENT_LIGNE_MM, abs=50.0)
@@ -363,7 +363,7 @@ def test_retour_serre_en_arcs():
 
 def test_retour_serre_rend_la_main_des_la_ligne_vue():
     """Robot : le PID reprend dès que les sondes voient la ligne pendant les arcs du retour serré."""
-    c = conduire.controleur_robot(conduire.lire_arguments(["contournement"]))
+    c = conduire.controleur_robot(conduire.lire_arguments(["contournement", "--contournement", "fluide"]))
     f, odo = c.fluide, c.odo
     assert f.choisir(250.0, 1)
     f.demarrer()
@@ -382,8 +382,8 @@ def test_retour_serre_rend_la_main_des_la_ligne_vue():
 def test_retour_recalcule_rend_la_main_des_la_ligne_vue():
     """Robot : avec le retour recalculé, le PID reprend dès que les sondes voient la ligne pendant le retour, même
     avant y3 - reprise_avant_fin_mm (3 déc., journal contournement_20261203_025041). Reprise douce à 120°/s."""
-    assert conduire.reglages_essai(conduire.lire_arguments(["contournement"]))["reprise:braquage_max_deg_s"] == 120.0
-    c = conduire.controleur_robot(conduire.lire_arguments(["contournement", "--sans-retour-serre"]))
+    assert conduire.reglages_essai(conduire.lire_arguments(["contournement", "--contournement", "fluide"]))["reprise:braquage_max_deg_s"] == 120.0
+    c = conduire.controleur_robot(conduire.lire_arguments(["contournement", "--contournement", "fluide", "--sans-retour-serre"]))
     f, odo = c.fluide, c.odo
     assert f.choisir(250.0, 1)
     f.demarrer()
@@ -402,8 +402,8 @@ def test_retour_recalcule_rend_la_main_des_la_ligne_vue():
 def test_contournement_finit_au_trait_par_defaut():
     """Mode contournement : sans --apres, aucune fin au temps après la reprise de la ligne, seulement au trait de fin
     (ARRIVEE), comme le mode ligne (demande de Mehdi, 3 déc.). --apres et le mode arret gardent leur fin au temps."""
-    assert conduire.apres_s(conduire.lire_arguments(["contournement"])) is None
-    assert conduire.apres_s(conduire.lire_arguments(["contournement", "--apres", "3"])) == 3.0
+    assert conduire.apres_s(conduire.lire_arguments(["contournement", "--contournement", "fluide"])) is None
+    assert conduire.apres_s(conduire.lire_arguments(["contournement", "--contournement", "fluide", "--apres", "3"])) == 3.0
     assert conduire.apres_s(conduire.lire_arguments(["arret"])) == 3.0
     from fastdrink.robot.boucle import Fin
 
@@ -441,7 +441,7 @@ def test_rattrapage_robot_attend_a_l_arret_avant_de_reculer():
 
 def _sortie(argv, d=250.0):
     """Sortie du S sans voir la ligne : (x max, y où x atteint 90 % de l'écart, suite des (phase, angle))."""
-    c = conduire.controleur_robot(conduire.lire_arguments(["contournement"] + argv))
+    c = conduire.controleur_robot(conduire.lire_arguments(["contournement", "--contournement", "fluide"] + argv))
     f, odo = c.fluide, c.odo
     assert f.choisir(d, 1)
     f.demarrer()
@@ -464,20 +464,20 @@ def test_sortie_serree_options():
     """Robot : sortie du S en deux arcs (demande de Mehdi, 3 déc. : « tourner moins large, longer l'obstacle et revenir
     plus court »), réglable en ligne de commande. Simulation : inchangée (quintique)."""
     assert not creer_controleur("contournement").fluide.sortie_serree
-    f = conduire.controleur_robot(conduire.lire_arguments(["contournement"])).fluide
+    f = conduire.controleur_robot(conduire.lire_arguments(["contournement", "--contournement", "fluide"])).fluide
     assert f.sortie_serree == conduire.SORTIE_SERREE and f.braquage_sortie_deg == conduire.BRAQUAGE_SORTIE_DEG
     assert f.braquage_retour_deg == conduire.BRAQUAGE_RETOUR_DEG
     assert not conduire.controleur_robot(
-        conduire.lire_arguments(["contournement", "--sans-sortie-serree"])).fluide.sortie_serree
+        conduire.lire_arguments(["contournement", "--contournement", "fluide", "--sans-sortie-serree"])).fluide.sortie_serree
     f = conduire.controleur_robot(conduire.lire_arguments(
-        ["contournement", "--braquage-sortie", "30", "--braquage-retour", "35", "--debut-retour", "60"])).fluide
+        ["contournement", "--contournement", "fluide", "--braquage-sortie", "30", "--braquage-retour", "35", "--debut-retour", "60"])).fluide
     assert f.braquage_sortie_deg == 30.0 and f.braquage_retour_deg == 35.0 and f.debut_retour_serre_mm == 60.0
     assert f._angle_arcs(1) == 55.0 and f._angle_arcs(2) == 125.0
-    essai = conduire.reglages_essai(conduire.lire_arguments(["contournement", "--marge-laterale", "20"]))
+    essai = conduire.reglages_essai(conduire.lire_arguments(["contournement", "--contournement", "fluide", "--marge-laterale", "20"]))
     assert essai["fluide:marge_laterale_mm"] == 20.0
     for mauvais in (["--braquage-sortie", "50"], ["--braquage-retour", "5"], ["--marge-laterale", "-1"]):
         with pytest.raises(SystemExit):
-            conduire.controleur_robot(conduire.lire_arguments(["contournement"] + mauvais))
+            conduire.controleur_robot(conduire.lire_arguments(["contournement", "--contournement", "fluide"] + mauvais))
 
 
 def test_sortie_serree_longe_l_obstacle():
@@ -498,7 +498,7 @@ def test_sortie_serree_braquage_faible_finit_a_l_ecart():
     changement d'arc s'arrêtait à 5 s et plaçait le changement trop tard : sortie à ~210 mm au lieu de 150 et retour
     commencé ~330 mm après la face (journaux contournement_20261203_185954 et 190338, 3 déc. au soir). La sortie doit
     finir à l'écart et avant le début du retour."""
-    argv = ["contournement", "--d-arret", "100", "--marge-laterale", "20", "--debut-retour", "10",
+    argv = ["contournement", "--contournement", "fluide", "--d-arret", "100", "--marge-laterale", "20", "--debut-retour", "10",
             "--reglage", "fluide:vitesse_max_mm_s=80", "--braquage-sortie", "20", "--braquage-retour", "45"]
     c = conduire.controleur_robot(conduire.lire_arguments(argv))
     f, odo = c.fluide, c.odo
@@ -527,7 +527,7 @@ def test_sortie_serree_cap_limite():
     assert f.cap_sortie_max_rad == pytest.approx(math.radians(conduire.CAP_SORTIE_MAX_DEG))
     assert [p for p, _ in suite[:4]] == [1, 4, 2, 3] and suite[1] == (4, 90)
     assert f._ecart - 5.0 <= x_max <= f._ecart + 10.0
-    c = conduire.controleur_robot(conduire.lire_arguments(["contournement"]))
+    c = conduire.controleur_robot(conduire.lire_arguments(["contournement", "--contournement", "fluide"]))
     fl, odo = c.fluide, c.odo
     assert fl.choisir(250.0, 1)
     fl.demarrer()
@@ -541,4 +541,4 @@ def test_sortie_serree_cap_limite():
         odo.integrer(s.y, 0.02)
     assert cap_max < math.radians(conduire.CAP_SORTIE_MAX_DEG + 6.0)     # ~44-49 deg sans limite
     with pytest.raises(SystemExit):
-        conduire.controleur_robot(conduire.lire_arguments(["contournement", "--cap-sortie", "70"]))
+        conduire.controleur_robot(conduire.lire_arguments(["contournement", "--contournement", "fluide", "--cap-sortie", "70"]))

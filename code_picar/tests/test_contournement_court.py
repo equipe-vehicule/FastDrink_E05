@@ -1,0 +1,171 @@
+"""Tests du contournement court (fastdrink/conduite/contournement_court.py) et de son branchement dans conduire.py.
+
+Deux niveaux :
+- le module seul : refus trop près, plan qui finit sur la ligne, braquage continu ;
+- le contrôleur complet en boucle fermée dans un monde cinématique simple (ligne droite x = 0, une boîte centrée).
+  La « vérité » est la pose globale de l'odométrie du contrôleur : le test vérifie la logique et la géométrie,
+  pas le glissement réel des roues (HYPOTHÈSE du test, comme le banc de la simulation en modèle idéal).
+"""
+import math
+import os
+import sys
+
+import pytest
+
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
+
+import conduire  # noqa: E402
+from fastdrink.conduite.contournement_court import ContournementCourt  # noqa: E402
+
+
+def controleur(*options):
+    return conduire.controleur_robot(conduire.lire_arguments(["contournement", "--d-arret", "100", *options]))
+
+
+# ------------------------------------------------------------------------------------------------------------------
+# Module seul
+
+def test_branche_par_defaut_et_option_fluide():
+    c = controleur()
+    assert isinstance(c.fluide, ContournementCourt)
+    assert c.contournement_fluide
+    # recul réglé sur la distance demandée par le plan, sous la limite de 200 mm
+    k = c.fluide
+    assert c.epreuve.distance_arret_mm + c.epreuve.distance_recul_mm >= k.distance_min_mm()
+    assert c.epreuve.distance_recul_mm < 200.0
+    # l'ancien comportement reste disponible
+    assert not isinstance(controleur("--contournement", "fluide").fluide, ContournementCourt)
+
+
+def test_d_recul_impose_est_garde():
+    assert controleur("--d-recul", "150").epreuve.distance_recul_mm == 150.0
+
+
+def test_refus_trop_pres_et_accepte_a_d_min():
+    k = controleur().fluide
+    d_min = k.distance_min_mm()
+    assert d_min > 0.0
+    assert k.choisir(d_min, 1, 0.0, 0.0) not in (None, False)
+    assert k.choisir(d_min - 10.0, 1, 0.0, 0.0) in (None, False)
+    assert k.raison_refus
+
+
+@pytest.mark.parametrize("cote", [1, -1])
+def test_plan_finit_sur_la_ligne_et_braquage_continu(cote):
+    k = controleur().fluide
+    d = k.distance_min_mm() + 20.0
+    assert k.choisir(d, cote, 0.0, 0.0) not in (None, False)
+    poses = k._integrer(k._plan, 0.0, 0.0)
+    x, _, cap, _ = poses[-1]
+    assert abs(x) < 5.0 and abs(math.degrees(cap)) < 2.0
+    # braquage continu : jamais plus vite que le servo (vitesse_servo_deg_s) à la vitesse du contournement
+    pas_max = k._robot.vitesse_servo_deg_s / k.vitesse_mm_s * 5.0
+    precedent = k.braquage_a(0.0)
+    s = 5.0
+    while s <= k.longueur_mm():
+        b = k.braquage_a(s)
+        assert abs(b - precedent) <= pas_max + 1e-6
+        precedent = b
+        s += 5.0
+    assert abs(k.braquage_a(k.longueur_mm())) < 1e-6
+
+
+# ------------------------------------------------------------------------------------------------------------------
+# Boucle fermée
+
+DEMI_BANDE_MM = 9.0          # ruban de 18 mm (guide, section 1)
+BOITE_LARGEUR_MM = 80.0      # HYPOTHÈSE : boîte de Raspberry Pi vue de face (largeur par défaut du contournement court)
+BOITE_PROFONDEUR_MM = 80.0   # HYPOTHÈSE
+
+
+def coins_voiture(r, x, y, cap):
+    """Coins du rectangle de la voiture dans le repère global (avant = essieu + longueur_avant + ultrason_avant)."""
+    avant = r.longueur_avant_mm + r.ultrason_avant_mm
+    pts = []
+    for a in (avant, -r.arriere_voiture_mm):
+        for l in (-r.largeur_voiture_mm / 2.0, r.largeur_voiture_mm / 2.0):
+            pts.append((x + a * math.sin(cap) + l * math.cos(cap), y + a * math.cos(cap) - l * math.sin(cap)))
+    return pts
+
+
+def jeu_voiture_boite(r, x, y, cap, y_boite):
+    """Plus petite distance (approchée, points des bords échantillonnés) entre la voiture et la boîte ; < 0 = contact."""
+    avant = r.longueur_avant_mm + r.ultrason_avant_mm
+    demi = BOITE_LARGEUR_MM / 2.0
+    jeu = 1e9
+    # points du contour de la voiture contre la boîte
+    n = 20
+    for i in range(n + 1):
+        a = -r.arriere_voiture_mm + (avant + r.arriere_voiture_mm) * i / n
+        for l in (-r.largeur_voiture_mm / 2.0, r.largeur_voiture_mm / 2.0):
+            px = x + a * math.sin(cap) + l * math.cos(cap)
+            py = y + a * math.cos(cap) - l * math.sin(cap)
+            dx = max(abs(px) - demi, 0.0)
+            dy = max(y_boite - py, py - (y_boite + BOITE_PROFONDEUR_MM), 0.0)
+            dedans = abs(px) < demi and y_boite < py < y_boite + BOITE_PROFONDEUR_MM
+            jeu = min(jeu, -1.0 if dedans else math.hypot(dx, dy))
+    # coins de la boîte contre le rectangle de la voiture
+    for bx in (-demi, demi):
+        for by in (y_boite, y_boite + BOITE_PROFONDEUR_MM):
+            dx, dy = bx - x, by - y
+            fl = dx * math.cos(cap) - dy * math.sin(cap)     # latéral dans la voiture
+            fa = dx * math.sin(cap) + dy * math.cos(cap)     # le long de la voiture
+            if abs(fl) < r.largeur_voiture_mm / 2.0 and -r.arriere_voiture_mm < fa < avant:
+                jeu = -1.0
+    return jeu
+
+
+def sondes(r, x, y, cap):
+    out = []
+    for p in (-38.0, -19.0, 0.0, 19.0, 38.0):
+        sx = x + r.distance_sondes_mm * math.sin(cap) + p * math.cos(cap)
+        out.append(1 if abs(sx) < DEMI_BANDE_MM else 0)
+    return out
+
+
+def ultrason_cm(r, x, y, cap, y_boite):
+    """Lancer de rayon depuis l'ultrason ; renvoie la mesure brute (biais du capteur ajouté), -1 si rien."""
+    ux = x + r.longueur_avant_mm * math.sin(cap)
+    uy = y + r.longueur_avant_mm * math.cos(cap)
+    d = 0.0
+    while d < 3000.0:
+        px, py = ux + d * math.sin(cap), uy + d * math.cos(cap)
+        if abs(px) < BOITE_LARGEUR_MM / 2.0 and y_boite <= py <= y_boite + BOITE_PROFONDEUR_MM:
+            return (d + r.biais_ultrason_mm) / 10.0
+        d += 2.0
+    return -1.0
+
+
+def rouler(c, y_boite, duree_s=40.0):
+    r = c.robot
+    dt = 1.0 / r.frequence_controle_hz
+    etats, jeu_min, t, t_suivi_apres = [], 1e9, 0.0, 0.0
+    while t < duree_s:
+        o = c.odo
+        x, y, cap = o.x_global, o.y_global, o.cap_global
+        c.calculer(sondes(r, x, y, cap), ultrason_cm(r, x, y, cap, y_boite), dt, True)
+        e = c.etat_court()
+        if not etats or etats[-1] != e:
+            etats.append(e)
+        jeu_min = min(jeu_min, jeu_voiture_boite(r, o.x_global, o.y_global, o.cap_global, y_boite))
+        t += dt
+        if "CONTOURNEMENT_FLUIDE" in etats and e == "SUIVI":
+            t_suivi_apres += dt
+            if t_suivi_apres > 3.0:
+                break
+    return etats, jeu_min
+
+
+@pytest.mark.parametrize("options", [(), ("--transition", "0.15")])
+def test_boucle_fermee_contourne_sans_toucher_et_revient(options):
+    c = controleur(*options)
+    etats, jeu_min = rouler(c, y_boite=900.0)
+    o = c.odo
+    assert "RECUL_OBSTACLE" in etats
+    assert "CONTOURNEMENT_FLUIDE" in etats
+    assert "CONTOURNEMENT" not in etats          # pas de repli sur le contournement par phases
+    assert "RETROUVER" not in etats
+    assert etats[-1] == "SUIVI"
+    assert jeu_min >= 5.0, (etats, jeu_min)
+    assert abs(o.x_global) < 15.0 and abs(math.degrees(o.cap_global)) < 10.0
+    assert o.y_global > 900.0 + BOITE_PROFONDEUR_MM

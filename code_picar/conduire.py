@@ -13,9 +13,33 @@ import datetime
 import os
 import sys
 
+from fastdrink.conduite.contournement_court import ContournementCourt
 from fastdrink.robot.boucle import ENTETES, FILTRES, MODES, boucle, creer_controleur
 from fastdrink.robot.pilote import ouvrir_pilote
 from fastdrink.robot.sondes import Etalonnage
+
+# =====================================================================================================================
+# CONTOURNEMENT COURT : RÉGLAGES MODIFIABLES SUR PLACE (3 déc. au soir, demande de Mehdi : contournement le plus court
+# et le plus rapide possible, la place sera plus petite le jour J). Chaque valeur a aussi son option, pour un essai
+# sans modifier ce fichier (entre parenthèses). Le trajet prévu est affiché au départ. Voir ESSAIS_ROBOT.md.
+#   CONTOURNEMENT          "court" (nouveau) ou "fluide" (celui de l'épreuve du 3 déc.)           (--contournement)
+#   COURT_JEU_MM           espace voulu entre la voiture et la boîte, EN PLUS des 10 mm de
+#                          tolérance de centrage ; plus petit = passe plus près                    (--jeu)
+#   COURT_LARGEUR_BOITE_MM largeur de boîte prise pour le calcul                                   (--largeur-boite)
+#   COURT_VITESSE_MM_S     vitesse pendant le contournement                                        (--vitesse-contour)
+#   COURT_TRANSITION_S     durée d'un passage du braquage de 0 à la butée ; plus grand = plus doux
+#                          mais manœuvre plus longue                                               (--transition)
+#   braquages              45 = butée = manœuvre la plus courte          (--braquage-sortie, --braquage-retour)
+#   COURT_RECUL_MARGE_MM   recul ajouté au recul calculé (arrêt imprécis)                          (--d-recul le remplace)
+# HYPOTHÈSES non mesurées (calcul sur le modèle du robot, 3 déc.) : boîte 80 mm (boîte d'essai de Mehdi ; boîte du
+# professeur mesurée à 75 mm le 19 nov. ; annoncée 100 mm le 12 nov. : --largeur-boite 100 pour la prendre large) ;
+# jeu 10 mm ; 150 mm/s (vitesse où la bille tient en suivi, 2 déc.) ; transition 0,3 s.
+CONTOURNEMENT = "court"
+COURT_JEU_MM = 10.0
+COURT_LARGEUR_BOITE_MM = 80.0
+COURT_VITESSE_MM_S = 150.0
+COURT_TRANSITION_S = 0.3
+COURT_RECUL_MARGE_MM = 10.0
 
 DOSSIER_JOURNAUX = os.path.join(os.path.dirname(os.path.abspath(__file__)), "journaux")
 # Filtre de l'ultrason sur le robot : FiltreFinal (décision de Mehdi du 1er déc., ESSAIS_ROBOT.md ; validé à l'arrêt
@@ -200,6 +224,18 @@ def lire_arguments(argv=None):
                     help="arrêt qui peut reprendre après le recul de dépassement (avant le 3 déc.)")
     ap.add_argument("--sans-croisement", action="store_true",
                     help="contournement fluide sans croisement après le retour, puis SUIVI (avant le 2 déc. au soir)")
+    ap.add_argument("--contournement", choices=("court", "fluide"), default=CONTOURNEMENT,
+                    help="court (défaut %s) : le plus petit possible ; fluide : celui de l'épreuve du 3 déc." % CONTOURNEMENT)
+    ap.add_argument("--jeu", type=float, default=COURT_JEU_MM, metavar="MM",
+                    help="contournement court : espace entre la voiture et la boîte, en plus de 10 mm de tolérance "
+                         "(défaut %.0f)" % COURT_JEU_MM)
+    ap.add_argument("--largeur-boite", type=float, default=COURT_LARGEUR_BOITE_MM, metavar="MM",
+                    help="contournement court : largeur de la boîte (défaut %.0f)" % COURT_LARGEUR_BOITE_MM)
+    ap.add_argument("--vitesse-contour", type=float, default=COURT_VITESSE_MM_S, metavar="MM_S",
+                    help="contournement court : vitesse (défaut %.0f)" % COURT_VITESSE_MM_S)
+    ap.add_argument("--transition", type=float, default=COURT_TRANSITION_S, metavar="S",
+                    help="contournement court : durée d'un passage du braquage de 0 à la butée (défaut %.2f ; plus "
+                         "grand = plus doux, plus long)" % COURT_TRANSITION_S)
     ap.add_argument("--sans-attente", action="store_true", help="ne pas attendre Entrée avant de partir")
     return ap.parse_args(argv)
 
@@ -256,7 +292,35 @@ def controleur_robot(args):
         if not 0.0 <= args.cap_sortie <= 60.0:
             raise SystemExit("--cap-sortie doit être entre 0 et 60")
         c.fluide.cap_sortie_max_rad = math.radians(args.cap_sortie)
+    if args.contournement == "court":
+        regler_court(c, args)
     return c
+
+
+def regler_court(c, args):
+    """Remplace le contournement fluide par le contournement court (même place dans le Controleur) et règle le recul
+    sur la distance qu'il demande, sauf si --d-recul est donné."""
+    if args.jeu < 0.0 or args.largeur_boite <= 0.0 or args.vitesse_contour <= 0.0 or args.transition < 0.0:
+        raise SystemExit("--jeu >= 0, --largeur-boite > 0, --vitesse-contour > 0 et --transition >= 0")
+    c.epreuve.largeur_obstacle_mm = args.largeur_boite
+    k = ContournementCourt(c.robot, c.odo, c.epreuve)
+    k.jeu_mm = args.jeu
+    k.vitesse_mm_s = args.vitesse_contour
+    k.transition_s = args.transition
+    k.braquage_sortie_deg = args.braquage_sortie
+    k.braquage_retour_deg = args.braquage_retour
+    c.fluide = k
+    c.contournement_fluide = True
+    d_min = k.distance_min_mm()
+    if d_min < 0.0:
+        raise SystemExit("Contournement court impossible avec ces réglages (%s)" % k.raison_refus)
+    if args.d_recul is None:
+        recul = max(0.0, d_min - c.epreuve.distance_arret_mm) + COURT_RECUL_MARGE_MM
+        if recul >= c.epreuve.RECUL_MAX_MM:
+            raise SystemExit("Contournement court : il faudrait reculer de %.0f mm (200 au plus) ; augmenter --d-arret, "
+                             "--transition plus petit ou --braquage-sortie plus grand" % recul)
+        c.epreuve.distance_recul_mm = recul
+    return k
 
 
 def apres_s(args):
@@ -283,6 +347,8 @@ def main(argv=None):
     print("Marche arrière : table %s ; retard au départ %.2f s"
           % ("mesurée le 2 déc." if controleur.robot.table_vitesse_arriere_mm_s else "de la marche avant",
              controleur.robot.retard_depart_arriere_s))
+    if isinstance(controleur.fluide, ContournementCourt):
+        print(controleur.fluide.resume(e.distance_arret_mm + e.distance_recul_mm))
     try:
         with ouvrir_pilote(commande_max) as pilote, open(chemin, "w", newline="", encoding="utf-8") as f:
             f.write("# %s\n" % " ".join(argv if argv is not None else sys.argv[1:]))

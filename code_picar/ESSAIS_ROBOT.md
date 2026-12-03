@@ -1246,9 +1246,105 @@ redressement. C'est la géométrie de deux arcs seuls : pour 75 mm de côté par
 - Place nécessaire (calcul PC, d = distance lue au début du contournement ; sur le robot d ≈ 280-300) : braquage 20 refusé sous ~350 mm (repli en quintique, rayon 190) ; 25 passe dès 300 ; 30 dès 280. HYPOTHÈSE à valider sur le robot.
 - Braquage 10 (190052 à 190844) : arcs et quintique refusés, contournement par phases.
 
+**Essai 191706 (3 déc. au soir, `--braquage-sortie 30`, sinon comme ci-dessus) : meilleur essai jusqu'ici, ARRIVEE.**
+Sortie finie à x = 159 mm (y = 712), puis ligne droite jusqu'à y = 820 (1,4 s, ~110 mm) avant le retour. Mehdi : réduire
+cette ligne droite. Elle vient de la vérification de contact : boîte prise à 100 × 80 mm, élargie de 10 mm (centrage)
+et de `marge_obstacle_mm` = 20 mm ; avec `--marge-laterale 20`, le flanc de la voiture est à 0,5 mm de cette boîte
+élargie, donc le retour ne peut pas commencer avant que l'arrière l'ait dépassée (`--debut-retour` 0 ou moins refusé).
+Calcul PC (d = 280 / 300 mm) avec `--reglage fluide:marge_obstacle_mm=10` :
+
+| `--debut-retour` | Ligne droite (mm) | Retour commencé après la face (mm) |
+|---|---|---|
+| 10 (actuel, marge 20) | 101 / 120 | 91 |
+| 0 | 90 / 110 | 80 |
+| -20 | 70 / 90 | 61 |
+| -40 | 50 / 70 | 40 |
+
+Avec la marge à 10 mm, le flanc reste à ~10 mm de la boîte élargie dans le calcul, soit ~40 mm de la boîte d'essai
+réelle (80 mm de large) si elle est centrée. Aucune modification du code. HYPOTHÈSE à valider sur le robot.
+
+**Épreuve du 3 déc. (journaux 192139 à 192918) : contournement réussi, 10 essais sur 11 à l'ARRIVEE.**
+Options : `--d-arret 100 --marge-laterale 20 --braquage-sortie 30 --braquage-retour 45`, `fluide:vitesse_max_mm_s=80`,
+`fluide:marge_obstacle_mm=10` (sauf 192139), `--debut-retour` 0, -20, -40 puis -60 (192424), puis -40 pour le reste.
+Tous les contournements sont en S (CONTOURNEMENT_FLUIDE), aucun par phases ; durée 8,7 à 10,1 s. 192548 : arrêt à
+0,7 s (ARRIVEE au départ, sondes 11111).
+
+- **Départ à gauche (192831)** : le côté est celui de l'intérieur du virage quand le braquage moyen du suivi (moyenne
+  glissante de 0,5 s) atteint `contournement:seuil_virage_deg` = 8° (`controleur._cote_contournement`). Juste avant
+  l'arrêt, le servo est allé à 135 puis à 52-55° (ligne perdue, puis retrouvée à gauche) : braquage moyen recalculé
+  ≈ −8°, donc gauche, alors que la ligne était droite. Les autres essais : +4,5° au plus, donc droite (côté par défaut).
+- **Oscillations du suivi** : les seuils des sondes déduits du journal (passage 0/1 vers 72 à 90) sont les mêmes que
+  ceux de l'essai 191706 sur l'autre sol (fond ~110), alors que le fond de l'épreuve vaut ~210 à 245 et le ruban ~20.
+  HYPOTHÈSE : l'étalonnage n'a pas été refait sur ce sol. Effets : une sonde ne voit le ruban que s'il est presque
+  centré dessous ; les noirceurs des voisines restent à 0 (bornées), donc la position analogique ne sert plus
+  (servo figé à 90 tant que 00100) ; le ruban passe plus souvent « entre les sondes » (00000 : 13 % du suivi), puis
+  PERDUE après 0,15 s, donc braquage maximal (125-135°) : coups de volant d'un bord à l'autre.
+
 100 et 150 mm sont des **valeurs de test** : mettre celles du professeur.
 Autres options : `--duree 20`, `--reglage module:cle=valeur`, `--sans-attente` (voir `python3 conduire.py -h`).
 Le mode `recul` s'arrête au début du contournement.
+
+## Contournement court (3 déc., après l'épreuve)
+
+Demande de Mehdi : le professeur a trouvé le contournement trop lent et trop long, et le jour de la compétition la
+place sera plus petite. Il faut donc la plus petite manœuvre possible, qui revient bien sur la ligne. La détection
+d'un 2e obstacle pendant le retour est mise de côté (décision de Mehdi).
+
+**Principe** (`fastdrink/conduite/contournement_court.py`, par défaut depuis `conduire.py`) :
+- deux S à braquage fixe : on sort à côté de la boîte, juste ce qu'il faut (décalage = demi-boîte + tolérance de
+  centrage 10 mm + jeu + demi-largeur de la voiture), puis on revient tout de suite ;
+- le retour commence avant d'avoir dépassé la boîte. La ligne droite entre les deux S est la plus courte qui ne touche
+  pas la boîte, vérifiée sur tout le contour de la voiture ;
+- le recul est calculé pour que le premier S passe à côté de la boîte (65 mm avec les réglages par défaut et
+  D_arret = 100) ;
+- le suivi de ligne reprend dès que la ligne est revue dans les 60 derniers mm.
+
+La ligne affichée au départ (« Contournement court : … ») donne le trajet, sa durée, la largeur occupée à côté de la
+ligne et où la voiture est droite sur la ligne.
+
+**Pourquoi 45°** : c'est le plus petit encombrement que le braquage permet (rayon ≈ 210 mm à 45° de servo). À 35°,
+le trajet passe de 841 à 901 mm. Enchaîner les arcs sans ligne droite ne raccourcit pas le trajet (calcul du 3 déc.).
+
+**Réglages sur place** (en haut de `conduire.py` pour changer le défaut ; ou en option, sans toucher au code) :
+
+| Option | Défaut | Effet | Source |
+|---|---|---|---|
+| `--contournement fluide` | `court` | revient à l'ancien contournement (S lent) | — |
+| `--jeu` | 10 mm | distance gardée avec la boîte | HYPOTHÈSE |
+| `--largeur-boite` | 80 mm | largeur de boîte prévue | HYPOTHÈSE (boîte de Pi ; 75 mm mesurés le 19 nov.) |
+| `--transition` | 0,3 s | temps pour passer de 0 à 45° (plus court = plus serré) | HYPOTHÈSE |
+| `--vitesse-contour` | 150 mm/s | vitesse pendant le contournement | HYPOTHÈSE |
+| `--braquage-sortie`, `--braquage-retour` | 45° | braquage des deux S | rayon minimal |
+| `--d-recul` | calculé | impose le recul (refus si le S ne passe plus) | — |
+
+Encombrement calculé (D_arret 100 mm, boîte de 80 mm de profondeur, HYPOTHÈSE) :
+
+| Réglage | Recul | Trajet | Largeur à côté de la ligne | Voiture droite après l'arrière de la boîte |
+|---|---|---|---|---|
+| défaut | 65 mm | 841 mm (5,6 s) | 279 mm | 557 mm |
+| `--transition 0.15` | 55 mm | 810 mm (5,4 s) | 280 mm | 534 mm |
+| `--jeu 5` | 65 mm | 828 mm | 274 mm | 548 mm |
+| `--largeur-boite 100` | 70 mm | 868 mm | 290 mm | 571 mm |
+| `--braquage-sortie 35 --braquage-retour 35` | 90 mm | 901 mm | 266 mm | 601 mm |
+
+À 30° de sortie, le recul nécessaire dépasse 200 mm : le programme refuse et dit quoi changer.
+
+**Vérification** (`tests/test_contournement_court.py`) : le module seul, puis le contrôleur complet en boucle fermée
+(ligne droite, boîte de 80 × 80 mm, vérité = odométrie, donc sans glissement des roues). Avec les réglages par défaut :
+arrêt, recul, contournement court, puis retour au suivi, sans repli ni RETROUVER. Le contournement dure 6,1 s sur 745 mm le
+long de la ligne, avec un jeu minimal de 24 mm et une fin à 0,5 mm de la ligne. 897 tests réussis.
+
+**Limite connue** : avec 15 à 20 cm entre deux boîtes, la voiture n'est pas encore revenue sur la ligne quand elle
+arrive à la deuxième (elle est droite environ 550 mm après la première boîte). Non traité, à la demande de Mehdi.
+
+Essais sur le robot, dans l'ordre :
+
+```
+python3 conduire.py contournement --d-arret 100
+python3 conduire.py contournement --d-arret 100 --transition 0.15
+python3 conduire.py contournement --d-arret 100 --largeur-boite 100
+python3 conduire.py contournement --d-arret 100 --contournement fluide
+```
 
 ## Quoi rapporter après chaque essai
 

@@ -923,6 +923,10 @@ table ne dégrade pas le suivi en virage.
    **Fin du mode `contournement` (3 déc., demande de Mehdi) :** au trait de fin (`ARRIVEE`) par défaut, comme le mode
    `ligne` ; `--apres N` n'est plus nécessaire (il garde la fin N s après la reprise de la ligne). Test :
    `test_contournement_finit_au_trait_par_defaut`.
+   **Fin au trait sans `--apres` (3 déc., 01:00-01:02, commit 1d4cb3e ; journaux `contournement_20261203_005953`,
+   `010046`, `010128`, `contournement --d-arret 100 --d-recul 150`) :** `ARRIVEE` 3/3 (23,1, 22,5 et 23,0 s), sans
+   rattrapage ; recul de 150 mm à l'odométrie aux 3 essais ; distance filtrée au début de DECISION : 134, 127 et
+   121 mm. Bille gardée 3/3 (Mehdi). **Fin au trait par défaut validée sur le robot.**
 
 100 et 150 mm sont des **valeurs de test** : mettre celles du professeur.
 Autres options : `--duree 20`, `--reglage module:cle=valeur`, `--sans-attente` (voir `python3 conduire.py -h`).

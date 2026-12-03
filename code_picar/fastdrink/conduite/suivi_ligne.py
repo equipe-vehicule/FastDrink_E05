@@ -92,6 +92,12 @@ class SuiviLigne:
         self.saut_max_mm = 0.0
         self.maintien_virage_s = 0.0
         self.arrivee = False
+        ## Robot seulement (3 déc., accord de Mehdi ; activé par conduire.py, faux dans la simulation) : 4 sondes voisines
+        ## allumées alors que la voiture suivait la ligne bien centrée depuis aligne_avant_arrivee_s = barre d'arrivée
+        ## abordée un peu de biais ; on garde le cap comme pour 5 sondes (sans compter pour l'ARRIVEE). Journal
+        ## contournement_20261203_043643, 23,88 s : sondes 11110 pendant un tour, position -9,5 mm, servo à 62° (-26°)
+        ## pendant 0,06 s, bille projetée vers l'avant de la cuvette. Le suivi normal n'allume jamais plus de 3 sondes.
+        self.cap_sur_quatre_sondes = False
 
         ## Robot seulement (pas dans la simulation, où les sondes valent 0 ou 1) : noirceur de chaque sonde
         ## (0 = fond, 1 = ruban), donnée à chaque pas par la boucle, et seuil sur la somme de deux sondes voisines
@@ -182,6 +188,9 @@ class SuiviLigne:
             if self._n_cinq >= self.pas_arrivee:
                 self.arrivee = True
             return self._derniere_sortie              # on garde le cap en attendant la confirmation
+        if (self.cap_sur_quatre_sondes and sondes.count(1) == 4 and gd.is_finite(e)
+                and self._t_aligne >= self.aligne_avant_arrivee_s):
+            return self._derniere_sortie              # barre d'arrivée abordée de biais (4 sondes voisines)
         self._n_cinq = 0
         if gd.is_nan(e):
             self._t_sans_ligne += dt

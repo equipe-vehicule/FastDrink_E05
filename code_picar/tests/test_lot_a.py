@@ -180,6 +180,21 @@ def test_suivi_arrivee_et_reinitialiser():
     assert s.ligne == SuiviLigne.Ligne.PERDUE and s.temps_sans_ligne() == 0.0
 
 
+def test_suivi_cap_sur_quatre_sondes():
+    # Barre d'arrivée abordée de biais (journal 043643, 3 déc.) : 4 sondes voisines après un suivi aligné.
+    for actif in (True, False):
+        s = _suivi()
+        s.cap_sur_quatre_sondes = actif
+        for _ in range(30):
+            avant = s.calculer([0, 0, 1, 0, 0], 0.02)
+        apres = s.calculer([1, 1, 1, 1, 0], 0.02)
+        if actif:
+            assert (apres.x, apres.y) == (avant.x, avant.y)   # cap gardé
+        else:
+            assert apres.x != avant.x                         # comportement d'origine : braquage
+    assert SuiviLigne().cap_sur_quatre_sondes is False        # inactif par défaut (simulation inchangée)
+
+
 def test_suivi_abandon():
     s = _suivi()
     s.calculer([0, 0, 1, 0, 0], 0.02)

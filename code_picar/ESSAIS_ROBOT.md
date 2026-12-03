@@ -1036,6 +1036,22 @@ table ne dégrade pas le suivi en virage.
    journaux : seules 3 séquences changent (041036 : 189 mm suivi dès 5,90 s au lieu de 168 mm à 6,08 s ; 041444 :
    recul ; 042051 : 572 au lieu de 654 mm à 3,1 s), toutes vers la mesure réelle. Tests : 880 réussis. À valider sur
    le robot : 150/100 trois fois (dépassement, allers-retours).
+   **Essais 150/100 avec f226d04 (3 déc., 04:34 à 04:37 UTC ; 043432, 043549, 043643)** : `ARRIVEE` 3/3, aucun
+   rattrapage, bille gardée 3/3 (Mehdi). Le saut de l'écho revient aux 3 essais (brut ~21,5 cm qui remonte à
+   22,5-22,8 cm) ; le filtre repart de la vraie mesure au 2e rejet (043643 : 177 mm à 6,03 s). Dépassement réduit :
+   plus petite distance filtrée 130, 151 et 148 mm (cible 180 ; avant : ~93-106 mm), puis recul de l'arrêt et UN
+   aller-retour au lieu de 2-3 (043549, 043643 : écho à ~23,5 cm vers 195 mm filtrés, le robot avance de nouveau).
+   Arrêt final 172-192 mm filtrés (dans ± 30 mm). Reste : pendant la fausse remontée, la commande remonte de 22 à
+   26-31 % (le filtre croit la boîte plus loin) ; c'est ce qui fait encore dépasser l'arrêt.
+   Coup de volant à la fin (Mehdi : bille qui touche l'avant de la cuvette) : 043643, 23,88 s, la barre d'arrivée
+   arrive un peu de biais (sondes 11110 pendant un tour, puis 11111). 4 sondes = position -9,5 mm, le PID braque à
+   62° (-26°) pendant 0,06 s, puis 88° à l'ARRIVEE. Les 5 sondes gardent le cap (`suivi_ligne.calculer`), pas 4.
+   **Correction** (robot seulement, accord de Mehdi, 3 déc.) : `SuiviLigne.cap_sur_quatre_sondes` (inactif par
+   défaut, la simulation ne change pas), activé par `conduire.py` (`CAP_SUR_QUATRE_SONDES = True`). Après un
+   suivi aligné (`aligne_avant_arrivee_s`), 4 sondes allumées gardent le cap comme 5. Pour revenir à l'ancien
+   comportement : `--sans-cap-quatre-sondes`. Test : `test_suivi_cap_sur_quatre_sondes` ; suite : 881 réussis.
+   Risque (HYPOTHÈSE à vérifier) : un virage serré qui allume 4 sondes après une ligne droite garderait le cap
+   un tour de trop ; à surveiller au S et au cercle de 120 mm.
 
 100 et 150 mm sont des **valeurs de test** : mettre celles du professeur.
 Autres options : `--duree 20`, `--reglage module:cle=valeur`, `--sans-attente` (voir `python3 conduire.py -h`).

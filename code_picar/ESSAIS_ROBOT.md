@@ -1129,6 +1129,26 @@ table ne dégrade pas le suivi en virage.
      pour un essai. Test : `test_reglages_valides_du_robot_par_defaut` ; 883 réussis. Restent : à-coups du servo
      (pas de 19 mm × kp 1,8), freinage plus doux (150 mm/s², en réserve).
 
+**Contournement sur la piste de Mehdi, ligne décalée à gauche après l'obstacle (3 déc., 16:39 à 17:10 UTC)** :
+`contournement --d-arret 100`, réglages par défaut (3f34631), puis `--depassement-ligne 80` (85c5c66).
+   - Selon Mehdi : bille restée tout le temps (ligne et contournement), avec 3f34631.
+   - **Défaut, 40 mm** (`163941`, `164232`, `164413`, `164552`) : `ARRIVEE` 4/4. En 163941 et 164552, le S dure
+     ~10 s. Rejoué (164552) : le S finit là où il vise (x = −38 mm pour −40, cap −7°), mais la vraie ligne est
+     plus à gauche (décalage de la piste + erreur d'odométrie, **HYPOTHÈSE** ~40 mm) ; le « braquage à droite » vu par
+     Mehdi est le redressement normal de la fin du S, puis le croisement à 20° trouve la ligne (sonde de gauche).
+     163941 : ligne perdue 3,9 s après la reprise, `ARRIVEE` douteuse (11111 de biais). `164325` : faux départ
+     (11111). `164334` : recul de 149 mm à l'odométrie mais ultrason resté à ~125 mm, `ARRET` sans contournement
+     (cause non confirmée).
+   - Resserrer le S ou braquer plus fort a été écarté : moins de 500 mm de retour mettrait le rayon sous le rayon
+     minimal du robot (~210 mm), et le S ne sature pas (70° au plus) ; c'est le point visé qui décide où il finit.
+   - **`--depassement-ligne 80`** (`170356` à `171017`, 8 essais) : la ligne est vue **pendant** le retour du S, encore
+     de biais (cap −30°), sans croisement ; S de 7,0 à 8,3 s (au lieu de ~10 s). `ARRIVEE` 6/8.
+     Anomalies attribuées par Mehdi à des passants : `170707` (sondes 11111 puis 11100 puis rien à 25,3 s en pleine
+     ligne, ultrason à ~1,4 m, rattrapage puis `ARRIVEE`) ; `170800` et `170840` : seconde `DECISION` sans obstacle
+     posé (170800 arrêté pendant le second S, 170840 `ARRIVEE`). `170458` : faux départ (11111). Bille non rapportée.
+   - **80 mm mis par défaut** (`DEPASSEMENT_LIGNE_MM`, accord de Mehdi, 3 déc.) ; `--depassement-ligne 40` redonne
+     l'ancien comportement.
+
 100 et 150 mm sont des **valeurs de test** : mettre celles du professeur.
 Autres options : `--duree 20`, `--reglage module:cle=valeur`, `--sans-attente` (voir `python3 conduire.py -h`).
 Le mode `recul` s'arrête au début du contournement.

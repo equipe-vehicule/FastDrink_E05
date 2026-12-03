@@ -307,11 +307,11 @@ def test_retour_recalcule_depuis_l_odometrie():
 def test_option_depassement_ligne():
     """Robot : --depassement-ligne change le point visé au bout du S (3 déc., journal contournement_20261203_164552 :
     ligne décalée à gauche, S fini à côté). Sans l'option, le défaut reste DEPASSEMENT_LIGNE_MM."""
-    c = conduire.controleur_robot(conduire.lire_arguments(["contournement", "--depassement-ligne", "80"]))
+    c = conduire.controleur_robot(conduire.lire_arguments(["contournement", "--depassement-ligne", "60"]))
     f = c.fluide
-    assert f.depassement_ligne_mm == 80.0
+    assert f.depassement_ligne_mm == 60.0
     x_y3, _, _ = _rejouer_fluide(c, 70.0)
-    assert x_y3 == pytest.approx(-80.0, abs=25.0)
+    assert x_y3 == pytest.approx(-60.0, abs=25.0)
     assert f._rayon_retour_mm() >= 210.0                              # rayon gardé au-dessus du minimal du robot
     with pytest.raises(SystemExit):
         conduire.controleur_robot(conduire.lire_arguments(["contournement", "--depassement-ligne", "0"]))

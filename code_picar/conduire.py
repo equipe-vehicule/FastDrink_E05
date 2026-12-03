@@ -109,8 +109,10 @@ CROISEMENT_MAX_MM = 150.0
 # à 022716 : longement à x = 170 à 228 mm pour ~155 prévus, S fini à côté de la ligne 4/5, puis croisement de biais et
 # rattrapage 3/5 ; décision de Mehdi). HYPOTHÈSE non mesurée : 40 mm au-delà de la ligne (erreur d'odométrie de
 # quelques centimètres, 022349). À valider sur le robot (contournement, bille).
+# 80 mm depuis le 3 déc. au soir (accord de Mehdi) : avec 40, ligne décalée à gauche, S fini à côté (164552) ; avec 80,
+# ligne vue pendant le retour du S, de biais, S de 7 à 8,3 s au lieu de ~10 (170356 à 171017). HYPOTHÈSE non mesurée.
 RETOUR_DEPUIS_ODOMETRIE = True
-DEPASSEMENT_LIGNE_MM = 40.0
+DEPASSEMENT_LIGNE_MM = 80.0
 # Cap gardé quand 4 sondes voisines voient la barre d'arrivée (3 déc., journal contournement_20261203_043643 : barre
 # abordée de biais, sondes 11110, coup de volant de 26° et bille projetée vers l'avant ; décision de Mehdi).
 CAP_SUR_QUATRE_SONDES = True

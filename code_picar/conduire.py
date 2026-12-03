@@ -37,8 +37,12 @@ from fastdrink.robot.sondes import Etalonnage
 CONTOURNEMENT = "court"
 COURT_JEU_MM = 10.0
 COURT_LARGEUR_BOITE_MM = 80.0
-COURT_VITESSE_MM_S = 150.0
-COURT_TRANSITION_S = 0.3
+# 110 mm/s et 0,5 s depuis le 3 déc. au soir, 3e série (150 et 0,3 avant ; --vitesse-contour 150 --transition 0.3
+# pour revenir) : bille « ric-rac » aux virages à gauche du S (220329 : servo 135 -> 45 en 0,6 s, ~150°/s, à 150 mm/s).
+# 0,5 s = ~90°/s ; rampes de 55 mm au lieu de 45 (S un peu plus long), recul 80 -> 85 mm. HYPOTHÈSES non mesurées
+# sur la bille.
+COURT_VITESSE_MM_S = 110.0
+COURT_TRANSITION_S = 0.5
 COURT_RECUL_MARGE_MM = 25.0   # 10 avant le 3 déc. au soir ; 25 = voiture arrêtée jusqu'à ~5° de biais (212138 : 3,7°)
 # Côté du contournement : toujours le même (demande de Mehdi après les essais du 3 déc. au soir : le journal
 # contournement_20261203_212053 est parti à gauche parce que la ligne s'était perdue juste avant l'arrêt et que le
@@ -186,7 +190,12 @@ SEUIL_MAINTIEN_VIRAGE_MM = 12.0
 SUIVI_DOUX = True
 SUIVI_DOUX_SEUIL_NOIRCEUR = 0.25     # une sonde à 25 % de noirceur suffit à voir la ligne (fond : sous ~0,1)
 SUIVI_DOUX_TAU_ERREUR_S = 0.1        # passe-bas sur l'écart (~2 pas de la boucle à 16,6 Hz)
-SUIVI_DOUX_ZONE_MORTE_MM = 4.0       # écart ignoré : alignement « pas au millimètre près » (ruban de 18 mm)
+# 8 mm depuis le 3 déc. au soir, 3e série (4 avant) : Mehdi ne veut corriger que les vrais virages ; dans un virage de
+# 120 mm l'écart dépasse vite 8 mm (test_virage_r120_passe_sans_saut_du_servo). HYPOTHÈSE à vérifier sur le robot.
+SUIVI_DOUX_ZONE_MORTE_MM = 8.0       # écart ignoré : alignement « pas au millimètre près » (ruban de 18 mm)
+# Ligne droite calme (3 déc. au soir, 3e série ; voir SuiviLigne.integrale_zone_morte) : terme I vidé dans la zone
+# morte. --suivi-ancien l'enlève aussi.
+SUIVI_DOUX_INTEGRALE_ZONE_MORTE = True
 SUIVI_DOUX_SERVO_DEG_S = 60.0        # comme la reprise douce (reprise:braquage_max_deg_s) ; 3,6° par pas
 SUIVI_DOUX_KD = 0.04                 # moitié de reglages_algorithmes.json (0,08) : la dérivée amplifiait le bruit
 COMMANDE_ROUES_LEVEES = 30     # commande basse, comme VITESSE_DEFAUT de mesures/commun.py (choix de prudence)
@@ -345,6 +354,7 @@ def regler_suivi_doux(c, args):
     c.suivi.cote_perte_brut = True
     c.suivi.constante_erreur_s = SUIVI_DOUX_TAU_ERREUR_S
     c.suivi.zone_morte_mm = SUIVI_DOUX_ZONE_MORTE_MM
+    c.suivi.integrale_zone_morte = SUIVI_DOUX_INTEGRALE_ZONE_MORTE
     c.braquage_max_suivi_deg_s = SUIVI_DOUX_SERVO_DEG_S
     if not any(r.startswith("suivi:kd=") for r in args.reglage):
         c.suivi.kd = SUIVI_DOUX_KD

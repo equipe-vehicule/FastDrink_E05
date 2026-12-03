@@ -1446,6 +1446,56 @@ python3 conduire.py contournement --d-arret 100 --suivi-ancien
 et reste-t-il assez centré pour l'arrêt devant l'obstacle. Si les virages deviennent difficiles :
 `--reglage suivi:kd=0.08` d'abord ; la limite du servo (60°/s) se change dans `SUIVI_DOUX_SERVO_DEG_S`.
 
+### Essais du 3 déc. au soir, 3e série : ligne droite et S (journaux contournement_20261203_220329, 220414, 220451)
+
+Étalonnage refait avant ces essais. **À refaire le jour de la compétition, sur la piste de l'épreuve** (`python3
+verifier_materiel.py etalonner`). Trois contournements courts avec la bille : la bille ne tombe pas, contournement
+fluide, retour sur la ligne doux. Remarques de Mehdi et constats dans les journaux :
+
+- **S** : bille stable au 1er virage (à droite), moins au 2e (à gauche, pour longer la boîte), encore moins au 3e
+  (à gauche, retour vers la ligne) : « ric-rac ». Journal 220329 : servo 135 -> 45 en 0,6 s (~150°/s) à 150 mm/s
+  (commande 32 %), puis 77 -> 45 en 0,24 s au retour ;
+- **ligne droite avant l'obstacle** : propre (servo à 90° la plupart du temps, une seule correction 90 -> 100 -> 91,
+  commande 24 à 26 %) ;
+- **après le S** : zigzags d'une période de ~1,4 s et vitesse de virage (commande 19 % ou moins) 50 à 72 % du temps.
+  Journal 220329, 15,3 à 16,3 s : servo gardé à 101° avec la ligne sous la sonde du centre : c'est le terme I du
+  PID, qui garde le braquage accumulé quand l'écart retombe dans la zone morte. Rejeu : les pas à vitesse lente
+  viennent d'écarts réels de 12 mm ou plus (maintien de virage), donc des zigzags, pas des passages entre deux sondes.
+
+### Corrections : ligne droite calme et S plus doux (3 déc. au soir, accord de Mehdi)
+
+| Changement | Valeur (HYPOTHÈSE) | Revenir à l'ancien |
+|---|---|---|
+| Zone morte du suivi : les petits écarts ne sont pas corrigés | 8 mm au lieu de 4 | `--suivi-ancien` (tout le suivi doux) ou `SUIVI_DOUX_ZONE_MORTE_MM` |
+| Terme I vidé quand l'écart est dans la zone morte (plus de braquage gardé ligne au centre) | oui | `--suivi-ancien` ou `SUIVI_DOUX_INTEGRALE_ZONE_MORTE` |
+| Contournement court plus lent | 110 mm/s au lieu de 150 | `--vitesse-contour 150` |
+| Rampes du servo plus lentes dans le S (~90°/s au lieu de ~150°/s) | 0,5 s au lieu de 0,3 | `--transition 0.3` |
+
+Code : `suivi_ligne.py` (`integrale_zone_morte`), `conduire.py` (`SUIVI_DOUX_ZONE_MORTE_MM`,
+`SUIVI_DOUX_INTEGRALE_ZONE_MORTE`, `COURT_VITESSE_MM_S`, `COURT_TRANSITION_S`). Le S garde le même plan (calculé en
+distance) ; ses rampes passent de 45 à 55 mm et le recul calculé de 80 à 85 mm (sous 200 mm, guide, section 1).
+
+Vérification sur PC :
+
+- virage de rayon 120 mm des deux côtés en boucle fermée : passé sans quitter SUIVI ni saut du servo ; écart maximal
+  46 mm au lieu de 43 ; même temps à vitesse lente. Ignorer les écarts de moins de 8 mm ne casse donc pas les virages
+  dans ce modèle ;
+- 2 nouveaux tests (terme I vidé, cas du journal 220329 ; réglages du contournement et retour à l'ancien), 921
+  réussis en tout ;
+- **limite** : le modèle cinématique du PC n'a ni retard du servo ni jeu, il ne reproduit pas les zigzags. L'effet
+  sur les zigzags et sur la bille dans le S est à vérifier sur le robot.
+
+Essais sur le robot (étalonnage d'abord) :
+
+```
+python3 conduire.py ligne
+python3 conduire.py contournement --d-arret 100
+python3 conduire.py contournement --d-arret 100 --vitesse-contour 150 --transition 0.3
+```
+
+À regarder : zigzags et freinages après le S ; bille aux 2e et 3e virages du S ; virages serrés de la piste toujours
+pris sans rattrapage ; robot assez centré pour l'arrêt devant l'obstacle.
+
 ## Quoi rapporter après chaque essai
 
 - La commande exacte, la ligne « Fin : … » (ou le message d'erreur) et le fichier `journaux/<mode>_<date>.csv`.

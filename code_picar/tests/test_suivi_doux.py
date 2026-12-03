@@ -38,6 +38,19 @@ def test_reglages_par_defaut_et_retour_a_l_ancien():
     assert a.suivi.constante_erreur_s == 0.0 and a.suivi.zone_morte_mm == 0.0
     assert a.braquage_max_suivi_deg_s == 0.0 and a.suivi.kd != conduire.SUIVI_DOUX_KD
     assert controleur("--reglage", "suivi:kd=0.1").suivi.kd == 0.1      # --reglage garde la priorité
+    assert c.suivi.integrale_zone_morte and not a.suivi.integrale_zone_morte
+
+
+def test_contournement_court_plus_doux_et_retour_a_l_ancien():
+    k = controleur_contournement()
+    assert (k.fluide.vitesse_mm_s, k.fluide.transition_s) == (110.0, 0.5)
+    assert k.epreuve.distance_recul_mm < 200.0                              # guide, section 1
+    a = controleur_contournement("--vitesse-contour", "150", "--transition", "0.3")
+    assert (a.fluide.vitesse_mm_s, a.fluide.transition_s) == (150.0, 0.3)
+
+
+def controleur_contournement(*options):
+    return conduire.controleur_robot(conduire.lire_arguments(["contournement", "--d-arret", "100", *options]))
 
 
 def pas(c, sondes, noirceurs, n=1):
@@ -102,6 +115,17 @@ def test_servo_limite_en_suivi():
     a = controleur("--suivi-ancien")
     pas(a, [0, 0, 1, 0, 0], CENTRE, 5)
     assert pas(a, [1, 0, 0, 0, 0], [1.0, 0.1, 0.0, 0.0, 0.0]) < 50  # avant : d'un coup
+
+
+def test_integrale_videe_quand_la_ligne_revient_au_centre():
+    """Journal 220329, 15,3 à 16,3 s : servo gardé à 101° avec la ligne au centre (terme I)."""
+    for options, garde in (((), False), (("--suivi-ancien",), True)):
+        c = controleur(*options)
+        c.braquage_max_suivi_deg_s = 0.0
+        pas(c, [0, 0, 1, 0, 0], CENTRE, 5)
+        pas(c, [0, 0, 1, 1, 0], [0.0, 0.0, 1.0, 1.0, 0.0], 15)          # ligne ~9,5 mm à droite pendant 0,9 s
+        angle = pas(c, [0, 0, 1, 0, 0], CENTRE, 5)
+        assert (abs(angle - 90) > 3) == garde
 
 
 def distance_piste(px, py, r_mm, cote):

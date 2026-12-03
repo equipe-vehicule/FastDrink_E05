@@ -131,6 +131,12 @@ class SuiviLigne:
         self.constante_erreur_s = 0.0
         self.zone_morte_mm = 0.0
         self._erreur_filtree = 0.0
+        ## Robot seulement, LIGNE DROITE CALME (3 déc. au soir, 3e série, accord de Mehdi ; réglé par conduire.py,
+        ## False = désactivé, comme la simulation) : terme I remis à zéro quand l'écart est dans la zone morte (ligne au
+        ## centre). Journal contournement_20261203_220329, 15,3 à 16,3 s : servo gardé à 101° plus d'une seconde avec la
+        ## ligne au centre (terme I accumulé), puis correction dans l'autre sens (période ~1,4 s) ; après le S, écart
+        ## de 12 mm ou plus, donc vitesse de virage, 50 à 72 % du temps (220329, 220414, 220451).
+        self.integrale_zone_morte = False
 
         ## Dernier écart non nul (mm) : sert à savoir de quel côté chercher la ligne quand on la perd.
         ## Mis à jour aussi par le recul et par la fin du contournement.
@@ -351,6 +357,8 @@ class SuiviLigne:
             # Terme I : remis à zéro quand la ligne change de côté (fin de courbe)
             if self._ligne_visible_avant and erreur * self._erreur_prec < 0.0:
                 self._integrale = 0.0
+            if self.integrale_zone_morte and self.zone_morte_mm > 0.0 and erreur == 0.0:
+                self._integrale = 0.0                 # ligne au centre : pas de braquage gardé
             self._integrale = gd.clampf(self._integrale + erreur * dt, -SuiviLigne.INTEGRALE_MAX, SuiviLigne.INTEGRALE_MAX)
 
             # Terme D (filtre, car les sondes 0/1 donnent des sauts d'erreur)

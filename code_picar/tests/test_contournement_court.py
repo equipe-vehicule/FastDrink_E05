@@ -16,6 +16,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
 import conduire  # noqa: E402
 from fastdrink.conduite.contournement_court import ContournementCourt  # noqa: E402
+from fastdrink.conduite.godot import Vec2  # noqa: E402
 
 
 def controleur(*options):
@@ -136,10 +137,13 @@ def ultrason_cm(r, x, y, cap, y_boite):
     return -1.0
 
 
-def rouler(c, y_boite, duree_s=40.0):
+def rouler(c, y_boite, duree_s=40.0, suivi_apres_s=8.0, x0=0.0, cap0=0.0):
+    """Roule jusqu'à suivi_apres_s secondes de SUIVI après le contournement. Retourne (états, jeu minimal,
+    dépassement maximal des sondes au-delà de la ligne, du côté opposé au contournement, après la manœuvre)."""
     r = c.robot
     dt = 1.0 / r.frequence_controle_hz
-    etats, jeu_min, t, t_suivi_apres = [], 1e9, 0.0, 0.0
+    c.odo.x_global, c.odo.cap_global = x0, cap0
+    etats, jeu_min, depassement, t, t_suivi_apres = [], 1e9, 0.0, 0.0, 0.0
     while t < duree_s:
         o = c.odo
         x, y, cap = o.x_global, o.y_global, o.cap_global
@@ -148,18 +152,21 @@ def rouler(c, y_boite, duree_s=40.0):
         if not etats or etats[-1] != e:
             etats.append(e)
         jeu_min = min(jeu_min, jeu_voiture_boite(r, o.x_global, o.y_global, o.cap_global, y_boite))
+        if "CONTOURNEMENT_FLUIDE" in etats and o.y_global > y_boite:
+            x_sondes = o.x_global + r.distance_sondes_mm * math.sin(o.cap_global)
+            depassement = max(depassement, -c.fluide.cote * x_sondes)
         t += dt
         if "CONTOURNEMENT_FLUIDE" in etats and e == "SUIVI":
             t_suivi_apres += dt
-            if t_suivi_apres > 3.0:
+            if t_suivi_apres > suivi_apres_s:
                 break
-    return etats, jeu_min
+    return etats, jeu_min, depassement
 
 
-@pytest.mark.parametrize("options", [(), ("--transition", "0.15")])
+@pytest.mark.parametrize("options", [(), ("--transition", "0.15"), ("--cote", "gauche")])
 def test_boucle_fermee_contourne_sans_toucher_et_revient(options):
     c = controleur(*options)
-    etats, jeu_min = rouler(c, y_boite=900.0)
+    etats, jeu_min, depassement = rouler(c, y_boite=900.0)
     o = c.odo
     assert "RECUL_OBSTACLE" in etats
     assert "CONTOURNEMENT_FLUIDE" in etats
@@ -167,5 +174,71 @@ def test_boucle_fermee_contourne_sans_toucher_et_revient(options):
     assert "RETROUVER" not in etats
     assert etats[-1] == "SUIVI"
     assert jeu_min >= 5.0, (etats, jeu_min)
+    # ligne vue au retour : le suivi reprend, l'avant ne passe presque pas de l'autre côté (81 mm avant le 3 déc. au soir)
+    assert depassement < 30.0, depassement
     assert abs(o.x_global) < 15.0 and abs(math.degrees(o.cap_global)) < 10.0
     assert o.y_global > 900.0 + BOITE_PROFONDEUR_MM
+
+
+def test_ancienne_reprise_finit_le_s():
+    """--sans-reprise-retour : comportement d'avant, le S de retour est fini (l'avant traverse la ligne)."""
+    etats, jeu_min, depassement = rouler(controleur("--sans-reprise-retour"), y_boite=900.0)
+    assert "CONTOURNEMENT_FLUIDE" in etats and etats[-1] == "SUIVI"
+    assert depassement > 50.0
+
+
+@pytest.mark.parametrize("cap0_deg", [-4.0, 4.0, -8.0])
+def test_boucle_fermee_depart_de_biais(cap0_deg):
+    """Voiture arrêtée de biais devant la boîte (journal 212138 : S refusé, repli sur le contournement par phases).
+    Le recul du test redresse la voiture : on la tourne donc de cap0_deg au moment où le contournement est lancé, et
+    le contrôleur reçoit la vraie pose (ligne x = 0)."""
+    c = controleur()
+    lancer = c._demarrer_contournement
+
+    def lancer_de_biais(d_mm):
+        c.odo.cap_global = math.radians(cap0_deg)
+        c._pose_par_rapport_a_la_ligne = lambda: Vec2(c.odo.x_global, c.odo.cap_global)
+        lancer(d_mm)
+
+    c._demarrer_contournement = lancer_de_biais
+    etats, jeu_min, _ = rouler(c, y_boite=900.0)
+    assert abs(c.fluide._cap0) > math.radians(3.0)          # le plan a bien été calculé de biais
+    assert "CONTOURNEMENT_FLUIDE" in etats and "CONTOURNEMENT" not in etats, etats
+    assert jeu_min >= 5.0, (etats, jeu_min)
+    assert etats[-1] == "SUIVI"
+    assert abs(c.odo.x_global) < 15.0
+
+
+# ------------------------------------------------------------------------------------------------------------------
+# Corrections du 3 déc. au soir
+
+@pytest.mark.parametrize("cap0", [-0.065, 0.065, -0.15, 0.15])
+def test_s_corrige_le_cap_de_depart(cap0):
+    k = controleur().fluide
+    d = k.distance_min_mm(0.0, cap0)
+    assert 0.0 < d <= 200.0
+    assert k.choisir(d + 10.0, 1, 0.0, cap0)
+    x, _, cap, _ = k._integrer(k._plan, k._x0, k._cap0)[-1]
+    assert abs(x) < 5.0 and abs(math.degrees(cap)) < 1.0
+
+
+def test_ancien_s_refuse_de_biais():
+    k = controleur("--sans-cap-depart").fluide
+    assert k.distance_min_mm(0.0, -0.065) < 0.0
+
+
+@pytest.mark.parametrize("option, cote, virage", [((), 1, False), (("--cote", "gauche"), -1, False),
+                                                 (("--cote", "virage"), None, True)])
+def test_cote_du_contournement(option, cote, virage):
+    c = controleur(*option)
+    assert c.contournement.cote_interieur_virage == virage
+    if cote is not None:
+        assert c.contournement.cote_par_defaut == cote
+        c._braquage_moyen = -30.0 * cote            # même en « virage » de l'autre côté : le côté reste fixe
+        assert c._cote_contournement() == cote
+
+
+def test_vitesse_recul():
+    assert controleur().recul.vitesse_recul_ligne_mm_s == 90.0
+    assert controleur("--vitesse-recul", "60").recul.vitesse_recul_ligne_mm_s == 60.0
+    assert controleur("--reglage", "recul:vitesse_recul_ligne_mm_s=70").recul.vitesse_recul_ligne_mm_s == 70.0

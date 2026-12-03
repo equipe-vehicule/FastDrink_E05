@@ -39,7 +39,18 @@ COURT_JEU_MM = 10.0
 COURT_LARGEUR_BOITE_MM = 80.0
 COURT_VITESSE_MM_S = 150.0
 COURT_TRANSITION_S = 0.3
-COURT_RECUL_MARGE_MM = 10.0
+COURT_RECUL_MARGE_MM = 25.0   # 10 avant le 3 déc. au soir ; 25 = voiture arrêtée jusqu'à ~5° de biais (212138 : 3,7°)
+# Côté du contournement : toujours le même (demande de Mehdi après les essais du 3 déc. au soir : le journal
+# contournement_20261203_212053 est parti à gauche parce que la ligne s'était perdue juste avant l'arrêt et que le
+# braquage moyen avait tourné à gauche). Les obstacles ne sont que sur des lignes droites et aucune direction n'est
+# imposée (réponses du professeur rapportées par Mehdi, ~19 nov.). « virage » = ancien choix (intérieur du virage
+# si braquage moyen >= 8°).                                                                              (--cote)
+COTE_CONTOURNEMENT = "droite"
+# Vitesse du recul en suivant la ligne. 60 mm/s (reglages_algorithmes.json) donne une commande de 18 à 19 % : le
+# moteur force sans tourner (journaux 212213 et 212318 du 3 déc. : ultrason figé à 13 cm puis arrêt de sécurité).
+# 90 mm/s donne environ 26 % (table arrière mesurée le 2 déc. : 25 % -> 85 mm/s). HYPOTHÈSE à vérifier.
+#                                                                                              (--vitesse-recul)
+VITESSE_RECUL_MM_S = 90.0
 
 DOSSIER_JOURNAUX = os.path.join(os.path.dirname(os.path.abspath(__file__)), "journaux")
 # Filtre de l'ultrason sur le robot : FiltreFinal (décision de Mehdi du 1er déc., ESSAIS_ROBOT.md ; validé à l'arrêt
@@ -236,6 +247,16 @@ def lire_arguments(argv=None):
     ap.add_argument("--transition", type=float, default=COURT_TRANSITION_S, metavar="S",
                     help="contournement court : durée d'un passage du braquage de 0 à la butée (défaut %.2f ; plus "
                          "grand = plus doux, plus long)" % COURT_TRANSITION_S)
+    ap.add_argument("--cote", choices=("droite", "gauche", "virage"), default=COTE_CONTOURNEMENT,
+                    help="côté du contournement (défaut %s ; virage = intérieur du virage selon le braquage moyen, "
+                         "avant le 3 déc. au soir)" % COTE_CONTOURNEMENT)
+    ap.add_argument("--vitesse-recul", type=float, default=VITESSE_RECUL_MM_S, metavar="MM_S",
+                    help="vitesse du recul en suivant la ligne (défaut %.0f ; 60 = avant le 3 déc. au soir)"
+                         % VITESSE_RECUL_MM_S)
+    ap.add_argument("--sans-cap-depart", action="store_true",
+                    help="contournement court : S de sortie symétrique, cap de départ ignoré (avant le 3 déc. au soir)")
+    ap.add_argument("--sans-reprise-retour", action="store_true",
+                    help="contournement court : S de retour fini même si la ligne est vue (avant le 3 déc. au soir)")
     ap.add_argument("--sans-attente", action="store_true", help="ne pas attendre Entrée avant de partir")
     return ap.parse_args(argv)
 
@@ -255,6 +276,9 @@ def reglages_essai(args):
                 essai[cle] = valeur
     if args.vitesse_max is not None:
         essai["suivi:vitesse_max_mm_s"] = args.vitesse_max
+    if args.vitesse_recul <= 0.0:
+        raise SystemExit("--vitesse-recul doit être > 0 mm/s")
+    essai.setdefault("recul:vitesse_recul_ligne_mm_s", args.vitesse_recul)   # --reglage garde la priorité
     if args.marge_laterale is not None:
         if args.marge_laterale < 0.0:
             raise SystemExit("--marge-laterale doit être >= 0 mm")
@@ -268,6 +292,9 @@ def controleur_robot(args):
     c = creer_controleur(args.mode, args.d_arret, args.d_recul, reglages_essai(args), args.filtre, args.tau, *arriere)
     c.suivi.cap_sur_quatre_sondes = CAP_SUR_QUATRE_SONDES and not args.sans_cap_quatre_sondes
     c.arret.verrou_apres_recul = VERROU_ARRET_APRES_RECUL and not args.sans_verrou_arret
+    c.contournement.cote_interieur_virage = args.cote == "virage"
+    if args.cote != "virage":
+        c.contournement.cote_par_defaut = 1 if args.cote == "droite" else -1
     if not args.sans_seuil_maintien:
         c.suivi.seuil_maintien_virage_mm = SEUIL_MAINTIEN_VIRAGE_MM
     if not args.sans_croisement:
@@ -309,6 +336,8 @@ def regler_court(c, args):
     k.transition_s = args.transition
     k.braquage_sortie_deg = args.braquage_sortie
     k.braquage_retour_deg = args.braquage_retour
+    k.corriger_cap_depart = not args.sans_cap_depart
+    k.reprise_au_retour = not args.sans_reprise_retour
     c.fluide = k
     c.contournement_fluide = True
     d_min = k.distance_min_mm()

@@ -42,6 +42,8 @@ class ContournementCourt:
         self.jeu_mm = 10.0                 # espace voulu entre la voiture et la boîte (en plus de la tolérance de centrage)
         self.vitesse_mm_s = 160.0          # vitesse pendant la manœuvre
         self.reprise_avant_fin_mm = 60.0   # la ligne vue à moins de ça de la fin : le suivi reprend tout de suite
+        self.corriger_cap_depart = True    # S de sortie qui ramène le cap de départ à 0 (False = avant le 3 déc. au soir)
+        self.reprise_au_retour = True      # ligne vue pendant le S de retour : le suivi reprend (False = avant le 3 déc. au soir)
         # ----- Interface commune avec ContournementFluide (lue par le Controleur)
         self.cote = 1
         self.termine = False
@@ -59,6 +61,8 @@ class ContournementCourt:
         self._px = 0.0
         self._py = 0.0
         self.droite_mm = 0.0               # journal : droite entre les deux S
+        self._longueur_avant_retour = 0.0  # longueur de la sortie et de la droite : au-delà, S de retour
+        self._avant_retour_calcule = 0.0   # même chose pour le dernier plan calculé (resume, distance_min_mm)
 
     # =================================================================================================================
     # Interface
@@ -85,6 +89,7 @@ class ContournementCourt:
             return False
         self._plan = plan
         self._longueur = sum(p[0] for p in plan)
+        self._longueur_avant_retour = self._avant_retour_calcule
         return True
 
     def demarrer(self):
@@ -103,7 +108,11 @@ class ContournementCourt:
         self._s += gd.sqrt((self._odo.x - self._px) ** 2 + (self._odo.y - self._py) ** 2)
         self._px = self._odo.x
         self._py = self._odo.y
-        if self._s >= self._longueur or (n > 0 and self._s >= self._longueur - self.reprise_avant_fin_mm):
+        # Ligne vue pendant le S de retour : le suivi reprend tout de suite (3 déc. au soir : les sondes, 217 mm devant
+        # l'essieu, voient la ligne quand l'essieu en est encore à 80-145 mm ; finir le S faisait passer l'avant de
+        # l'autre côté, 2 fins en RETROUVER sur 4, journaux 212053 et 212340).
+        au_retour = self.reprise_au_retour and self._s > self._longueur_avant_retour
+        if self._s >= self._longueur or (n > 0 and (au_retour or self._s >= self._longueur - self.reprise_avant_fin_mm)):
             self.termine = True
             self.fin_sans_ligne = n == 0
             self.e_reprise = somme / n if n > 0 else self._cote_de_la_ligne() * constantes.ERREUR_MAX_MM
@@ -174,7 +183,48 @@ class ContournementCourt:
         delta = gd.deg_to_rad(self._robot.servo_vers_roues_deg(braquage_deg))
         return gd.tan(delta) / self._robot.empattement_mm
 
-    def _s_forme(self, braquage_deg, lateral_mm):
+    def _s_forme(self, braquage_deg, lateral_mm, cap0=0.0):
+        """S qui décale de lateral_mm (> 0 = côté du contournement) en partant du cap cap0 et finit au cap 0 (dans
+        l'axe de la ligne) : segments [(longueur, braquage début, braquage fin)].
+        cap0 = 0 : S symétrique, palier ajusté ; si le S sans palier décale déjà trop, braquage réduit (calcul du 3 déc.).
+        cap0 != 0 (3 déc. au soir, journal 212138 : voiture arrêtée tournée vers la boîte, S refusé à tort) : les deux
+        paliers diffèrent pour corriger le cap (le cap varie linéairement avec la longueur d'un palier), puis le 1er
+        palier est ajusté pour le décalage ; si le plus petit S décale déjà trop, on le garde (plus de place)."""
+        if cap0 == 0.0 or not self.corriger_cap_depart:
+            return self._s_forme_symetrique(braquage_deg, lateral_mm)
+        signe = 1.0 if lateral_mm >= 0.0 else -1.0
+        h = gd.absf(lateral_mm)
+        c0 = signe * cap0                     # cap de départ dans le repère du S (décalage > 0)
+        b = braquage_deg
+        r = self._rampe_mm(b)
+        k_plus = self._courbure(b)
+        k_moins = -self._courbure(-b)
+        base = [(r, 0.0, b), (0.0, b, b), (2.0 * r, b, -b), (0.0, -b, -b), (r, -b, 0.0)]
+        cap_base = self._integrer(base, 0.0, c0)[-1][2]     # cap au bout du S sans paliers
+
+        def forme(p1):
+            p2 = (cap_base + k_plus * p1) / k_moins        # cap final nul
+            return [(r, 0.0, b), (p1, b, b), (2.0 * r, b, -b), (p2, -b, -b), (r, -b, 0.0)]
+
+        p1_min = gd.maxf(0.0, -cap_base / k_plus)          # les deux paliers >= 0
+
+        def decalage(p1):
+            return self._integrer(forme(p1), 0.0, c0)[-1][0]
+
+        if decalage(p1_min) >= h:
+            p1 = p1_min
+        else:
+            bas, haut = p1_min, p1_min + 2000.0
+            for _ in range(30):
+                m = (bas + haut) / 2.0
+                if decalage(m) < h:
+                    bas = m
+                else:
+                    haut = m
+            p1 = haut
+        return [(l, signe * a0, signe * a1) for l, a0, a1 in forme(p1) if l > 0.0]
+
+    def _s_forme_symetrique(self, braquage_deg, lateral_mm):
         """S qui décale de lateral_mm (> 0 = côté du contournement) et finit au cap de départ : segments
         [(longueur, braquage début, braquage fin)]. Palier ajusté ; si le S sans palier décale déjà trop, braquage réduit."""
         signe = 1.0 if lateral_mm >= 0.0 else -1.0
@@ -213,8 +263,14 @@ class ContournementCourt:
     def _calculer_plan(self, d_capteur_mm, x0, cap0):
         """Plan complet (côté du contournement) ou None. x0, cap0 côté du contournement."""
         ecart = self.ecart_mm()
-        sortie = self._s_forme(self.braquage_sortie_deg, ecart - x0)
-        retour = self._s_forme(self.braquage_retour_deg, -ecart)
+        sortie = self._s_forme(self.braquage_sortie_deg, ecart - x0, cap0)
+        if self.corriger_cap_depart and cap0 != 0.0:
+            # la sortie finit dans l'axe de la ligne, peut-être un peu plus loin que l'écart : le retour part de là
+            x_sortie = self._integrer(sortie, x0, cap0)[-1][0]
+            retour = self._s_forme(self.braquage_retour_deg, -x_sortie)
+        else:
+            retour = self._s_forme(self.braquage_retour_deg, -ecart)
+        self._avant_retour_calcule = sum(p[0] for p in sortie)
         y_face = (d_capteur_mm + self._robot.longueur_avant_mm) * gd.cos(cap0)
         b = 0.0
         while b <= self.DROITE_MAX_MM:
@@ -222,6 +278,7 @@ class ContournementCourt:
             contact = self._premier_contact(plan, x0, cap0, y_face)
             if contact < 0.0:
                 self.droite_mm = b
+                self._avant_retour_calcule += b
                 self.raison_refus = ""
                 return plan
             if contact < sum(p[0] for p in sortie):

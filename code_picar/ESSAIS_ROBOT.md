@@ -1346,6 +1346,50 @@ python3 conduire.py contournement --d-arret 100 --largeur-boite 100
 python3 conduire.py contournement --d-arret 100 --contournement fluide
 ```
 
+### Essais du 3 déc. au soir (journaux `contournement_20261203_212044` à `212408`, sans bille)
+
+Ce que Mehdi a remarqué, et ce que montrent les journaux :
+
+| Remarque | Journal | Cause |
+|---|---|---|
+| Départ à gauche une fois | 212053 | Ligne perdue (00000) juste avant l'arrêt, servo à 133 puis 53 : braquage moyen −21,9°, donc côté « intérieur du virage » = gauche |
+| Moteur qui force, pas de recul | 212213, 212318 | Recul à 60 mm/s = commande de −11 à −19 % : zone morte du moteur. Ultrason figé à 13 cm, arrêt de sécurité (pas de contact). Dans 212236, départ après ~0,5 s |
+| Contournement par phases une fois | 212138 | Voiture arrêtée tournée vers la boîte (cap ≈ −3,7°) : le S court, symétrique, gardait ce cap et touchait la boîte à toute distance, donc refus et repli |
+| Au retour, l'avant dépasse la ligne puis revient | 212053, 212236, 212340, 212408 | Les sondes (217 mm devant l'essieu) voient la ligne quand l'essieu en est encore à 80-145 mm ; le S de retour était fini quand même. 2 fins en RETROUVER sur 4 (212053, 212340) |
+
+Distance de recul : le guide (section 1) demande de reculer en suivant la ligne sur moins de 200 mm ; d'après les
+réponses du professeur rapportées par Mehdi (~19 nov.), aucune distance de recul n'est imposée (confirmation écrite à
+demander, #56). On peut donc prendre celle qui convient au contournement, sous 200 mm.
+
+### Corrections (3 déc. au soir)
+
+| Correction | Défaut | Ancien comportement |
+|---|---|---|
+| Contournement toujours du même côté | droite | `--cote gauche`, `--cote virage` (ancien choix selon le braquage moyen) |
+| Recul plus rapide (HYPOTHÈSE : 90 mm/s ≈ 25 % de commande, table arrière du 2 déc. : 25 % → 85 mm/s) | 90 mm/s | `--vitesse-recul 60` |
+| S de sortie qui corrige le cap de départ (paliers inégaux, fin dans l'axe de la ligne) | oui | `--sans-cap-depart` |
+| Ligne vue pendant le S de retour : le suivi reprend tout de suite | oui | `--sans-reprise-retour` |
+| Marge ajoutée au recul calculé (HYPOTHÈSE) : couvre un arrêt jusqu'à ~5° de biais (170 mm à −3,7°, 185 mm à −6°) | 25 mm | `--d-recul 65` (ancien recul avec D_arret = 100) |
+
+Vérification (`tests/test_contournement_court.py`, 21 tests ; 911 tests réussis en tout) :
+
+- départ de biais en boucle fermée (−4°, +4°, −8°) : contournement court accepté, jeu de 11 à 24 mm, retour sur la
+  ligne. Avec `--sans-cap-depart` : repli sur le contournement par phases à −4° (comme 212138), contact à −8° ;
+- dépassement des sondes au-delà de la ligne au retour : 13 mm au lieu de 81 mm. L'essieu rejoint ensuite la ligne en
+  douceur pendant le suivi (environ 400 mm), les sondes restent sur la ligne ;
+- `--cote gauche` contourne à gauche sans toucher ; le côté ne change plus avec le braquage moyen.
+
+Essais sur le robot, dans l'ordre (sans bille d'abord) :
+
+```
+python3 conduire.py contournement --d-arret 100
+python3 conduire.py contournement --d-arret 100 --vitesse-recul 75
+python3 conduire.py contournement --d-arret 100 --sans-reprise-retour
+```
+
+Le deuxième sert si 90 mm/s recule trop vite ; le troisième compare avec l'ancien retour. À regarder : le recul
+démarre-t-il tout de suite, la voiture part-elle toujours à droite, l'avant dépasse-t-il encore la ligne au retour.
+
 ## Quoi rapporter après chaque essai
 
 - La commande exacte, la ligne « Fin : … » (ou le message d'erreur) et le fichier `journaux/<mode>_<date>.csv`.

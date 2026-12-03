@@ -966,6 +966,32 @@ table ne dégrade pas le suivi en virage.
    de L² / (5,77 × 155) ; il faut L ≥ 434 mm pour le rayon minimal du robot (~210 mm), et 450 mm a déjà donné « ligne
    pas revue » 2/3 (2 déc.). Le début du retour est fixé par l'obstacle, l'arrière de la voiture et `marge_arriere_mm`
    (40). Gain possible : environ 50 mm (0,3 s), au prix de rattrapages plus fréquents. **Non changé avant l'épreuve.**
+   Contournement, 3 déc. 02:23 à 02:27 (022349, 022504, 022548, 022631, 022716 ; `--d-arret 100 --d-recul 150`) :
+   bille 5/5, **rattrapage 3/5** (022349, 022631, 022716), 1,4 à 1,8 s après le retour en suivi ; chacun coûte ~3 s.
+   - Rattrapages : le robot revient de biais ; la ligne passe de la sonde 0 à la sonde 4 en ~0,5 s. Le servo est
+     alors à 60-70° et ne peut tourner qu'à 60°/s (reprise douce, `reprise:braquage_max_deg_s`, pendant 3 s) : il
+     lui faut ~1,2 s pour atteindre 135°, la ligne est déjà perdue de l'autre côté. En 022504, il atteint 135° juste
+     à temps et la ligne est reprise. La limite à 60°/s visait le coup de ~60° en 0,12 s (~500°/s) du 2 déc. ; le
+     suivi normal n'a aucune limite et la bille tient (3/3). Essai proposé : `--reglage reprise:braquage_max_deg_s=120`
+     (HYPOTHÈSE : ligne rattrapée sans perte, bille toujours tenue). Durée de 3 s et vitesse 100 mm/s inchangées.
+   - Roues qui tournent au recul (RECUL_OBSTACLE) : voulu, mais brusque. En reculant, la ligne glisse de la sonde 2
+     à la sonde 1 (dérive de ~10 à 19 mm sur 150 mm) ; `recul_ligne` corrige avec `gain_recul` 1,5 : pour 19 mm
+     d'écart à 60 mm/s, le servo va en butée (43°) puis revient à 88° en ~0,5 s (022349, 022631, 022716). Essai
+     possible : `--reglage recul:gain_recul=0.75` (correction environ deux fois plus douce). Pas nécessaire pour la
+     bille (5/5).
+   - Précision de Mehdi : le « rattrapage » vu est dans le S (dernier virage à gauche, roues droites, puis encore à
+     gauche). C'est le **croisement** (`CROISEMENT_DEG` 20, `conduire.py`) : le S finit parallèle à la ligne sans
+     l'avoir vue, puis le robot tourne de 20° vers elle. 4/5 essais (pas 022548). Deux causes vues à l'odométrie :
+     (1) la sortie dépasse l'écart prévu (~155 mm) : longement à x = 170, 184 et 228 mm ; parti de 228 mm, le retour
+     de 500 mm demanderait un rayon de ~190 mm (< 210 mm) et finit à x = 109 mm (022716) ; (2) quand l'odométrie
+     finit près de 0 (x = 15 mm, 022349), la ligne n'est pas vue : erreur d'odométrie de quelques centimètres.
+     Le croisement fait arriver le robot de biais : c'est lui qui mène aux rattrapages en SUIVI ci-dessus.
+   **Correction (robot seulement, décision de Mehdi, 3 déc.)** : au début du retour, le S part de la position
+   latérale de l'odométrie (`retour_depuis_odometrie`) et vise 40 mm au-delà de la ligne (`DEPASSEMENT_LIGNE_MM`,
+   HYPOTHÈSE), en gardant le rayon du retour prévu (~279 mm) : retour de ~564 mm au lieu de 500 (~0,5 s de plus),
+   ~618 mm si la sortie dépasse de 110 mm. Sans la ligne à la fin, le croisement continue du même côté. Valeurs dans
+   `conduire.py` ; `--sans-retour-recalcule` pour revenir au S d'avant. Tests : 875 réussis. À valider sur le robot
+   (contournement, bille, croisement et rattrapages).
 
 100 et 150 mm sont des **valeurs de test** : mettre celles du professeur.
 Autres options : `--duree 20`, `--reglage module:cle=valeur`, `--sans-attente` (voir `python3 conduire.py -h`).

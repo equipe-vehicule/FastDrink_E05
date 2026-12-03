@@ -82,6 +82,12 @@ RETARD_DEPART_ARRIERE_S = 0.2
 # la portée des sondes à 217 mm devant l'essieu).
 CROISEMENT_DEG = 20.0
 CROISEMENT_MAX_MM = 150.0
+# Retour du S recalculé depuis l'odométrie et visant au-delà de la ligne (3 déc., journaux contournement_20261203_022349
+# à 022716 : longement à x = 170 à 228 mm pour ~155 prévus, S fini à côté de la ligne 4/5, puis croisement de biais et
+# rattrapage 3/5 ; décision de Mehdi). HYPOTHÈSE non mesurée : 40 mm au-delà de la ligne (erreur d'odométrie de
+# quelques centimètres, 022349). À valider sur le robot (contournement, bille).
+RETOUR_DEPUIS_ODOMETRIE = True
+DEPASSEMENT_LIGNE_MM = 40.0
 COMMANDE_ROUES_LEVEES = 30     # commande basse, comme VITESSE_DEFAUT de mesures/commun.py (choix de prudence)
 
 
@@ -105,6 +111,8 @@ def lire_arguments(argv=None):
                     help="retard du moteur pour l'odométrie (s ; défaut %.2f)" % TAU_ROBOT_S)
     ap.add_argument("--table-avant-seule", action="store_true",
                     help="marche arrière calculée avec la table de la marche avant, sans retard au départ (avant le 2 déc.)")
+    ap.add_argument("--sans-retour-recalcule", action="store_true",
+                    help="contournement fluide avec le retour prévu au départ (avant le 3 déc.)")
     ap.add_argument("--sans-croisement", action="store_true",
                     help="contournement fluide sans croisement après le retour, puis SUIVI (avant le 2 déc. au soir)")
     ap.add_argument("--sans-attente", action="store_true", help="ne pas attendre Entrée avant de partir")
@@ -137,6 +145,9 @@ def controleur_robot(args):
         c.fluide.croisement_deg = CROISEMENT_DEG
         c.fluide.croisement_max_mm = CROISEMENT_MAX_MM
         c.retrouver_apres_fluide = True
+    if not args.sans_retour_recalcule:
+        c.fluide.retour_depuis_odometrie = RETOUR_DEPUIS_ODOMETRIE
+        c.fluide.depassement_ligne_mm = DEPASSEMENT_LIGNE_MM
     return c
 
 

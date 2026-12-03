@@ -233,8 +233,9 @@ def test_croisement_apres_le_fluide():
     assert sim.fluide.croisement_deg == 0.0 and not sim.retrouver_apres_fluide
     sans = conduire.controleur_robot(conduire.lire_arguments(["contournement", "--sans-croisement"]))
     assert sans.fluide.croisement_deg == 0.0 and not sans.retrouver_apres_fluide
-    c = conduire.controleur_robot(conduire.lire_arguments(["contournement"]))
+    c = conduire.controleur_robot(conduire.lire_arguments(["contournement", "--sans-retour-recalcule"]))
     assert c.fluide.croisement_deg == conduire.CROISEMENT_DEG and c.retrouver_apres_fluide
+    assert not c.fluide.retour_depuis_odometrie and c.fluide.depassement_ligne_mm == 0.0
     f, odo = c.fluide, c.odo
     assert f.choisir(250.0, 1)                       # D_arret 100 + D_recul 150
     f.demarrer()
@@ -252,6 +253,53 @@ def test_croisement_apres_le_fluide():
     assert odo.x <= -conduire.CROISEMENT_MAX_MM      # côté opposé à l'obstacle (cote = 1), jusqu'au maximum
     assert abs(x_y3) < 20.0                          # le S est inchangé jusqu'à sa fin
     assert f.e_reprise < 0.0
+
+
+def _rejouer_fluide(c, decalage_longement_mm):
+    """S sans jamais voir la ligne ; decalage_longement_mm ajouté à l'odométrie au début du longement (sortie qui
+    dépasse l'écart prévu, comme au journal contournement_20261203_022716). Retourne (x à y3, x mini, croisement vu)."""
+    f, odo = c.fluide, c.odo
+    assert f.choisir(250.0, 1)                       # D_arret 100 + D_recul 150
+    f.demarrer()
+    dt, x_y3, x_min, vu_croisement, decale = 0.02, None, 1e9, False, False
+    for _ in range(8000):
+        sortie = f.calculer(0.0, 0)
+        if f.termine:
+            break
+        if not decale and odo.y >= f._y1:
+            odo.x += decalage_longement_mm
+            decale = True
+        vu_croisement = vu_croisement or f.en_croisement()
+        if x_y3 is None and f._retour_recalcule and odo.y >= f._y3:
+            x_y3 = odo.x
+        x_min = min(x_min, odo.x)
+        odo.suivre_servo(sortie.x, dt)
+        odo.integrer(sortie.y, dt)
+    assert f.termine
+    return x_y3, x_min, vu_croisement
+
+
+def test_retour_recalcule_depuis_l_odometrie():
+    """Robot : au début du retour, le S part de la position de l'odométrie (sortie trop large), s'allonge pour garder
+    le rayon du retour prévu et vise DEPASSEMENT_LIGNE_MM au-delà de la ligne ; sans la ligne, le croisement continue
+    du même côté (3 déc., journaux contournement_20261203_022349 à 022716). Simulation : inchangée."""
+    sim = creer_controleur("contournement")
+    assert not sim.fluide.retour_depuis_odometrie and sim.fluide.depassement_ligne_mm == 0.0
+    c = conduire.controleur_robot(conduire.lire_arguments(["contournement"]))
+    f = c.fluide
+    assert f.retour_depuis_odometrie and f.depassement_ligne_mm == conduire.DEPASSEMENT_LIGNE_MM
+    x_y3, x_min, vu_croisement = _rejouer_fluide(c, 70.0)
+    assert f.longueur_retour_reelle_mm > f.longueur_retour_mm        # allongé : 70 mm de plus à rattraper
+    assert x_y3 == pytest.approx(-conduire.DEPASSEMENT_LIGNE_MM, abs=25.0)   # au-delà de la ligne, pas à côté
+    assert vu_croisement and f.fin_sans_ligne and f.e_reprise < 0.0  # ligne cherchée plus loin, du même côté
+    assert x_min <= -conduire.CROISEMENT_MAX_MM + 5.0             # jusqu'au maximum (au pas près)
+    # Sortie sans dépassement : allongé seulement pour les DEPASSEMENT_LIGNE_MM (rayon du retour prévu gardé)
+    c2 = conduire.controleur_robot(conduire.lire_arguments(["contournement"]))
+    _rejouer_fluide(c2, 0.0)
+    f2 = c2.fluide
+    attendu = (5.77 * (f2.ecart_mm() + f2.depassement_ligne_mm) * f2._rayon_retour_mm()) ** 0.5
+    assert f2.longueur_retour_reelle_mm == pytest.approx(attendu, abs=15.0)
+    assert f2.longueur_retour_reelle_mm < f.longueur_retour_reelle_mm
 
 
 def test_contournement_finit_au_trait_par_defaut():

@@ -81,6 +81,16 @@ class ContournementFluide:
         ## journal contournement_20261202_220117, ESSAIS_ROBOT.md étape 7). Valeurs dans conduire.py.
         self.croisement_deg = 0.0
         self.croisement_max_mm = 0.0
+        ## Retour recalculé (robot seulement, hors de reglages_algorithmes.json : False / 0 = comme la simulation).
+        ## 3 déc., journaux contournement_20261203_022349 à 022716 : la sortie dépasse l'écart prévu (longement à
+        ## x = 170 à 228 mm pour ~155 prévus) ; parti de 228 mm, le S de 500 mm finit à x = 109 mm (022716), puis
+        ## croisement de biais. retour_depuis_odometrie : au début du retour, le S part de la position latérale lue
+        ## par l'odométrie, et s'allonge si besoin pour garder le rayon du retour prévu. depassement_ligne_mm : le S
+        ## vise ce décalage au-delà de la ligne, pour la croiser avant de finir parallèle (erreur d'odométrie de
+        ## quelques centimètres : 022349). Valeurs dans conduire.py.
+        self.retour_depuis_odometrie = False
+        self.depassement_ligne_mm = 0.0
+        self.longueur_retour_reelle_mm = 0.0   # journal : longueur du retour recalculé (0 = pas recalculé)
 
         self.cote = 1
         self.termine = False
@@ -99,6 +109,8 @@ class ContournementFluide:
         self._y1 = 0.0                     # fin de la sortie
         self._y2 = 0.0                     # début du retour
         self._y3 = 0.0                     # fin du retour
+        self._x_retour = 0.0               # début du retour recalculé (mm, du côté du contournement)
+        self._retour_recalcule = False
         self._y_face = 0.0                 # face de l'obstacle (repère de la manœuvre)
         self._x0 = 0.0                     # position latérale au départ, du côté du contournement (mm, > 0 = vers ce côté)
         self._cap0 = 0.0                   # cap au départ par rapport à la ligne (rad, > 0 = vers la droite)
@@ -136,9 +148,12 @@ class ContournementFluide:
         self._e_vu_retour = 0.0
         self._vue_retour = False
         self._sens_croisement = 0.0
+        self._retour_recalcule = False
+        self.longueur_retour_reelle_mm = 0.0
 
     def _preparer(self, d_capteur_mm, rayon_mm):
         self._ecart = self.ecart_mm()
+        self._retour_recalcule = False                 # nouvelle trajectoire : retour prévu (nominal)
         # capteur et mesure dans l'axe de la voiture, qui peut être de travers par rapport à la ligne
         self._y_face = (d_capteur_mm + self._robot.longueur_avant_mm) * gd.cos(self._cap0)
         self._y1 = gd.sqrt(5.77 * gd.maxf(gd.absf(self._ecart - self._x0), 1.0) * rayon_mm)
@@ -201,9 +216,26 @@ class ContournementFluide:
             return self._x0 + (self._ecart - self._x0) * self._q(gd.div_reel(y, self._y1))
         if y < self._y2:
             return self._ecart
+        if self._retour_recalcule:
+            fin = -self.depassement_ligne_mm
+            if y < self._y3:
+                return self._x_retour + (fin - self._x_retour) * self._q(gd.div_reel(y - self._y2, self._y3 - self._y2))
+            return fin
         if y < self._y3:
             return self._ecart * (1.0 - self._q(gd.div_reel(y - self._y2, self._y3 - self._y2)))
         return 0.0
+
+    def _recalculer_retour(self):
+        """Début du retour (robot) : S depuis la position latérale de l'odométrie jusqu'à depassement_ligne_mm au-delà
+        de la ligne, allongé si besoin pour ne pas tourner plus serré que le retour prévu."""
+        rayon_mm = self._rayon_retour_mm()                   # rayon du retour prévu (écart nominal)
+        self._x_retour = self.cote * self._odo.x
+        lateral = gd.absf(self._x_retour + self.depassement_ligne_mm)
+        longueur = gd.maxf(self.longueur_retour_mm, gd.sqrt(5.77 * lateral * rayon_mm))
+        self._y2 = self._odo.y
+        self._y3 = self._y2 + longueur
+        self.longueur_retour_reelle_mm = longueur
+        self._retour_recalcule = True
 
     @staticmethod
     def _q(t):
@@ -213,7 +245,8 @@ class ContournementFluide:
     def x_chemin(self, y):
         """Position latérale voulue de l'essieu (mm) à l'abscisse y."""
         if self._sens_croisement != 0.0 and y > self._y3:
-            return self._sens_croisement * gd.tan(gd.deg_to_rad(self.croisement_deg)) * (y - self._y3)
+            depart = -self.cote * self.depassement_ligne_mm if self._retour_recalcule else 0.0   # fin du S
+            return depart + self._sens_croisement * gd.tan(gd.deg_to_rad(self.croisement_deg)) * (y - self._y3)
         return self.cote * self._x_prevu(y)
 
     def nom_phase(self):
@@ -226,6 +259,8 @@ class ContournementFluide:
     def calculer(self, somme, n):
         """Retourne Vec2(angle servo, vitesse cible). Regarder `termine` ensuite."""
         y = self._odo.y
+        if self.retour_depuis_odometrie and not self._retour_recalcule and y >= self._y2:
+            self._recalculer_retour()
         if n > 0 and y >= self._y2:
             self._e_vu_retour = somme / n
             self._vue_retour = True
@@ -258,6 +293,9 @@ class ContournementFluide:
         # Ligne non revue : elle est du côté opposé à la position latérale de la voiture (x = 0 sur la ligne).
         # Avant : toujours -cote, faux si la voiture a déjà croisé la ligne (elle braquait alors à fond du mauvais côté).
         signe = -gd.signf(self._odo.x) if gd.absf(self._odo.x) > 10.0 else float(-self.cote)
+        # S visant au-delà de la ligne sans la voir : l'odométrie se trompe, la ligne est encore devant (vers -cote).
+        if self._retour_recalcule and self.depassement_ligne_mm > 0.0:
+            signe = float(-self.cote)
         # Ligne croisée pendant le retour : côté où les sondes l'ont vue en dernier (revue 05).
         if self._vue_retour and gd.absf(self._e_vu_retour) > 0.0:
             signe = gd.signf(self._e_vu_retour)

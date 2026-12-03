@@ -24,12 +24,30 @@ FILTRE_ROBOT = "final"
 # reglages_algorithmes.json pour le robot seulement : la simulation n'est pas changée. --reglage et --vitesse-max
 # les remplacent pour un essai.
 REGLAGES_ROBOT = {
-    # bille 3/3 à 150 mm/s contre 0/3 à 220 (journaux ligne_20261202_010411 à 010604, puis 173942 à 174146)
-    "suivi:vitesse_max_mm_s": 150.0,
+    # bille 3/3 à 150 mm/s contre 0/3 à 220 (journaux ligne_20261202_010411 à 010604, puis 173942 à 174146).
+    # 110 au lieu de 150 (3 déc., journaux ligne_20261203_061211 à 061530 : à l'entrée d'un virage, freinage de
+    # ~140 à ~50 mm/s et braquage à fond au même moment, bille tombée 1/4 ; à 110 : bille gardée 3/3, 062035 à
+    # 062312). Décision de Mehdi, 3 déc.
+    "suivi:vitesse_max_mm_s": 110.0,
     # HYPOTHÈSES prises larges : à 60 mm/s et 9 mm, le robot se fige en reculant roues braquées (journaux
     # ligne_20261201_235057, 235505) ; à 100 mm/s et 60 mm, plus de blocage (235827 à 235957)
     "rattrapage:vitesse_mm_s": 100.0,
     "rattrapage:glissement_max_mm": 60.0,
+    # Rattrapage déclenché après 4,5 s sans ligne au lieu de 0,6 s (3 déc.) : dans les virages R120, plus serrés que
+    # le braquage (~210 mm), le robot braqué à fond retrouve la ligne en avançant ; le rattrapage (arrêt, recul,
+    # arrêt) secouait le plus la bille (Mehdi). 1,5 s : 1 rattrapage par essai ; 2,5 s : 2 sur 3 essais ; 3,5 s : 1 ;
+    # 4,5 s : aucun, bille stable (journaux ligne_20261203_063855, 064007, 064059 ; 2,2 à 4,8 s sans ligne au 2e
+    # virage, marge faible). HYPOTHÈSE : sur une autre piste, rouler longtemps sans ligne pourrait faire croiser un
+    # autre bout de ruban. Contournement vérifié (contournement_20261203_064757, 065154, 065304). Décision de Mehdi.
+    "rattrapage:apres_s": 4.5,
+    # Sortie de virage plus douce (3 déc., journaux ligne_20261203_052826 à 055358) : vitesse plafonnée à 60 au lieu
+    # de 100 mm/s pendant la reprise douce (vaut aussi après le contournement), vitesse de virage gardée 0,8 s
+    # (~une oscillation de la bille, calculée) après le virage, montée en vitesse limitée à 100 au lieu de 240 mm/s²
+    # (vaut pour toute la conduite, S compris). Contournement vérifié avec ces valeurs (mêmes journaux que
+    # rattrapage:apres_s). HYPOTHÈSES non mesurées sur la bille. Décision de Mehdi, 3 déc.
+    "reprise:vitesse_max_mm_s": 60.0,
+    "suivi:maintien_virage_s": 0.8,
+    "robot:acceleration_montee_mm_s2": 100.0,
     # Contournement fluide plafonné à la vitesse où la bille tient en suivi (3/3 à 150 mm/s, 0/3 à 220, mêmes journaux
     # que suivi:vitesse_max_mm_s) ; sans plafond, il choisit ~245 mm/s (vérification sur PC du 2 déc.). HYPOTHÈSE :
     # la bille tient aussi dans le S à 150 mm/s (à vérifier à l'étape 7).

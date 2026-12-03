@@ -1093,6 +1093,41 @@ table ne dégrade pas le suivi en virage.
    pas reculé. **Non retenu** : −19 % ne suffit pas pour reculer roues braquées ; `rattrapage:vitesse_mm_s`
    reste à 100 (−26 %). Bilan à 100 mm/s avec la pause à l'arrêt : bille gardée 7/9 (01:29 à 01:41, puis 05:11
    à 05:13).
+   **Réglage du suivi avec virages, 3 déc. 05:28 à 06:41 UTC (mode `ligne`, réglages par `--reglage` seulement,
+   sauf le seuil du maintien, commit 8a611d9) :** chaque étape garde les réglages de la précédente.
+   - `052826` : à la sortie du rattrapage, braquage à gauche puis à droite (61° → 135° en 0,7 s), vitesse montée à
+     ~95 mm/s puis freinage. **HYPOTHÈSE** : ce mélange secoue la bille.
+   - `reprise:vitesse_max_mm_s=60`, `reprise:braquage_max_deg_s=60` (`053300`, `053545`) : bille gardée 2/2, mais à
+     60°/s le servo est trop lent (053300 : ligne reperdue 1,1 s après le rattrapage, un rattrapage de plus).
+     **Non retenu** pour le servo ; la reprise à 60 mm/s est gardée.
+   - `suivi:maintien_virage_s=0.8` (`054314` à `054551`) : à la sortie du 2e virage, la commande saute de 18 à
+     31-32 % en 0,4 s puis fait du yo-yo avec le servo (45° à 98°).
+   - `robot:acceleration_montee_mm_s2=100` (`055210` à `055358`) : en 055358, à l'entrée du virage, le servo va
+     et vient (103 → 128 → 91 → 132 → 135° en 0,6 s) et la vitesse avec lui (31 → 18 %) : le maintien ne se
+     déclenchait qu'à 19 mm d'écart, la ligne était vers 15 mm.
+   - **Seuil du maintien à 12 mm** (robot seulement, accord de Mehdi ; `SuiviLigne.seuil_maintien_virage_mm`, 19 par
+     défaut, 12 dans `conduire.py`, retour : `--sans-seuil-maintien` ; test `test_suivi_seuil_maintien_virage` ;
+     883 réussis). Essais `061211` à `061530` (`061206` vide) : plus de yo-yo, un seul freinage ; bille gardée 3/4,
+     tombée en 061530 au 2e virage : servo 80 → 47° en un pas et commande 31 → 18 % en 0,3 s (freinage 300 mm/s²)
+     au même moment.
+   - `suivi:vitesse_max_mm_s=110` (`062035`, `062209`, `062312`) : bille gardée 3/3, mais 2 rattrapages par essai
+     (arrêt net, recul à −26 %, arrêt net) qui secouent le plus la bille (Mehdi).
+   - `rattrapage:apres_s` (délai sans ligne avant le rattrapage ; robot braqué à fond, la ligne revient souvent en
+     avançant) : 1,5 s (`062905`, `063017`) : plus de rattrapage au 1er virage, encore au 2e ; 2,5 s (`063457`,
+     `063606`, `063658`) : 2 rattrapages ; 3,5 s (`063752`) : 1 ; **4,5 s** (`063855`, `064007`, `064059`) :
+     **aucun rattrapage**, `ARRIVEE` 3/3 en 37,6 à 38 s, bille gardée et stable (Mehdi). Temps sans ligne au 2e
+     virage : 2,2 à 4,8 s ; marge faible (un bref passage en `ESTIMEE` remet le compteur à zéro).
+     **HYPOTHÈSE** : sur une autre piste, rouler longtemps sans ligne pourrait faire croiser un autre bout de ruban.
+   - Réglages retenus pour le suivi : `reprise:vitesse_max_mm_s=60`, `suivi:maintien_virage_s=0.8`,
+     `robot:acceleration_montee_mm_s2=100`, `suivi:vitesse_max_mm_s=110`, `rattrapage:apres_s=4.5`.
+   - **Contournement avec ces 5 réglages** (06:47 à 06:53 UTC, `--d-arret 100` ; `064757`, `065154`, `065304`) :
+     `ARRIVEE` 3/3 en 28,9 à 29,7 s, aucun rattrapage. `DECISION` à 127 mm filtrés (~97 mm de l'avant du robot à la
+     boîte, cible 100 ± 30), sans dépassement ni recul d'arrêt. Après le S, la ligne est reprise et un peu
+     dépassée (servo 64 → 135° en 0,8 s, puis centré en 1 s) à 18 % (~60 mm/s). Bille non rapportée. `065145` :
+     faux départ, sondes 11111 dès le départ (robot posé sur un trait ou soulevé), `ARRIVEE` à 0,5 s.
+   - **Mis par défaut dans `REGLAGES_ROBOT`** de `conduire.py` (accord de Mehdi, 3 déc.) ; `--reglage` les remplace
+     pour un essai. Test : `test_reglages_valides_du_robot_par_defaut` ; 883 réussis. Restent : à-coups du servo
+     (pas de 19 mm × kp 1,8), freinage plus doux (150 mm/s², en réserve).
 
 100 et 150 mm sont des **valeurs de test** : mettre celles du professeur.
 Autres options : `--duree 20`, `--reglage module:cle=valeur`, `--sans-attente` (voir `python3 conduire.py -h`).

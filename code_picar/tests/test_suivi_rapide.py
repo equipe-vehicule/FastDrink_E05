@@ -62,6 +62,16 @@ def test_reglage_d_essai_garde_la_priorite():
     assert c.rattrapage.apres_s == 3.0 and c.suivi.kp == conduire.SUIVI_RAPIDE_REGLAGES["suivi:kp"]
 
 
+def test_vitesses_de_virage_en_ligne_de_commande():
+    c = controleur("--vitesse-max", "210", "--vitesse-virage", "70", "--vitesse-perdue", "85")
+    assert (c.suivi.vitesse_max_mm_s, c.suivi.vitesse_virage_mm_s, c.suivi.vitesse_perdue_mm_s) == (210.0, 70.0, 85.0)
+    d = controleur()
+    assert d.suivi.vitesse_virage_mm_s == conduire.SUIVI_RAPIDE_REGLAGES["suivi:vitesse_virage_mm_s"]
+    assert d.suivi.vitesse_perdue_mm_s == conduire.SUIVI_RAPIDE_VITESSE_PERDUE_MM_S
+    with pytest.raises(SystemExit):
+        controleur("--vitesse-virage", "0")
+
+
 def test_servo_plus_rapide_quand_le_robot_ralentit():
     c = controleur()
     c.odo.v_estimee = 190.0

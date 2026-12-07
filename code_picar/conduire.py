@@ -282,6 +282,12 @@ def lire_arguments(argv=None):
     ap.add_argument("--roues-levees", action="store_true",
                     help="roues dans le vide : commande limitée à %d, 30 s au plus" % COMMANDE_ROUES_LEVEES)
     ap.add_argument("--vitesse-max", type=float, help="vitesse de suivi réduite (mm/s, réglage suivi:vitesse_max_mm_s)")
+    ap.add_argument("--vitesse-virage", type=float, metavar="MM_S",
+                    help="vitesse quand la ligne est au bord des sondes, à l'entrée d'un virage (mm/s, réglage "
+                         "suivi:vitesse_virage_mm_s ; défaut %.0f)" % SUIVI_RAPIDE_REGLAGES["suivi:vitesse_virage_mm_s"])
+    ap.add_argument("--vitesse-perdue", type=float, metavar="MM_S",
+                    help="vitesse pendant la recherche de la ligne, braqué à fond dans un virage serré (mm/s ; défaut "
+                         "%.0f)" % SUIVI_RAPIDE_VITESSE_PERDUE_MM_S)
     ap.add_argument("--duree", type=float, help="arrêt de sécurité après tant de secondes (défaut 120)")
     ap.add_argument("--apres", type=float,
                     help="mode arret : secondes à l'arrêt avant de finir (défaut 3) ; mode contournement : secondes après "
@@ -395,6 +401,10 @@ def reglages_essai(args):
                 essai[cle] = valeur
     if args.vitesse_max is not None:
         essai["suivi:vitesse_max_mm_s"] = args.vitesse_max
+    if args.vitesse_virage is not None:
+        if args.vitesse_virage <= 0.0:
+            raise SystemExit("--vitesse-virage doit être > 0 mm/s")
+        essai["suivi:vitesse_virage_mm_s"] = args.vitesse_virage
     if args.vitesse_recul <= 0.0:
         raise SystemExit("--vitesse-recul doit être > 0 mm/s")
     essai.setdefault("recul:vitesse_recul_ligne_mm_s", args.vitesse_recul)   # --reglage garde la priorité
@@ -459,6 +469,10 @@ def controleur_robot(args, essai=None):
         if not 0.0 <= args.cap_sortie <= 60.0:
             raise SystemExit("--cap-sortie doit être entre 0 et 60")
         c.fluide.cap_sortie_max_rad = math.radians(args.cap_sortie)
+    if args.vitesse_perdue is not None:
+        if args.vitesse_perdue <= 0.0:
+            raise SystemExit("--vitesse-perdue doit être > 0 mm/s")
+        c.suivi.vitesse_perdue_mm_s = args.vitesse_perdue
     if args.contournement == "court":
         regler_court(c, args)
     return c

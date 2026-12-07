@@ -122,10 +122,20 @@ def test_mise_en_forme_de_la_vitesse():
 def test_garde_d_oscillation():
     c = controleur()
     s = c.suivi
-    for k in range(3):                                              # la ligne passe d'un bord à l'autre
+    for k in range(3):                                              # zigzag d'une sonde extrême à l'autre (±28 mm)
+        pas(c, [0, 0, 0, 1, 1], [0.0, 0.0, 0.1, 1.0, 1.0], 4)
+        pas(c, [1, 1, 0, 0, 0], [1.0, 1.0, 0.1, 0.0, 0.0], 4)
+    assert s.calculer([0, 0, 1, 0, 0], 0.06).y <= s.oscillation_vitesse_mm_s
+
+
+def test_ondulation_normale_en_ligne_droite_ne_ralentit_pas():
+    """Journaux du 7 déc. au soir (213735, 214653) : ligne à ±10 mm en ligne droite, freinée à 100 mm/s à tort."""
+    c = controleur()
+    s = c.suivi
+    for k in range(4):
         pas(c, [0, 0, 1, 1, 0], [0.0, 0.0, 1.0, 1.0, 0.1], 4)
         pas(c, [0, 1, 1, 0, 0], [0.1, 1.0, 1.0, 0.0, 0.0], 4)
-    assert s.calculer([0, 0, 1, 0, 0], 0.06).y <= s.oscillation_vitesse_mm_s
+    assert not s._oscillation(0.0)
 
 
 def test_obstacle_garde_l_approche_validee():

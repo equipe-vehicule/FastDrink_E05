@@ -277,7 +277,9 @@ class Controleur:
             angle = self.reprise.limiter_angle(angle, dt, self.braquage_max_suivi_deg_s)
         self.reprise.memoriser_angle(angle)
         acceleration = self.robot.deceleration_freinage_mm_s2
-        suivi_libre = self._etat == Etat.SUIVI and not self._obstacle_sur_chemin
+        # Arrêt au trait d'arrivée (robot, suivi rapide) : freinage doux et mis en forme comme en suivi. Journaux du 7 déc. au
+        # soir à 200-210 mm/s : arrêt brusque au trait, bille à 0,45-0,51 dans le modèle (213055, 214252).
+        suivi_libre = (self._etat == Etat.SUIVI or (self._etat == Etat.ARRIVEE and self.deceleration_suivi_mm_s2 > 0.0))             and not self._obstacle_sur_chemin
         if (suivi_libre or self._etat == Etat.RATTRAPAGE) and self.deceleration_suivi_mm_s2 > 0.0:
             acceleration = self.deceleration_suivi_mm_s2
         # Changement de sens (cible * _v_mm_s < 0) : décélération de freinage, choix volontaire

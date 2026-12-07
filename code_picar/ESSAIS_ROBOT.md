@@ -1601,6 +1601,27 @@ retrouvée seulement après 0,3 s vue par une sonde 0/1, braquage gardé à fond
 rattrapage après 4,5 s ou 100° (`SUIVI_RAPIDE_CONFIRMATION_S`, `SUIVI_RAPIDE_CAP_RATTRAPAGE_DEG`). Banc : parcours
 67,0 s, R120 37,1 s, bille 0,41 (+1 % de temps). Vitesse par défaut gardée à 190 (banc : 200 -> bille 0,48).
 
+**Essais à 200 et 210 mm/s (7 déc., 21:29 à 21:46 ; journaux `ligne_20261207_212917` à `214653`)** : recherche de ligne
+corrigée (presque plus de rattrapage) ; bille tombée sur quelques parcours, et ralentissements « sans raison » en ligne
+droite (observation de l'équipe). Commandes réelles rejouées dans le modèle de bille (`analyse/bille_journaux.py`) :
+
+| Vitesse max | Bille en suivi (pire / moyenne) | Temps moyen (piste à 2 virages) |
+|---|---|---|
+| 150-160 | 0,41 / 0,30 | 33,8-35,7 s |
+| 180 | 0,41 | 32,5 s |
+| 190 | 0,43 | - |
+| 200 | 0,54 / 0,46 | 30,9 s |
+| 210 | 0,56 / 0,47 | 31,1 s |
+
+- Chutes : à l'entrée du 1er virage (~8,4 s), la ligne va au bord en 0,3 s à ~190 mm/s et le servo braque de 94 à 135° en
+  0,4 s : coup latéral sur la cuvette (modèle 0,45-0,47 ; chutes du 3 déc. dès 0,42). Les sondes ne voient le virage que
+  217 mm avant. **Vitesse par défaut : 180 mm/s** (190 avant) ; 200-210 ne gagnent que ~1,4 s sur cette piste.
+- Ralentissements : la garde d'oscillation comptait l'ondulation normale (±10 mm, sondes 01100 / 00110) et freinait à
+  100 mm/s pendant 1,5 s (213735 à 2,8 s, 214653 à 14,4 s). **Écart compté : 15 mm** (8 avant).
+- Arrêt au trait : freinage dur, bille à 0,45-0,51 dans le modèle (213055, 214252). **Freinage doux et mis en forme
+  à l'arrivée.**
+Banc après correction : parcours 68,3 s, R120 37,4 s, bille 0,39-0,41 (sondes bruitées 0,42-0,43).
+
 **À faire sur le robot (dans cet ordre, 3 essais chacun, noter bille, temps, rattrapages)** :
 
 1. `python3 verifier_materiel.py etalonner`, puis piste avec virages : `python3 conduire.py ligne` (suivi rapide) et

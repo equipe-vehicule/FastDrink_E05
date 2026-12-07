@@ -226,11 +226,15 @@ SUIVI_REACTIF_SEUIL_MAINTIEN_MM = 19.0
 #   sondes très bruitées (±14 %, gains ±20 %) : suivi du 7 déc. 5/10 passages finis, suivi rapide 10/10, bille 0,45.
 # Repères : rejeu des commandes réelles dans le même modèle (analyse/bille_journaux.py) : chutes réelles à 0,42-0,90,
 # billes gardées à 0,32-0,70 (meilleurs essais du 3 déc. au soir : 0,32-0,34).
+# Vitesse maximale : 180 mm/s (190 avant). Journaux du 7 déc. au soir rejoués dans le modèle de bille
+# (analyse/bille_journaux.py ; chutes réelles du 3 déc. dès 0,42) : 150-160 -> 0,30 en moyenne (0,41 au pire), 180 -> 0,41,
+# 190 -> 0,43, 200 -> 0,46 (0,54), 210 -> 0,47 (0,56) avec des chutes réelles à 200-210 ; temps sur la piste : 33,8 s à
+# 160, 32,5 s à 180, ~31 s à 200-210 (les virages dominent). La bille passe avant la vitesse.
 # TOUTES CES VALEURS SONT DES HYPOTHÈSES du banc : à valider sur le robot (bille, ESSAIS_ROBOT.md).
 # --suivi-reactif revient au suivi du 7 déc. après-midi (zone morte 4 mm), --suivi-lent à celui du 3 déc.
 SUIVI_RAPIDE = True
 SUIVI_RAPIDE_REGLAGES = {               # "module:clé" de --reglage : un --reglage ou le fichier du robot l'emporte
-    "suivi:vitesse_max_mm_s": 190.0,
+    "suivi:vitesse_max_mm_s": 180.0,
     "suivi:vitesse_virage_mm_s": 50.0,
     "suivi:kp": 1.25,
     "suivi:kd": 0.07,
@@ -255,6 +259,10 @@ SUIVI_RAPIDE_CONFIRMATION_S = 0.3
 SUIVI_RAPIDE_REPRISE_RATTRAPAGE = (1.0, 80.0)   # (s, mm/s) après un rattrapage ; 3 s à 60 après un contournement
 SUIVI_RAPIDE_ARRIVEE_NOIRCEUR = 3.5
 SUIVI_RAPIDE_OSCILLATION_MM_S = 100.0   # garde d'oscillation (SuiviLigne) : vitesse plafonnée si zigzag ~1 Hz
+# Écart compté pour la garde : 15 mm (8 avant). Journaux du 7 déc. au soir à 200-210 mm/s : en ligne droite, la ligne
+# ondule normalement à ±10 mm (sondes 01100 / 00110) ; à 8 mm, la garde ralentissait à 100 mm/s pendant 1,5 s « sans
+# raison » (213735 à 2,8 s, 214653 à 14,4 s ; commande 32-37 -> 24). Un vrai zigzag passe la sonde voisine (19 mm).
+SUIVI_RAPIDE_OSCILLATION_ECART_MM = 15.0
 SUIVI_RAPIDE_APPROCHE_OBSTACLE_MM_S = 110.0     # vitesse validée de l'arrêt et du contournement (3 déc.)
 COMMANDE_ROUES_LEVEES = 30     # commande basse, comme VITESSE_DEFAUT de mesures/commun.py (choix de prudence)
 # Réglages propres au vrai robot, appliqués par-dessus reglages_algorithmes.json (commun avec la simulation, non modifié).
@@ -480,6 +488,7 @@ def regler_suivi_rapide(c, essai):
     s.vitesse_perdue_mm_s = SUIVI_RAPIDE_VITESSE_PERDUE_MM_S
     s.arrivee_noirceur_min = SUIVI_RAPIDE_ARRIVEE_NOIRCEUR
     s.oscillation_vitesse_mm_s = SUIVI_RAPIDE_OSCILLATION_MM_S
+    s.oscillation_ecart_mm = SUIVI_RAPIDE_OSCILLATION_ECART_MM
     c.acceleration_lacet_max_mm_s2 = SUIVI_RAPIDE_ACC_LACET_MM_S2
     c.deceleration_suivi_mm_s2 = SUIVI_RAPIDE_FREINAGE_MM_S2
     c.frequence_bille_hz = SUIVI_RAPIDE_FREQUENCE_BILLE_HZ

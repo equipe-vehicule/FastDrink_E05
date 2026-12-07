@@ -313,3 +313,34 @@ def test_servo_plus_rapide_quand_la_ligne_arrive_au_bord():
     a0 = pas(c, [0, 0, 1, 0, 0], CENTRE, 20)
     a1 = pas(c, [0, 0, 0, 1, 0], [0.0, 0.0, 0.1, 1.0, 0.1])
     assert abs(a1 - a0) <= 3.6 + 1.01
+
+
+def _vitesses_apres_echelon(c, obstacle=False, dt=0.02):
+    """Suivi stable à 100 mm/s pendant 2 s, puis cible 150 mm/s : vitesse envoyée 0,5 s et 1,2 s après l'échelon."""
+    vitesses = {}
+    for i in range(int(3.2 / dt)):
+        t = i * dt
+        c._obstacle_a_portee = obstacle and t >= 2.0
+        c._appliquer(90.0, 100.0 if t < 2.0 else 150.0, 0.0, 0, -1.0, dt)
+        for repere in (2.5, 3.2):
+            if abs(t + dt - repere) < dt / 2:
+                vitesses[repere] = c._v_mm_s
+    return vitesses
+
+
+def test_mise_en_forme_de_la_vitesse_en_deux_moities():
+    c = controleur()
+    assert c.mise_en_forme_s == conduire.MISE_EN_FORME_VITESSE_S
+    sans = controleur("--mise-en-forme", "0")
+    assert sans.mise_en_forme_s == 0.0
+    v = _vitesses_apres_echelon(c)
+    v0 = _vitesses_apres_echelon(sans)
+    assert v0[2.5] == pytest.approx(150.0, abs=1.0)        # rampe seule : 50 mm/s en 0,5 s à 100 mm/s²
+    assert 115.0 < v[2.5] < 135.0                           # mise en forme : environ la moitié du changement
+    assert v[3.2] == pytest.approx(150.0, abs=1.0)          # changement complet une demi-période plus tard
+
+
+def test_mise_en_forme_contournee_devant_un_obstacle():
+    v = _vitesses_apres_echelon(controleur(), obstacle=True)
+    v0 = _vitesses_apres_echelon(controleur("--mise-en-forme", "0"), obstacle=True)
+    assert v[2.5] == pytest.approx(v0[2.5]) and v[3.2] == pytest.approx(v0[3.2])

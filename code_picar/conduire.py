@@ -207,6 +207,11 @@ SUIVI_DOUX_SERVO_DEG_S = 60.0        # comme la reprise douce (reprise:braquage_
 # à fond n'arrive que 0,36 s plus tard (~50 mm). HYPOTHÈSE : 180°/s (10,8° par pas) quand la sonde 0 ou 4 est allumée
 # ou que la ligne est perdue ; 60°/s au centre. Bille non vérifiée. --servo-bord 0 revient à 60°/s partout.
 SUIVI_SERVO_BORD_DEG_S = 180.0
+# Mise en forme des changements de vitesse en SUIVI (7 déc., soir, accord de Mehdi) : chaque changement se fait en deux
+# moitiés séparées de ce temps (s), la demi-période de la bille dans la cuvette. Source : mesure de Mehdi le 7 déc.,
+# 5 allers-retours en 5,15 s -> période 1,03 s, demi-période 0,515 s. Effet sur la bille non vérifié.
+# --mise-en-forme 0 la désactive (comme avant).
+MISE_EN_FORME_VITESSE_S = 0.515
 SUIVI_DOUX_KD = 0.04                 # moitié de reglages_algorithmes.json (0,08) : la dérivée amplifiait le bruit
 # Suivi réactif (7 déc., demande de Mehdi : le robot met du temps à se recentrer et ralentit à chaque correction).
 # Journaux contournement_20261207_185608 et 185714 (SUIVI) : angle à 90° pendant 68 % du suivi, correction seulement
@@ -311,6 +316,9 @@ def lire_arguments(argv=None):
     ap.add_argument("--vitesse-perdue", type=float, default=None,
                     help="vitesse (mm/s) quand aucune sonde ne voit la ligne (défaut SUIVI_VITESSE_PERDUE_MM_S ; "
                          "0 = vitesse de virage)")
+    ap.add_argument("--mise-en-forme", type=float, default=None,
+                    help="demi-période de la bille (s) pour la mise en forme de la vitesse en suivi (défaut "
+                         "MISE_EN_FORME_VITESSE_S ; 0 = désactivée)")
     ap.add_argument("--servo-bord", type=float, default=None,
                     help="vitesse du servo (deg/s) quand la ligne est au bord ou perdue (défaut "
                          "SUIVI_SERVO_BORD_DEG_S ; 0 = même vitesse qu'au centre)")
@@ -455,6 +463,7 @@ def regler_suivi_doux(c, args):
     c.suivi.integrale_zone_morte = SUIVI_DOUX_INTEGRALE_ZONE_MORTE
     c.braquage_max_suivi_deg_s = SUIVI_DOUX_SERVO_DEG_S
     c.braquage_max_bord_deg_s = SUIVI_SERVO_BORD_DEG_S if args.servo_bord is None else args.servo_bord
+    c.mise_en_forme_s = MISE_EN_FORME_VITESSE_S if args.mise_en_forme is None else args.mise_en_forme
     if not any(r.startswith("suivi:kd=") for r in args.reglage):
         c.suivi.kd = SUIVI_DOUX_KD
 

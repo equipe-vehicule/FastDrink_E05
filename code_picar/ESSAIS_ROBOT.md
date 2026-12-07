@@ -1716,6 +1716,24 @@ loin ?), durée de la perte, oscillation à la sortie, bille.
 
 **Essai** : `python3 conduire.py ligne --vitesse-max 200 --reglage robot:deceleration_freinage_mm_s2=110`, plusieurs parcours complets. Vérifier : arrêt sur la barre à chaque fois ; si une ligne est perdue plus de 140°, marche arrière (RATTRAPAGE) au lieu de tourner en rond.
 
+## Vitesse changée en deux moitiés (mise en forme, 7 déc., soir)
+
+Constat de Mehdi : c'est la variation de vitesse, pas la vitesse, qui fait bouger la bille (entrée de virage surtout,
+puis sortie). Changement (robot seulement, `controleur.mise_en_forme_s`) : en SUIVI, chaque changement de vitesse se
+fait en deux moitiés séparées d'une demi-période de la bille ; l'oscillation lancée par la 1re moitié est annulée par
+la 2e. Demi-période : **0,515 s**, mesurée par Mehdi (5 allers-retours en 5,15 s) ; `MISE_EN_FORME_VITESSE_S` dans
+`conduire.py`. Contournée hors SUIVI et dès qu'un obstacle est à portée : l'arrêt devant l'obstacle ne change pas.
+Coût : chaque changement de vitesse finit 0,5 s plus tard (le ralentissement d'entrée de virage aussi).
+
+```
+git log -1 --oneline
+python3 conduire.py ligne                       # avec la mise en forme (défaut)
+python3 conduire.py ligne --mise-en-forme 0     # comme avant, pour comparer
+```
+
+Même parcours, avec la bille, deux ou trois passages chacun. Rapporter : bille tombée ou non, oscillation à l'entrée
+et à la sortie des virages (plus, autant, moins qu'avant), temps du parcours, et les journaux.
+
 ## Quoi rapporter après chaque essai
 
 - La commande exacte, la ligne « Fin : … » (ou le message d'erreur) et le fichier `journaux/<mode>_<date>.csv`.

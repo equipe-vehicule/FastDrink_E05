@@ -116,6 +116,17 @@ class Controleur:
         # à 60°/s, la ligne est perdue avec le servo à 112° ; le braquage à fond (135°) arrive 0,36 s plus tard.
         self.braquage_max_bord_deg_s = 0.0
         self._ligne_au_bord = False
+        # Robot seulement (7 déc., soir, accord de Mehdi ; 0 = désactivé, comme la simulation) : mise en forme des
+        # changements de vitesse en SUIVI (« input shaping » ZV) : la vitesse envoyée est la moyenne de la vitesse après
+        # rampe maintenant et il y a mise_en_forme_s. Chaque changement se fait en deux moitiés séparées d'une
+        # demi-période de la bille ; l'oscillation lancée par la 1re moitié est annulée par la 2e. Valeur : demi-période
+        # mesurée par Mehdi le 7 déc. (5 allers-retours en 5,15 s). Contournée (vitesse après rampe seule) hors SUIVI,
+        # cible <= 0 ou obstacle à portée : l'arrêt devant l'obstacle reste celui qui est validé.
+        self.mise_en_forme_s = 0.0
+        self._v_rampe = 0.0                  # vitesse après rampe, avant mise en forme (mm/s)
+        self._historique_rampe = []          # [(temps, vitesse après rampe)] sur mise_en_forme_s
+        self._t_forme = 0.0
+        self._obstacle_a_portee = False      # _approche_obstacle : un écho est sur le chemin à ce pas
 
         # ----- Modules (leurs réglages s'écrivent par ex. controleur.suivi.kp = 2.0,
         # controleur.epreuve.distance_recul_mm = 150)
@@ -172,6 +183,7 @@ class Controleur:
         self.ultrason.en_mouvement = self._v_mm_s != 0.0 or gd.absf(self.odo.v_estimee) > 1.0
         d_mm = self.ultrason.filtrer(distance_cm, dt, mesure_nouvelle)
         self.distance_filtree_mm = d_mm
+        self._obstacle_a_portee = False
         self._verifier_duree_manoeuvre()
         r = self._commande_selon_etat(sondes, somme, n, d_mm, distance_cm, dt)
         self._ligne_au_bord = sondes[0] == 1 or sondes[4] == 1 or self.suivi.ligne == SuiviLigne.Ligne.PERDUE
@@ -261,12 +273,14 @@ class Controleur:
                 v_servo = self.braquage_max_bord_deg_s
             angle = self.reprise.limiter_angle(angle, dt, v_servo)
         self.reprise.memoriser_angle(angle)
-        acceleration = self.robot.deceleration_freinage_mm_s2
-        # Changement de sens (cible * _v_mm_s < 0) : décélération de freinage, choix volontaire
-        if (self.robot.acceleration_montee_mm_s2 > 0.0 and gd.absf(cible) > gd.absf(self._v_mm_s)
-                and cible * self._v_mm_s >= 0.0):
-            acceleration = self.robot.acceleration_montee_mm_s2   # accélération (en avant ou en arrière)
-        self._v_mm_s = gd.move_toward(self._v_mm_s, cible, acceleration * dt)
+        if (self.mise_en_forme_s > 0.0 and self._etat == Etat.SUIVI and cible > 0.0
+                and not self._obstacle_a_portee):
+            self._v_rampe = self._rampe(self._v_rampe, cible, dt)
+            self._v_mm_s = self._mettre_en_forme(self._v_rampe, dt)
+        else:
+            self._v_mm_s = self._rampe(self._v_mm_s, cible, dt)
+            self._v_rampe = self._v_mm_s          # reprise de la mise en forme sans saut
+            self._historique_rampe = []
         # commande entière réellement envoyée (zone morte comprise) ; même valeur pour l'odométrie
         cmd = self._commande_envoyee()
         angle_servo = int(gd.roundf(angle))
@@ -283,6 +297,24 @@ class Controleur:
             self._braquage_moyen = gd.lerpf(self._braquage_moyen, angle_servo - 90.0,
                                             gd.minf(1.0, dt / self.LISSAGE_BRAQUAGE_S))
         return (int(gd.roundf(cmd)), angle_servo)
+
+    def _rampe(self, v, cible, dt):
+        """Vitesse v rapprochée de cible : accélération de montée ou décélération de freinage."""
+        acceleration = self.robot.deceleration_freinage_mm_s2
+        # Changement de sens (cible * v < 0) : décélération de freinage, choix volontaire
+        if (self.robot.acceleration_montee_mm_s2 > 0.0 and gd.absf(cible) > gd.absf(v)
+                and cible * v >= 0.0):
+            acceleration = self.robot.acceleration_montee_mm_s2   # accélération (en avant ou en arrière)
+        return gd.move_toward(v, cible, acceleration * dt)
+
+    def _mettre_en_forme(self, v_rampe, dt):
+        """Moyenne de v_rampe maintenant et il y a mise_en_forme_s (la plus ancienne valeur connue au début)."""
+        self._t_forme += dt
+        h = self._historique_rampe
+        h.append((self._t_forme, v_rampe))
+        while len(h) > 1 and h[1][0] <= self._t_forme - self.mise_en_forme_s:
+            h.pop(0)
+        return 0.5 * (v_rampe + h[0][1])
 
     def _commande_envoyee(self):
         """Commande que le véhicule reçoit (entière : il fait int(round(cmd))). Modèle réel : arrondie ici, avant
@@ -359,6 +391,7 @@ class Controleur:
                       and self.suivi.temps_sans_ligne() >= self.hors_ligne_apres_s)
         portee = self.portee_hors_ligne_mm if hors_ligne else self._portee_utile_mm()
         d_chemin = d_mm if d_mm >= 0.0 and d_mm <= portee else -1.0
+        self._obstacle_a_portee = d_chemin >= 0.0
         if d_chemin >= 0.0:
             cible = self.arret.limiter(d_chemin, cible, self.epreuve.distance_arret_mm,
                                        self.odo.distance_glissement_mm())
@@ -641,6 +674,8 @@ class Controleur:
     def reinitialiser(self):
         """Remet le contrôleur à zéro (nouveau départ, sortie de BLOQUE)."""
         self._v_mm_s = 0.0
+        self._v_rampe = 0.0
+        self._historique_rampe = []
         self._braquage_moyen = 0.0
         self.suivi.derniere_erreur = 0.0
         self.ultrason.reinitialiser()

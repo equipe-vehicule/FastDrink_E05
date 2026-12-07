@@ -137,6 +137,21 @@ class SuiviLigne:
         ## ligne au centre (terme I accumulé), puis correction dans l'autre sens (période ~1,4 s) ; après le S, écart
         ## de 12 mm ou plus, donc vitesse de virage, 50 à 72 % du temps (220329, 220414, 220451).
         self.integrale_zone_morte = False
+        ## Robot seulement, VITESSE SELON LE BRAQUAGE (7 déc., Hugo ; réglé par conduire.py, False = désactivé, comme la
+        ## simulation). Journaux ligne_20261203_220233 et 222055 (ligne droite, code cdeaf46) : commande à 18 % (vitesse
+        ## de virage, ~60 mm/s) 50 % du temps et 11-12 freinages en 18 s, alors que le servo ne dépasse pas ±23° : la
+        ## ligne passe de la sonde du centre à sa voisine (~19 mm, au-delà du seuil du maintien de 12 mm) à chaque
+        ## petite oscillation, d'où un yo-yo de vitesse (le « saccadé ») et 78 mm/s de moyenne pour 110 de consigne.
+        ## Ici la vitesse suit le braquage demandé, filtré (passe-bas constante_braquage_s) : pleine vitesse sous
+        ## braquage_debut_deg, vitesse de virage au-delà de braquage_plein_deg, linéaire entre les deux. Une petite
+        ## oscillation en ligne droite (braquage qui change de signe) reste sous le seuil une fois filtrée ; un vrai
+        ## virage garde le braquage et ralentit progressivement. Le maintien (seuil_maintien_virage_mm) ne sert plus
+        ## qu'aux lectures sur les sondes du bord et aux pertes de ligne (seuil mis à 28 mm par conduire.py).
+        self.vitesse_selon_braquage = False
+        self.constante_braquage_s = 0.4
+        self.braquage_debut_deg = 12.0
+        self.braquage_plein_deg = 30.0
+        self._braquage_filtre = 0.0
 
         ## Dernier écart non nul (mm) : sert à savoir de quel côté chercher la ligne quand on la perd.
         ## Mis à jour aussi par le recul et par la fin du contournement.
@@ -235,6 +250,8 @@ class SuiviLigne:
             self._erreur = e
             self.ligne = SuiviLigne.Ligne.VUE
         sortie = self._pid(e, dt)
+        if self.vitesse_selon_braquage:
+            sortie = self._vitesse_braquage(sortie, dt)
         if self.ligne != SuiviLigne.Ligne.VUE or gd.absf(self._erreur) >= self.seuil_maintien_virage_mm:
             self._t_hors_virage = 0.0
         else:
@@ -245,6 +262,18 @@ class SuiviLigne:
         self._t_aligne = (self._t_aligne + dt
                           if self.ligne == SuiviLigne.Ligne.VUE and gd.absf(self._erreur) <= 19.0 else 0.0)
         return self._derniere_sortie
+
+    def _vitesse_braquage(self, sortie, dt):
+        """Vitesse selon le braquage demandé filtré (voir vitesse_selon_braquage). Ligne perdue : vitesse du PID
+        (vitesse de virage), le filtre suit quand même le braquage demandé."""
+        braquage = gd.clampf(sortie.x - 90.0, -45.0, 45.0)
+        self._braquage_filtre = gd.lerpf(self._braquage_filtre, braquage,
+                                         1.0 - gd.exp(-dt / gd.maxf(self.constante_braquage_s, 1e-3)))
+        if self.ligne != SuiviLigne.Ligne.VUE:
+            return sortie
+        x = gd.clampf(gd.div_reel(gd.absf(self._braquage_filtre) - self.braquage_debut_deg,
+                                  gd.maxf(self.braquage_plein_deg - self.braquage_debut_deg, 1.0)), 0.0, 1.0)
+        return Vec2(sortie.x, gd.lerpf(self.vitesse_max_mm_s, self.vitesse_virage_mm_s, x))
 
     def _position(self, sondes):
         """Position de la ligne (mm, > 0 = à droite). NAN = aucune sonde ; INF = motif incohérent (sondes non voisines).

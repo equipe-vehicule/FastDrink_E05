@@ -69,6 +69,14 @@ REGLAGES_ROBOT = {
     # ~140 à ~50 mm/s et braquage à fond au même moment, bille tombée 1/4 ; à 110 : bille gardée 3/3, 062035 à
     # 062312). Décision de Mehdi, 3 déc.
     "suivi:vitesse_max_mm_s": 110.0,
+    # Vitesse de virage 80 au lieu de 60 mm/s (7 déc., Hugo, avec VITESSE_SELON_BRAQUAGE). Simulation en boucle fermée
+    # (analyse/simuler_piste.py : droite 1 m, virage de 120 mm, droite 0,5 m, virage de 120 mm, droite 0,6 m, biais du
+    # servo de 0, +2 et -3°) : 30,5 s avec l'ancienne loi, 27,8 s avec la vitesse selon le braquage à 60, 24,9 s à 80,
+    # 22,6 s à 100, 21,7 s à 110 (aucun freinage). Le virage de 120 mm est plus serré que ce que les sondes (217 mm
+    # devant l'essieu) peuvent suivre au braquage maximal : la ligne est perdue à chaque virage, et le temps passé à la
+    # retrouver dépend surtout de cette vitesse. Journal contournement_20261207_185714 : voiture immobile 8 s, servo en
+    # butée à 18 % (~60 mm/s). HYPOTHÈSE non mesurée sur la bille : à vitesse plus constante, moins de freinages.
+    "suivi:vitesse_virage_mm_s": 80.0,
     # HYPOTHÈSES prises larges : à 60 mm/s et 9 mm, le robot se fige en reculant roues braquées (journaux
     # ligne_20261201_235057, 235505) ; à 100 mm/s et 60 mm, plus de blocage (235827 à 235957)
     "rattrapage:vitesse_mm_s": 100.0,
@@ -198,6 +206,16 @@ SUIVI_DOUX_ZONE_MORTE_MM = 8.0       # écart ignoré : alignement « pas au mil
 SUIVI_DOUX_INTEGRALE_ZONE_MORTE = True
 SUIVI_DOUX_SERVO_DEG_S = 60.0        # comme la reprise douce (reprise:braquage_max_deg_s) ; 3,6° par pas
 SUIVI_DOUX_KD = 0.04                 # moitié de reglages_algorithmes.json (0,08) : la dérivée amplifiait le bruit
+# Vitesse selon le braquage (7 déc., Hugo ; voir SuiviLigne.vitesse_selon_braquage). Journaux ligne_20261203_220233
+# et 222055 (cdeaf46, ligne droite) : 50 % du suivi à la vitesse de virage, 11-12 freinages en 18 s (seuil du
+# maintien de 12 mm atteint à chaque petite oscillation), 78 mm/s de moyenne. Rejoués avec cette loi : 110 mm/s
+# presque tout le temps en ligne droite ; ligne_20261207_184633 (virages) : ralentit encore dans les virages.
+# HYPOTHÈSES non mesurées sur le robot (bille, virages serrés) ; --vitesse-ancienne revient à l'ancienne loi.
+VITESSE_SELON_BRAQUAGE = True
+VITESSE_BRAQUAGE_TAU_S = 0.4         # filtre du braquage : une oscillation de ~2 s (ligne droite) reste sous le seuil
+VITESSE_BRAQUAGE_DEBUT_DEG = 12.0    # pleine vitesse en dessous (ligne droite : ±18-23° bruts, ~±10° filtrés)
+VITESSE_BRAQUAGE_PLEIN_DEG = 30.0    # vitesse de virage au-delà (virage de 120 mm : servo en butée, 45°)
+SEUIL_MAINTIEN_BORD_MM = 28.0        # maintien de virage : ligne sur une sonde du bord (±38 mm) ou perdue seulement
 COMMANDE_ROUES_LEVEES = 30     # commande basse, comme VITESSE_DEFAUT de mesures/commun.py (choix de prudence)
 
 
@@ -251,6 +269,9 @@ def lire_arguments(argv=None):
     ap.add_argument("--suivi-ancien", action="store_true",
                     help="suivi d'avant le 3 déc. au soir (sans fausses pertes corrigées, filtre, zone morte ni "
                          "limite de vitesse du servo ; kd du JSON)")
+    ap.add_argument("--vitesse-ancienne", action="store_true",
+                    help="vitesse du suivi selon l'écart à la ligne et maintien à 12 mm (avant le 7 déc.) au lieu de "
+                         "la vitesse selon le braquage")
     ap.add_argument("--sans-seuil-maintien", action="store_true",
                     help="maintien de vitesse en virage déclenché à 19 mm d'écart (avant le 3 déc. au matin)")
     ap.add_argument("--sans-verrou-arret", action="store_true",
@@ -285,6 +306,8 @@ def lire_arguments(argv=None):
 
 def reglages_essai(args):
     essai = dict(REGLAGES_ROBOT)
+    if args.vitesse_ancienne:
+        del essai["suivi:vitesse_virage_mm_s"]          # vitesse de virage de reglages_algorithmes.json (60 mm/s)
     for r in args.reglage:
         cle, sep, valeur = r.partition("=")
         if not sep:
@@ -321,6 +344,12 @@ def controleur_robot(args):
         c.suivi.seuil_maintien_virage_mm = SEUIL_MAINTIEN_VIRAGE_MM
     if SUIVI_DOUX and not args.suivi_ancien:
         regler_suivi_doux(c, args)
+    if VITESSE_SELON_BRAQUAGE and not args.vitesse_ancienne:
+        c.suivi.vitesse_selon_braquage = True
+        c.suivi.constante_braquage_s = VITESSE_BRAQUAGE_TAU_S
+        c.suivi.braquage_debut_deg = VITESSE_BRAQUAGE_DEBUT_DEG
+        c.suivi.braquage_plein_deg = VITESSE_BRAQUAGE_PLEIN_DEG
+        c.suivi.seuil_maintien_virage_mm = SEUIL_MAINTIEN_BORD_MM
     if not args.sans_croisement:
         c.fluide.croisement_deg = CROISEMENT_DEG
         c.fluide.croisement_max_mm = CROISEMENT_MAX_MM

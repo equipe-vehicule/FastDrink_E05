@@ -1518,3 +1518,65 @@ pris sans rattrapage ; robot assez centré pour l'arrêt devant l'obstacle.
 | Commande 30 en essais roues levées et moteurs ; durées de 30 s et 120 s | `conduire.py`, `verifier_materiel.py` |
 
 La durée réelle de la boucle sur le Pi n'est pas mesurée : colonne `dt_s` du journal.
+
+## Vitesse du suivi selon le braquage (7 déc., Hugo, branche `essai/suivi-ligneHugo`)
+
+Demande : le véhicule est trop lent et pas assez fluide, le suivi est saccadé ; l'épreuve chronomètre une course
+(ligne, virages, obstacle), bille obligatoire.
+
+**Constat sur les journaux** (`analyse/analyser_journaux.py`, 9 journaux : 220233 à 222149 du 3 déc., 184633 à
+185714 du 7 déc.) :
+
+| Journal | Suivi | Commande à 18 % (~60 mm/s) | Freinages brusques | Vitesse moyenne |
+|---|---|---|---|---|
+| `ligne_20261203_220233` (avant cdeaf46) | 18,0 s, ligne droite | 50 % du temps | 12 | 78 mm/s |
+| `ligne_20261203_222055` (cdeaf46) | 18,3 s, ligne droite | 52 % | 11 | 78 mm/s |
+| `ligne_20261207_184633` | 24,1 s, virages | 70 % | 10 | 71 mm/s ; ligne perdue 5,8 s |
+
+- En ligne droite, le servo ne dépasse pas ±23°, mais la ligne passe de la sonde du centre à sa voisine (~19 mm) à
+  chaque petite oscillation (période ~2 s). L'ancienne loi freine alors à la vitesse de virage pendant 0,8 s au moins
+  (maintien déclenché à 12 mm), puis réaccélère : yo-yo de vitesse (le « saccadé »), 110 mm/s de consigne pour 78 de
+  moyenne. cdeaf46 n'a rien changé à ce point.
+- `contournement_20261207_185714`, 20 à 28 s : sondes et ultrason figés 8 s, servo en butée (43), commande 18 % : la
+  voiture ne bouge plus (blocage probable roues braquées à 18 %), puis valeurs de 0 à 8 (robot soulevé ?) et ARRIVEE
+  fausse. À confirmer par l'équipe.
+- Sol du 7 déc. : valeurs brutes médianes ~115 (fond) au lieu de ~163 le 3 déc. : refaire l'étalonnage sur chaque sol.
+- Le virage de 120 mm ne peut pas être suivi d'un trait : au braquage maximal, le point des sondes (217 mm devant
+  l'essieu) décrit un cercle de ~300 mm de rayon. La ligne est perdue à chaque virage de 120 mm ; le temps pour la
+  retrouver dépend surtout de la vitesse de virage.
+
+**Changement** (robot seulement, la simulation Godot ne change pas) :
+- `SuiviLigne.vitesse_selon_braquage` (`conduire.py`, `VITESSE_SELON_BRAQUAGE`) : vitesse selon le braquage demandé,
+  filtré (0,4 s) : pleine vitesse sous 12°, vitesse de virage au-delà de 30°, linéaire entre les deux. Le maintien de
+  virage ne se déclenche plus qu'aux sondes du bord (28 mm) et aux pertes de ligne.
+- `suivi:vitesse_virage_mm_s` 80 au lieu de 60 (`REGLAGES_ROBOT`).
+- Retour à l'ancien : `--vitesse-ancienne` (loi, seuil de 12 mm et 60 mm/s).
+
+**Vérification sur PC** : rejeu des journaux du 3 déc. (ligne droite) : la nouvelle loi reste à 110 mm/s sauf 0,1 s ;
+`analyse/simuler_piste.py` (boucle fermée, biais du servo 0, +2, -3°, retard du servo 0,08 s ; droite 1 m, virage de
+120 mm, droite 0,5 m, virage de 120 mm, droite 0,6 m) :
+
+| Réglage | Temps de la piste |
+|---|---|
+| `--vitesse-ancienne` | 30,2 à 31,1 s |
+| défaut (braquage, virage à 80) | 24,7 à 25,1 s |
+| `--reglage suivi:vitesse_virage_mm_s=100` | 22,5 à 22,7 s |
+| `--reglage suivi:vitesse_virage_mm_s=110` (vitesse constante, aucun freinage) | 21,6 à 21,7 s |
+
+Tests : `tests/test_vitesse_braquage.py` (4) ; suite : 924 réussis, 1 échec déjà présent avant (`test_godot`, atan de
+la libm du PC). **HYPOTHÈSES à vérifier sur le robot** : bille (moins de freinages, mais virages pris plus vite), les
+oscillations en ligne droite à vitesse constante, le blocage à 18 % roues braquées.
+
+Essais sur le robot, dans l'ordre (étalonnage d'abord, avec la bille ; chronométrer chaque essai) :
+
+```
+python3 verifier_materiel.py etalonner
+python3 conduire.py ligne --vitesse-ancienne
+python3 conduire.py ligne
+python3 conduire.py ligne --reglage suivi:vitesse_virage_mm_s=100
+python3 conduire.py ligne --reglage suivi:vitesse_virage_mm_s=110
+python3 conduire.py contournement --d-arret 100
+```
+
+À regarder : temps jusqu'à `ARRIVEE`, bille, freinages en ligne droite, virages (rattrapage ou non). Puis
+`python3 analyse/analyser_journaux.py journaux/<fichier>.csv` sur chaque journal.

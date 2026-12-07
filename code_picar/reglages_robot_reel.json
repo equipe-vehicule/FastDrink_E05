@@ -1,8 +1,6 @@
 {
   "_commentaire": "Réglages d'essai du VRAI robot, lus par conduire.py par-dessus reglages_algorithmes.json (commun avec la simulation, non modifié) et REGLAGES_ROBOT (conduire.py). Format : \"module:cle\": valeur (sans module = contrôleur). --reglage en ligne de commande l'emporte ; --sans-fichier-reglages l'ignore.",
-  "_historique": "2 déc., fusion de essai/suivi-ligne : anciens réglages de suivi, rattrapage, reprise et contresens retirés (commit b1d9de4), pour garder ceux validés sur le robot dans essai/suivi-ligne (ESSAIS_ROBOT.md, étape 4c).",
-  "_recul": "Recul devant l'obstacle : 60 mm/s (commande 18) ne suffit pas toujours en marche arrière (ESSAIS_ROBOT.md, étape 4c) ; 100 mm/s donne la commande 24. HYPOTHÈSE : essayé en simulation seulement, pas sur le robot.",
-  "recul:vitesse_recul_ligne_mm_s": 100,
+  "_historique": "2 déc., fusion de essai/suivi-ligne : anciens réglages de suivi, rattrapage, reprise et contresens retirés (commit b1d9de4), pour garder ceux validés sur le robot dans essai/suivi-ligne (ESSAIS_ROBOT.md, étape 4c). 7 déc., fusion de essai/suivi-ligne : recul:vitesse_recul_ligne_mm_s retiré (100, jamais essayé sur le robot) ; il empêchait --vitesse-recul d'agir. Vitesse du recul : --vitesse-recul de conduire.py (90 mm/s par défaut, essais du 3 déc. au soir).",
   "_contournement": "false = contournement par phases (100 mm/s) au lieu du fluide (jusqu'à 260 mm/s), qui touchait la boîte en simulation selon le retard du moteur. HYPOTHÈSE : pas encore essayé sur le robot.",
   "contournement_fluide": false
 }

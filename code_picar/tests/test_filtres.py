@@ -83,3 +83,42 @@ def test_filtre_final_sans_garde_si_none():
     f.mettre_a_jour(500.0, 0.0, en_mouvement=True)
     f.mettre_a_jour(350.0, T, en_mouvement=True)
     assert abs(f.vitesse()) > config.VITESSE_MAX_MM_S
+
+
+# Journal contournement_20261203_041036 (150/100) : mesures brutes autour de l'arrêt. L'écho remonte à tort (215 -> 228)
+# alors que le robot avance, puis les vraies mesures (196, 189...) arrivent.
+FAUSSE_REMONTEE = [288.0, 278.0, 270.0, 265.0, 254.0, 236.0, 230.0, 228.0, 218.0, 215.0, 218.0, 228.0, 196.0, 189.0]
+
+
+def test_filtre_final_croit_deux_mesures_plus_proches_rejetees():
+    f = FiltreFinal(sigma_a=1000.0)
+    for i, z in enumerate(FAUSSE_REMONTEE):
+        d = f.mettre_a_jour(z, i * T, en_mouvement=True)
+    assert d == 189.0                          # repart de la 2e mesure plus proche rejetée
+
+
+def test_filtre_final_sans_redemarrage_proche_si_none():
+    """Règle d'origine (5 rejets) : le filtre reste sur la fausse remontée, comme dans le journal."""
+    f = FiltreFinal(sigma_a=1000.0, rejets_proches_avant_reset=None)
+    for i, z in enumerate(FAUSSE_REMONTEE):
+        d = f.mettre_a_jour(z, i * T, en_mouvement=True)
+    assert d > 230.0
+
+
+def test_filtre_final_ignore_un_seul_echo_plus_proche():
+    f = FiltreFinal(sigma_a=1000.0)
+    for i in range(10):
+        f.mettre_a_jour(500.0, i * T, en_mouvement=True)
+    f.mettre_a_jour(300.0, 10 * T, en_mouvement=True)          # écho parasite isolé
+    d = f.mettre_a_jour(500.0, 11 * T, en_mouvement=True)
+    assert abs(d - 500.0) < 5.0
+
+
+def test_filtre_final_mesures_plus_loin_gardent_cinq_rejets():
+    f = FiltreFinal(sigma_a=1000.0)
+    for i in range(10):
+        f.mettre_a_jour(300.0, i * T, en_mouvement=True)
+    for i in range(10, 14):                                     # 4 mesures plus loin : encore rejetées
+        d = f.mettre_a_jour(600.0, i * T, en_mouvement=True)
+    assert abs(d - 300.0) < 5.0
+    assert f.mettre_a_jour(600.0, 14 * T, en_mouvement=True) == 600.0

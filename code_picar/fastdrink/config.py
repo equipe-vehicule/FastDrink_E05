@@ -25,6 +25,11 @@ FW_WHEEL_OFFSET = 21           # décalage des roues avant ; essais sur le robot
 # À vérifier sur le robot avec verifier_materiel.py. HYPOTHÈSES : angle > 90 = vers la droite (convention de la
 # bibliothèque picar) ; sonde 0 du module = sonde de gauche (ordre supposé par line_follower.py de SunFounder).
 SERVO_SENS = 1                 # -1 si les roues tournent à gauche pour un angle > 90
+# Angle envoyé au servo pour aller tout droit (le contrôleur et l'odométrie gardent 90 = droit). HYPOTHÈSE (2 déc.) :
+# en suivi d'une ligne droite, servo moyen 88,04° et 87,53° (journaux contournement_20261202_213542 et 213623) ; à 90°,
+# la voiture tire à droite et le cap de l'odométrie dérive (−8,8° et −10,2° en ~520 mm), d'où le contournement qui
+# finit ~20 à 27 cm à droite de la ligne (ESSAIS_ROBOT.md, étape 7). 90 = sans correction.
+SERVO_CENTRE_DEG = 88
 SONDES_INVERSEES = False       # True si la sonde 0 du module est à droite
 # Ligne entre deux sondes (aucune au-dessus du seuil) : on l'estime par les valeurs brutes si la somme des noirceurs
 # de deux sondes voisines (0 = fond, 1 = ruban, selon l'étalonnage) dépasse ce seuil. HYPOTHÈSE (journaux au sol du
@@ -51,6 +56,12 @@ KALMAN_SIGMA_A_MM_S2 = 200.0   # Kalman seul : accélération non modélisée (m
 MEDIANE_KALMAN_SIGMA_A_MM_S2 = 1000.0
 KALMAN_SEUIL_REJET = 9.0       # écart normalisé max (9 = 3 écarts types)
 KALMAN_REJETS_AVANT_RESET = 5  # rejets consécutifs avant de repartir de la mesure
+# Filtre final du robot seulement (3 déc., accord de Mehdi) : rejets consécutifs d'une mesure PLUS PROCHE que la
+# prédiction avant de repartir de la mesure. Cause : journaux contournement_20261203_041036 et 041444 (150/100) :
+# l'écho brut remonte à tort (215 -> 228 mm) pendant le freinage, puis les vraies mesures (196, 189, 181, 169 mm)
+# sont rejetées 4 fois ; le robot freine 0,25 s trop tard et dépasse l'arrêt de ~80 mm. Freiner sur une mesure
+# plus proche est le côté prudent. HYPOTHÈSE : 2 (rejoué hors ligne), à vérifier sur le robot.
+KALMAN_REJETS_PROCHES_AVANT_RESET = 2
 DISTANCE_MIN_MM = 20.0         # plage acceptée ; en dehors = mesure ignorée
 DISTANCE_MAX_MM = 2000.0
 

@@ -74,6 +74,54 @@ class ContournementFluide:
         self.acceleration_laterale_max = 0.0   # m/s^2
         ## (= ancienne commande 65 à 4 mm/s par commande ; sans chute de bille au banc du 12 nov.)
         self.vitesse_max_mm_s = 0.0
+        ## Croisement après le retour (robot seulement, hors de reglages_algorithmes.json : 0 = désactivé, comme dans
+        ## la simulation). Si les sondes n'ont pas revu la ligne à la fin du S, la voiture continue en biais de
+        ## croisement_deg vers le côté où la ligne doit être, jusqu'à croisement_max_mm de côté. Raison : l'odométrie se
+        ## trompe de 0 à ~100 mm de côté sur le robot ; le S finissait parallèle à la ligne sans la voir (2 déc.,
+        ## journal contournement_20261202_220117, ESSAIS_ROBOT.md étape 7). Valeurs dans conduire.py.
+        self.croisement_deg = 0.0
+        self.croisement_max_mm = 0.0
+        ## Retour recalculé (robot seulement, hors de reglages_algorithmes.json : False / 0 = comme la simulation).
+        ## 3 déc., journaux contournement_20261203_022349 à 022716 : la sortie dépasse l'écart prévu (longement à
+        ## x = 170 à 228 mm pour ~155 prévus) ; parti de 228 mm, le S de 500 mm finit à x = 109 mm (022716), puis
+        ## croisement de biais. retour_depuis_odometrie : au début du retour, le S part de la position latérale lue
+        ## par l'odométrie, et s'allonge si besoin pour garder le rayon du retour prévu. depassement_ligne_mm : le S
+        ## vise ce décalage au-delà de la ligne, pour la croiser avant de finir parallèle (erreur d'odométrie de
+        ## quelques centimètres : 022349). Valeurs dans conduire.py.
+        self.retour_depuis_odometrie = False
+        self.depassement_ligne_mm = 0.0
+        self.longueur_retour_reelle_mm = 0.0   # journal : longueur du retour recalculé (0 = pas recalculé)
+        ## Retour serré (robot seulement, hors de reglages_algorithmes.json : False = retour en quintique, comme la
+        ## simulation). Piste de l'épreuve décrite par Mehdi le 3 déc. : carré de 120 cm, ligne sur la diagonale, boîte
+        ## au centre, 60 cm de ligne avant la boîte et 50 cm après, puis le trait de fin (vu seulement en SUIVI). Le
+        ## retour en quintique ramène les sondes sur la ligne vers +540 mm du centre de la boîte (calcul), après le
+        ## trait. retour_serre : le retour est fait de deux arcs au braquage maximal (servo en butée, rayon ~210 mm
+        ## mesuré le 2 déc.), le premier vers la ligne jusqu'à mi-chemin de la fin visée (depassement_ligne_mm au-delà),
+        ## le second pour se redresser jusqu'au cap de la ligne. Il commence dès que l'essieu a dépassé l'arrière de
+        ## l'obstacle de debut_retour_serre_mm (au lieu de l'arrière de la voiture + marge_arriere_mm) ; la
+        ## vérification de contact (_poursuite_libre) rejoue aussi ces arcs. Calcul : sondes sur la ligne vers +320 mm.
+        ## Valeurs dans conduire.py.
+        self.retour_serre = False
+        self.debut_retour_serre_mm = 0.0
+        self.phase_arcs = 0                    # journal : 0 = pas d'arcs, 1 = vers la ligne, 2 = redressement, 3 = fini
+        ## Sortie serrée (robot, 3 déc. au soir, demande de Mehdi : « il va trop loin, il peut tourner moins large,
+        ## longer l'obstacle et revenir plus court ») : la sortie est faite de deux arcs, servo à braquage_sortie_deg
+        ## de 90 vers le côté du contournement jusqu'à mi-chemin de l'écart, puis à l'opposé jusqu'au cap de la ligne ;
+        ## ensuite longement à l'écart (poursuite), puis le retour. Si la vérification de contact refuse ces arcs :
+        ## sortie en quintique habituelle. braquage_retour_deg : braquage des arcs du retour serré (45 = butée).
+        ## Valeurs dans conduire.py.
+        self.sortie_serree = False
+        self.braquage_sortie_deg = 45.0
+        self.braquage_retour_deg = 45.0
+        ## Cap maximal du 1er arc de la sortie (rad, 0 = sans limite) : une fois atteint, servo à 90 (palier droit en
+        ## diagonale) jusqu'au changement d'arc (3 déc. au soir, journal contournement_20261203_185611 : 1er arc de
+        ## 1,7 s jusqu'à ~44 deg de cap, « il braque bien mais trop longtemps », Mehdi).
+        self.cap_sortie_max_rad = 0.0
+        self.phase_sortie = 0                  # journal : 0 = pas d'arcs, 1 = vers le côté, 2 = redressement, 3 = fini,
+                                               # 4 = palier droit (entre 1 et 2)
+        self._sortie_arcs = False              # sortie en arcs retenue pour la manœuvre en cours
+        self._sortie_milieu = 0.0              # position latérale (côté du contournement) du changement d'arc
+        self._sortie_cap_fin = 0.0             # cap (côté du contournement, rad) où finit le 2e arc
 
         self.cote = 1
         self.termine = False
@@ -81,6 +129,7 @@ class ContournementFluide:
         self.e_reprise = 0.0
         self._e_vu_retour = 0.0            # dernier écart vu par les sondes pendant le retour (mm)
         self._vue_retour = False           # les sondes ont vu la ligne pendant le retour
+        self._sens_croisement = 0.0        # côté (x) vers lequel on croise après le retour ; 0 = pas encore
         self.vitesse_mm_s = 260.0          # vitesse choisie pour la manœuvre en cours (mm/s)
         self.rayon_choisi_mm = 0.0         # journal / banc d'essai
 
@@ -91,9 +140,12 @@ class ContournementFluide:
         self._y1 = 0.0                     # fin de la sortie
         self._y2 = 0.0                     # début du retour
         self._y3 = 0.0                     # fin du retour
+        self._x_retour = 0.0               # début du retour recalculé (mm, du côté du contournement)
+        self._retour_recalcule = False
         self._y_face = 0.0                 # face de l'obstacle (repère de la manœuvre)
         self._x0 = 0.0                     # position latérale au départ, du côté du contournement (mm, > 0 = vers ce côté)
         self._cap0 = 0.0                   # cap au départ par rapport à la ligne (rad, > 0 = vers la droite)
+        self._arc_milieu = 0.0             # retour serré : position latérale (côté du contournement) du changement d'arc
 
     def ecart_mm(self):
         """Décalage latéral de l'essieu nécessaire pour passer à côté de l'obstacle (mm)."""
@@ -108,6 +160,18 @@ class ContournementFluide:
         self.cote = cote_voulu
         self._x0 = self.cote * x0_mm
         self._cap0 = cap0
+        self._sortie_arcs = self.sortie_serree
+        if self._sortie_arcs:
+            r = self._rayon_arcs_mm(self.braquage_sortie_deg)
+            self._preparer(d_capteur_mm, r)
+            v = self._vitesse_pour(r)
+            self._sortie_cap_fin = self._cap_fin_sortie(v)
+            self._sortie_milieu = self._regler_milieu_sortie(v)
+            if self._poursuite_libre(v):
+                self.rayon_choisi_mm = r
+                self.vitesse_mm_s = v
+                return True
+            self._sortie_arcs = False                   # arcs refusés (contact) : sortie en quintique
         for r in self.rayons_candidats_mm:
             self._preparer(d_capteur_mm, r)
             v = self._vitesse_pour(r)
@@ -127,22 +191,148 @@ class ContournementFluide:
         self.fin_sans_ligne = False
         self._e_vu_retour = 0.0
         self._vue_retour = False
+        self._sens_croisement = 0.0
+        self._retour_recalcule = False
+        self.longueur_retour_reelle_mm = 0.0
+        self.phase_arcs = 0
+        self.phase_sortie = 1 if self._sortie_arcs else 0
 
     def _preparer(self, d_capteur_mm, rayon_mm):
         self._ecart = self.ecart_mm()
+        self._retour_recalcule = False                 # nouvelle trajectoire : retour prévu (nominal)
         # capteur et mesure dans l'axe de la voiture, qui peut être de travers par rapport à la ligne
         self._y_face = (d_capteur_mm + self._robot.longueur_avant_mm) * gd.cos(self._cap0)
-        self._y1 = gd.sqrt(5.77 * gd.maxf(gd.absf(self._ecart - self._x0), 1.0) * rayon_mm)
-        self._y2 = gd.maxf(self._y1, self._y_face + self._epreuve.profondeur_a_contourner_mm()
-                           + self._robot.arriere_voiture_mm + self.marge_arriere_mm)
+        if self._sortie_arcs:
+            self._y1 = self._longueur_arcs_mm(self._ecart - self._x0, rayon_mm)
+        else:
+            self._y1 = gd.sqrt(5.77 * gd.maxf(gd.absf(self._ecart - self._x0), 1.0) * rayon_mm)
+        if self.retour_serre:
+            self._y2 = gd.maxf(self._y1, self._y_face + self._epreuve.profondeur_a_contourner_mm()
+                               + self.debut_retour_serre_mm)
+        else:
+            self._y2 = gd.maxf(self._y1, self._y_face + self._epreuve.profondeur_a_contourner_mm()
+                               + self._robot.arriere_voiture_mm + self.marge_arriere_mm)
         self._y3 = self._y2 + self.longueur_retour_mm
+
+    def _rayon_braquage_max_mm(self):
+        """Rayon de l'essieu avec le servo en butée (45 deg de commande) : modèle bicyclette du robot."""
+        return self._rayon_arcs_mm(45.0)
+
+    def _rayon_arcs_mm(self, braquage_deg):
+        """Rayon de l'essieu avec le servo à braquage_deg de 90 (deg de commande) : modèle bicyclette du robot."""
+        delta = gd.deg_to_rad(gd.absf(self._robot.servo_vers_roues_deg(braquage_deg)))
+        return gd.div_reel(self._robot.empattement_mm, gd.tan(delta))
+
+    @staticmethod
+    def _longueur_arcs_mm(lateral_mm, rayon_mm):
+        """Longueur (le long de la ligne) de deux arcs symétriques de rayon rayon_mm qui décalent de lateral_mm et
+        finissent au cap de départ (servo instantané, cap de départ nul : estimation pour y1 et y2)."""
+        h = gd.minf(gd.absf(lateral_mm) / 2.0, rayon_mm)
+        return 2.0 * gd.sqrt(h * (2.0 * rayon_mm - h))
+
+    def _cap_fin_sortie(self, v_mm_s):
+        """Sortie serrée : cap (côté du contournement, rad) où finir le 2e arc pour que la voiture finisse parallèle
+        à la ligne : rotation pendant le retour du servo à 90 (moitié du temps de retour) et un demi-pas de boucle.
+        Sans elle, le modèle finissait à -3,5 deg, l'avant vers l'obstacle, et la vérification refusait les arcs."""
+        delta = gd.deg_to_rad(gd.absf(self._robot.servo_vers_roues_deg(self.braquage_sortie_deg)))
+        vitesse_cap = v_mm_s / self._robot.empattement_mm * gd.tan(delta)
+        retour_servo = 0.0 if self._robot.vitesse_servo_deg_s <= 0.0             else gd.div_reel(self.braquage_sortie_deg, self._robot.vitesse_servo_deg_s)
+        return vitesse_cap * (retour_servo + gd.div_reel(1.0, self._robot.frequence_controle_hz)) / 2.0
+
+    def _x_fin_sortie(self, milieu, v_mm_s):
+        """Sortie serrée rejouée seule (mêmes lois que _poursuite_libre : servo à vitesse_servo_deg_s, un pas par
+        tour de boucle) avec le changement d'arc à milieu ; après le 2e arc, servo ramené à 90. Retourne la position
+        latérale finale de l'essieu (côté du contournement)."""
+        dt = gd.div_reel(1.0, self._robot.frequence_controle_hz)
+        p = Vec2(self.cote * self._x0, 0.0)
+        cap = self._cap0
+        servo = self._odo.servo_estime
+        phase = 1
+        # durée maximale : 3 fois le trajet d'un S de 2 arcs à 90 deg (5 s coupaient la sortie à 80 mm/s avec un
+        # braquage de 20, rayon ~520 mm : changement d'arc mal placé, sortie à 200 mm au lieu de 150 ; 3 déc. au soir)
+        duree_max = gd.maxf(5.0, gd.div_reel(3.0 * gd.PI * self._rayon_arcs_mm(self.braquage_sortie_deg), v_mm_s))
+        for _ in range(int(gd.div_reel(duree_max, dt)) + 1):
+            phase = self._phase_sortie_suivante(phase, self.cote * p.x, self.cote * cap, milieu,
+                                                self._sortie_cap_fin, self.cap_sortie_max_rad)
+            angle = self._angle_sortie(phase) if self._sortie_en_cours(phase) else 90.0
+            if phase == 3 and gd.absf(servo - 90.0) < 0.5:
+                break
+            servo = angle if self._robot.vitesse_servo_deg_s <= 0.0                 else gd.move_toward(servo, angle, self._robot.vitesse_servo_deg_s * dt)
+            delta = gd.deg_to_rad(self._robot.servo_vers_roues_deg(servo - 90.0))
+            cap += v_mm_s / self._robot.empattement_mm * gd.tan(delta) * dt
+            p = p + Vec2(gd.sin(cap), gd.cos(cap)) * v_mm_s * dt
+        return self.cote * p.x
+
+    def _regler_milieu_sortie(self, v_mm_s):
+        """Sortie serrée : position latérale (côté du contournement) du changement d'arc pour finir à l'écart visé
+        malgré le retard du servo (à mi-chemin, le modèle dépassait de ~34 mm). Recherche par dichotomie entre le
+        départ et l'écart."""
+        bas, haut = self._x0, self._ecart
+        if self._x_fin_sortie(bas, v_mm_s) >= self._ecart:
+            return bas
+        for _ in range(20):
+            milieu = (bas + haut) / 2.0
+            if self._x_fin_sortie(milieu, v_mm_s) < self._ecart:
+                bas = milieu
+            else:
+                haut = milieu
+        return haut                                     # pas discrets : côté qui atteint l'écart
+
+    @staticmethod
+    def _sortie_en_cours(phase):
+        """Sortie serrée : arcs ou palier droit encore en cours (phases 1, 4 et 2)."""
+        return phase == 1 or phase == 2 or phase == 4
+
+    @staticmethod
+    def _phase_sortie_suivante(phase, x_cote, cap_cote, milieu, cap_fin, cap_max=0.0):
+        """Sortie serrée : phase 1 (braquage vers le côté) jusqu'au milieu, ou jusqu'à cap_max (si > 0) puis phase 4
+        (palier droit) jusqu'au milieu ; phase 2 (braquage inverse) jusqu'à cap_fin (cap de la ligne + ce que le servo
+        fait encore tourner en revenant à 90), puis 3 (fini : longement en poursuite)."""
+        if phase == 1 and x_cote >= milieu:
+            phase = 2
+        elif phase == 1 and cap_max > 0.0 and cap_cote >= cap_max:
+            phase = 4
+        if phase == 4 and x_cote >= milieu:
+            phase = 2
+        if phase == 2 and cap_cote <= cap_fin:
+            phase = 3
+        return phase
+
+    def _angle_sortie(self, phase):
+        """Sortie serrée : servo à braquage_sortie_deg vers le côté (phase 1), à 90 (palier, phase 4) ou à l'opposé
+        (phase 2)."""
+        if phase == 4:
+            return 90.0
+        vers_cote = self.cote if phase == 1 else -self.cote
+        return 90.0 + vers_cote * self.braquage_sortie_deg
+
+    def _milieu_arcs(self, x_debut):
+        """Retour serré : position latérale (côté du contournement) où l'on passe du 1er au 2e arc : à mi-chemin entre
+        le début du retour et la fin visée (depassement_ligne_mm au-delà de la ligne). Arcs de même rayon : symétriques."""
+        return (x_debut - self.depassement_ligne_mm) / 2.0
+
+    @staticmethod
+    def _phase_arcs_suivante(phase, x_cote, cap_cote, milieu):
+        """Retour serré : phase 1 (braquage vers la ligne) jusqu'au milieu, phase 2 (braquage inverse) jusqu'à
+        retrouver le cap de la ligne, puis 3 (fini). x_cote, cap_cote : dans le repère du côté du contournement."""
+        if phase == 1 and x_cote <= milieu:
+            phase = 2
+        if phase == 2 and cap_cote >= 0.0:
+            phase = 3
+        return phase
+
+    def _angle_arcs(self, phase):
+        """Retour serré : servo en butée, vers la ligne (phase 1) ou à l'opposé (phase 2)."""
+        vers_ligne = -self.cote if phase == 1 else self.cote
+        return 90.0 + vers_ligne * self.braquage_retour_deg
 
     def _rayon_retour_mm(self):
         return gd.div_reel(self.longueur_retour_mm * self.longueur_retour_mm, 5.77 * self._ecart)
 
     def _vitesse_pour(self, rayon_mm):
         """Vitesse de la manœuvre (mm/s) pour le rayon de sortie rayon_mm (trajectoire déjà préparée)."""
-        r_min_m = gd.minf(rayon_mm, self._rayon_retour_mm()) / 1000.0
+        r_retour = self._rayon_arcs_mm(self.braquage_retour_deg) if self.retour_serre else self._rayon_retour_mm()
+        r_min_m = gd.minf(rayon_mm, r_retour) / 1000.0
         v_voulue = gd.sqrt(self.acceleration_laterale_max * r_min_m) * 1000.0   # mm/s
         # Vitesse atteignable par une commande ENTIÈRE (la commande du robot est un entier) : arrondie vers le bas
         cmd_entiere = gd.floorf(self._robot.commande_pour_vitesse(v_voulue))
@@ -170,8 +360,25 @@ class ContournementFluide:
         p = Vec2(self.cote * self._x0, 0.0)             # pose de départ, comme demarrer()
         cap = self._cap0
         servo = self._odo.servo_estime
+        phase, milieu = 0, 0.0                          # retour serré rejoué (mêmes règles que calculer())
+        phase_s = 1 if self._sortie_arcs else 0         # sortie serrée rejouée
+        milieu_s = self._sortie_milieu
         while p.y < y_fin:
-            angle = gd.roundf(self._angle_poursuite(p, cap))
+            if self._sortie_en_cours(phase_s):
+                phase_s = self._phase_sortie_suivante(phase_s, self.cote * p.x, self.cote * cap, milieu_s,
+                                                     self._sortie_cap_fin, self.cap_sortie_max_rad)
+            if self.retour_serre and phase == 0 and p.y >= self._y2:
+                phase, milieu = 1, self._milieu_arcs(self.cote * p.x)
+            if 1 <= phase <= 2:
+                phase = self._phase_arcs_suivante(phase, self.cote * p.x, self.cote * cap, milieu)
+            if phase == 3:
+                return True                             # arcs finis : essieu loin derrière l'obstacle, cap de la ligne
+            if 1 <= phase <= 2:
+                angle = self._angle_arcs(phase)
+            elif self._sortie_en_cours(phase_s):
+                angle = self._angle_sortie(phase_s)
+            else:
+                angle = gd.roundf(self._angle_poursuite(p, cap))
             servo = angle if self._robot.vitesse_servo_deg_s <= 0.0 \
                 else gd.move_toward(servo, angle, self._robot.vitesse_servo_deg_s * dt)
             delta = gd.deg_to_rad(self._robot.servo_vers_roues_deg(servo - 90.0))
@@ -188,13 +395,32 @@ class ContournementFluide:
         """Trajectoire prévue du côté droit (cote = 1)."""
         if y <= 0.0:
             return self._x0
+        if self._sortie_arcs and y < self._y2:
+            return self._ecart                          # sortie serrée : les arcs braquent eux-mêmes, puis longement
         if y < self._y1:
             return self._x0 + (self._ecart - self._x0) * self._q(gd.div_reel(y, self._y1))
-        if y < self._y2:
-            return self._ecart
+        if y < self._y2 or (self.retour_serre and y < self._y3):
+            return self._ecart                          # retour serré : les arcs braquent eux-mêmes, rien à anticiper
+        if self._retour_recalcule:
+            fin = -self.depassement_ligne_mm
+            if y < self._y3:
+                return self._x_retour + (fin - self._x_retour) * self._q(gd.div_reel(y - self._y2, self._y3 - self._y2))
+            return fin
         if y < self._y3:
             return self._ecart * (1.0 - self._q(gd.div_reel(y - self._y2, self._y3 - self._y2)))
         return 0.0
+
+    def _recalculer_retour(self):
+        """Début du retour (robot) : S depuis la position latérale de l'odométrie jusqu'à depassement_ligne_mm au-delà
+        de la ligne, allongé si besoin pour ne pas tourner plus serré que le retour prévu."""
+        rayon_mm = self._rayon_retour_mm()                   # rayon du retour prévu (écart nominal)
+        self._x_retour = self.cote * self._odo.x
+        lateral = gd.absf(self._x_retour + self.depassement_ligne_mm)
+        longueur = gd.maxf(self.longueur_retour_mm, gd.sqrt(5.77 * lateral * rayon_mm))
+        self._y2 = self._odo.y
+        self._y3 = self._y2 + longueur
+        self.longueur_retour_reelle_mm = longueur
+        self._retour_recalcule = True
 
     @staticmethod
     def _q(t):
@@ -203,6 +429,9 @@ class ContournementFluide:
 
     def x_chemin(self, y):
         """Position latérale voulue de l'essieu (mm) à l'abscisse y."""
+        if self._sens_croisement != 0.0 and y > self._y3:
+            depart = -self.cote * self.depassement_ligne_mm if self._retour_recalcule else 0.0   # fin du S
+            return depart + self._sens_croisement * gd.tan(gd.deg_to_rad(self.croisement_deg)) * (y - self._y3)
         return self.cote * self._x_prevu(y)
 
     def nom_phase(self):
@@ -215,26 +444,67 @@ class ContournementFluide:
     def calculer(self, somme, n):
         """Retourne Vec2(angle servo, vitesse cible). Regarder `termine` ensuite."""
         y = self._odo.y
+        if self._sortie_en_cours(self.phase_sortie):
+            self.phase_sortie = self._phase_sortie_suivante(self.phase_sortie, self.cote * self._odo.x,
+                                                             self.cote * self._odo.cap, self._sortie_milieu,
+                                                             self._sortie_cap_fin, self.cap_sortie_max_rad)
+            if self._sortie_en_cours(self.phase_sortie):
+                return Vec2(self._angle_sortie(self.phase_sortie), self.vitesse_mm_s)
+        if self.retour_depuis_odometrie and not self._retour_recalcule and y >= self._y2:
+            self._recalculer_retour()
+        if self.retour_serre and self.phase_arcs == 0 and y >= self._y2:
+            self.phase_arcs = 1
+            self._arc_milieu = self._milieu_arcs(self.cote * self._odo.x)
         if n > 0 and y >= self._y2:
             self._e_vu_retour = somme / n
             self._vue_retour = True
-        if n > 0 and y >= self._y3 - self.reprise_avant_fin_mm:
+        # Retour recalculé (robot) : le PID reprend dès que la ligne est vue pendant le retour (3 déc., journal
+        # contournement_20261203_025041 : retour de ~600 mm, ligne vue sur la sonde 0 avant y3 - 260 mm, reprise avec la
+        # ligne déjà sur la sonde 4, puis rattrapage).
+        reprise_retour = (self._retour_recalcule or self.retour_serre) and y >= self._y2
+        if n > 0 and (reprise_retour or y >= self._y3 - self.reprise_avant_fin_mm):
             self.e_reprise = somme / n
             self.termine = True
             return Vec2(90.0, self.vitesse_mm_s)
+        if 1 <= self.phase_arcs <= 2:
+            self.phase_arcs = self._phase_arcs_suivante(self.phase_arcs, self.cote * self._odo.x,
+                                                         self.cote * self._odo.cap, self._arc_milieu)
+            if self.phase_arcs == 3:
+                self._y3 = y                            # fin du retour : croisement ou fin sans ligne ensuite
+            else:
+                return Vec2(self._angle_arcs(self.phase_arcs), self.vitesse_mm_s)
+        if self.croisement_deg > 0.0 and y >= self._y3:
+            if self._sens_croisement == 0.0:
+                self._sens_croisement = self._cote_de_la_ligne()
+            if gd.absf(self._odo.x) < self.croisement_max_mm:
+                return Vec2(self._angle_poursuite(Vec2(self._odo.x, self._odo.y), self._odo.cap), self.vitesse_mm_s)
+            self.e_reprise = self._sens_croisement * constantes.ERREUR_MAX_MM
+            self.fin_sans_ligne = True
+            self.termine = True
+            return Vec2(90.0, self.vitesse_mm_s)
         if y >= self._y3 + 150.0:
-            # Ligne non revue : elle est du côté opposé à la position latérale de la voiture (x = 0 sur la ligne).
-            # Avant : toujours -cote, faux si la voiture a déjà croisé la ligne (elle braquait alors à fond du mauvais
-            # côté).
-            signe = -gd.signf(self._odo.x) if gd.absf(self._odo.x) > 10.0 else float(-self.cote)
-            # Ligne croisée pendant le retour : côté où les sondes l'ont vue en dernier (revue 05).
-            if self._vue_retour and gd.absf(self._e_vu_retour) > 0.0:
-                signe = gd.signf(self._e_vu_retour)
-            self.e_reprise = signe * constantes.ERREUR_MAX_MM
+            self.e_reprise = self._cote_de_la_ligne() * constantes.ERREUR_MAX_MM
             self.fin_sans_ligne = True
             self.termine = True
             return Vec2(90.0, self.vitesse_mm_s)
         return Vec2(self._angle_poursuite(Vec2(self._odo.x, self._odo.y), self._odo.cap), self.vitesse_mm_s)
+
+    def en_croisement(self):
+        """Vrai pendant le croisement qui suit le retour (croisement_deg > 0, ligne pas revue à la fin du S)."""
+        return self._sens_croisement != 0.0 and not self.termine
+
+    def _cote_de_la_ligne(self):
+        """Côté (x, +1 ou -1) où la ligne doit être quand les sondes ne la voient pas à la fin du retour."""
+        # Ligne non revue : elle est du côté opposé à la position latérale de la voiture (x = 0 sur la ligne).
+        # Avant : toujours -cote, faux si la voiture a déjà croisé la ligne (elle braquait alors à fond du mauvais côté).
+        signe = -gd.signf(self._odo.x) if gd.absf(self._odo.x) > 10.0 else float(-self.cote)
+        # S visant au-delà de la ligne sans la voir : l'odométrie se trompe, la ligne est encore devant (vers -cote).
+        if self._retour_recalcule and self.depassement_ligne_mm > 0.0:
+            signe = float(-self.cote)
+        # Ligne croisée pendant le retour : côté où les sondes l'ont vue en dernier (revue 05).
+        if self._vue_retour and gd.absf(self._e_vu_retour) > 0.0:
+            signe = gd.signf(self._e_vu_retour)
+        return signe
 
     def _angle_poursuite(self, p, c):
         """Loi de poursuite (pure pursuit) : angle du servo (deg, 90 = tout droit, borné à +-45) pour l'essieu en p au

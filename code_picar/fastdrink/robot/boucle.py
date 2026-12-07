@@ -19,11 +19,14 @@ ENTETES = ["t_s", "dt_s", "a0", "a1", "a2", "a3", "a4", "s0", "s1", "s2", "s3", 
 FILTRES = ("final", "mediane_kalman", "mediane3")
 
 
-def creer_controleur(mode, d_arret=None, d_recul=None, essai=None, filtre=None, tau_s=None):
+def creer_controleur(mode, d_arret=None, d_recul=None, essai=None, filtre=None, tau_s=None, table_arriere=None,
+                     retard_depart_arriere_s=None):
     """Contrôleur réglé pour le mode. d_arret et d_recul en mm (None = reglages_algorithmes.json).
     filtre : filtre de l'ultrason (None = filtre_ultrason de reglages_robot.json) ; tau_s : retard du moteur (s) pour
-    l'odométrie (None = constante_temps_moteur_s de reglages_robot.json). Ces deux valeurs ne changent que ce
-    contrôleur : le JSON, partagé avec la simulation, n'est pas modifié."""
+    l'odométrie (None = constante_temps_moteur_s de reglages_robot.json) ; table_arriere : [[commande, mm/s], ...] en
+    marche arrière (None = même table qu'en avant) ; retard_depart_arriere_s : temps avant de bouger en partant à
+    reculons (None = 0). Ces valeurs ne changent que ce contrôleur : le JSON, partagé avec la simulation, n'est pas
+    modifié."""
     if mode not in MODES:
         raise ValueError("mode inconnu : %s" % mode)
     essai = dict(essai or {})
@@ -38,6 +41,7 @@ def creer_controleur(mode, d_arret=None, d_recul=None, essai=None, filtre=None, 
     if mode == "arret":
         essai["contournement:actif"] = False       # la voiture reste arrêtée devant l'obstacle
     controleur = regler_controleur(Controleur(), essai=essai)
+    controleur.rattrapage.pause_a_l_arret = True   # pause comptée à l'arrêt avant de reculer (bille, essais du 3 déc.)
     if filtre is not None:
         if filtre not in FILTRES:
             raise ValueError("filtre inconnu : %s" % filtre)
@@ -46,6 +50,15 @@ def creer_controleur(mode, d_arret=None, d_recul=None, essai=None, filtre=None, 
         if tau_s <= 0.0:
             raise ValueError("le retard du moteur doit être positif")
         controleur.robot.constante_temps_moteur_s = float(tau_s)
+    if table_arriere is not None:
+        t = [[float(p[0]), float(p[1])] for p in table_arriere]
+        if len(t) < 2 or any(b[0] <= a[0] or b[1] < a[1] for a, b in zip(t, t[1:])):
+            raise ValueError("table de marche arrière : 2 points au moins, commandes croissantes, vitesses non décroissantes")
+        controleur.robot.table_vitesse_arriere_mm_s = t
+    if retard_depart_arriere_s is not None:
+        if retard_depart_arriere_s < 0.0:
+            raise ValueError("le retard au départ doit être positif ou nul")
+        controleur.robot.retard_depart_arriere_s = float(retard_depart_arriere_s)
     return controleur
 
 
@@ -74,7 +87,7 @@ class Fin:
                 return "arrêté devant l'obstacle"
         elif self.mode == "recul" and e.startswith("CONTOURNEMENT"):
             return "recul terminé"
-        elif self.mode == "contournement":
+        elif self.mode == "contournement" and self.apres_s is not None:   # None : fin au trait (ARRIVEE) seulement
             if e.startswith("CONTOURNEMENT"):
                 self._contourne = True
             self._t = self._t + dt if self._contourne and e == "SUIVI" else 0.0

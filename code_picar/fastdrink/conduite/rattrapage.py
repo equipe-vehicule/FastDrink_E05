@@ -74,6 +74,10 @@ class Rattrapage:
         self._fini = False                   # ligne revue : arrêt avant de repartir en avant
         self._t_fin = 0.0
         self._parcours_ligne = -1.0          # distance reculée quand la sonde centrale a revu la ligne (-1 : pas encore)
+        self._t_arret = 0.0
+        # Robot seulement (boucle.py, 3 déc.) : la pause avant la marche arrière compte une fois arrêté. False = comme la
+        # simulation (rattrapage.gd), où elle compte depuis le début de la manœuvre (tests de rejeu).
+        self.pause_a_l_arret = False
         # Surveillance de la ligne pendant le suivi
         self._ligne_suivie = False           # la ligne a été vue depuis le dernier passage en suivi
         self._t_ligne_vue = 0.0
@@ -126,14 +130,19 @@ class Rattrapage:
         self._recule = False
         self._fini = False
         self._parcours_ligne = -1.0
+        self._t_arret = 0.0
         self.termine = False
 
     def calculer(self, sondes, somme, n, v_mm_s, t_etat, dt):
         """v_mm_s : vitesse de consigne actuelle (mm/s) ; t_etat : temps depuis le début de la manœuvre.
         Retourne Vec2(angle servo, vitesse cible). Regarder `termine` ensuite."""
         if not self._recule:
-            # 1) arrêt complet, roues braquées du côté opposé, pendant au moins pause_s
-            if gd.absf(v_mm_s) < 2.0 and t_etat >= self.pause_s:
+            # 1) arrêt complet, roues braquées du côté opposé, pendant au moins pause_s. Robot (pause_a_l_arret) : pause
+            # comptée une fois arrêté, comme celle de fin ; sinon (simulation) depuis le début de la manœuvre, donc pendant
+            # le freinage, et la marche arrière part dès l'arrêt (essais ligne_20261203_011822 et 012042 : bille tombée)
+            self._t_arret += 0.0 if gd.absf(v_mm_s) >= 2.0 else dt
+            pause = self._t_arret if self.pause_a_l_arret else t_etat
+            if gd.absf(v_mm_s) < 2.0 and pause >= self.pause_s:
                 self._recule = True
                 self._odo.reinitialiser()             # odo.parcours = distance reculée
             return Vec2(90.0 - 45.0 * self._cote, 0.0)

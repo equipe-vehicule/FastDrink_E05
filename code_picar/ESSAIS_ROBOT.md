@@ -656,6 +656,88 @@ dans la tolérance.
   ~100-105 mm). La règle donne 120 : écart de ~15-20 mm, inverse de celui des autres séries. HYPOTHÈSE : robot de biais
   en sortie de virage (Mehdi l'a vu de biais au 1er essai), l'ultrason mesure en oblique ou vise un coin de la boîte.
 - Passages 2 et 3 : arrêt normal (fin à 120 et 123 mm filtrés).
+- **Robot de biais à l'arrêt aux trois passages** (Mehdi). Journaux : à l'arrêt, la ligne est sous la sonde du
+  milieu (motif 00100 ou 00110) mais le servo est encore à 93-106° ; entre la fin du dernier rattrapage et l'arrêt, le
+  robot n'a roulé que 240 à 270 mm (odométrie). L'avant est remis sur la ligne, la caisse n'a pas eu la place de se
+  redresser (sondes ~217 mm devant l'essieu arrière). En ligne droite (série 2 refaite), 442 mm et servo à 91°.
+  Conséquences : mesure à la règle imprécise (point de mesure à fixer) ; l'ultrason vise en oblique (à 15°, erreur
+  ~4 mm sur 120 mm, HYPOTHÈSE d'angle) ; le recul et le contournement (étapes 6 et 7) partiront d'un robot de biais.
+
+## Recul seul en suivant la ligne (étape 6, 2 déc.)
+
+`python3 conduire.py recul-seul --d-recul 150`, ligne droite, bille. Journaux `recul-seul_20261202_195439`, `_195523`,
+`_195557`.
+
+- Règle (Mehdi) : **90, 110, 110 mm** reculés pour 150 demandés ; bille gardée ; recul « très doux ».
+- Journaux identiques aux trois passages : commande −18 % pendant ~2,35 s (−12 au départ, −15 à la fin), servo à 90°
+  du début à la fin, ligne sous la sonde du milieu (00100) tout le temps ; l'odométrie compte 148,6 mm, fin à 2,65 s.
+- Cause : l'odométrie convertit −18 % avec la table de la marche avant (18 % → ~60 mm/s par interpolation entre 15 et
+  20 %). La marche arrière n'a jamais été mesurée (« idem à reculons », #18, HYPOTHÈSE de `reglages_robot.json`). Le
+  robot a réellement reculé à ~35-45 mm/s en moyenne, soit 60 à 75 % de la table (démarrage compris).
+- Le suivi de la ligne en reculant est bon (aucune correction nécessaire sur ligne droite). Reste la distance.
+- Proposition : mesurer la vitesse réelle en marche arrière (`mesures/mesure_recul.py` avec `--duree` imposée) à
+  quelques commandes, puis ajouter une table de marche arrière. Non fait.
+
+### Vitesse réelle en marche arrière (2 déc., 20:06-20:12)
+
+`mesures/mesure_recul.py -v <commande> --duree 1.0|2.0 -n 2`, sans bille, robot droit, distance à la règle (Mehdi).
+Fichiers `journaux/recul_20261202_200633` à `_201207` (copiés dans `journaux/`, pas dans `mesures/`).
+Vitesse lancée = (distance à 2 s − distance à 1 s) / 1 s ; « perte au départ » = vitesse × 1 s − distance à 1 s.
+
+| Commande | 1 s (mm) | 2 s (mm) | Vitesse lancée (mm/s) | Table marche avant (mm/s) | Perte au départ |
+|---|---|---|---|---|---|
+| 18 % | 35, 35 | 85, 85 | 50 | 60 | 15 mm (~0,3 s) |
+| 20 % | 60, 50 | 140, 125 | 78 | 71 | 23 mm (~0,3 s) |
+| 25 % | 85, 90 | 165, 180 | 85 | 106 | ~0 |
+| 30 % | 135, 135 | 290, 280 | 150 | 129 | 15 mm (~0,1 s) |
+
+- Marche arrière ≈ marche avant à ±20 % près, sans tendance nette (plus lente à 18 et 25 %, plus rapide à 20 et 30 %).
+  Deux essais par point, lecture à ±5 mm : la dispersion est du même ordre que celle de la table avant (±10-15 %).
+- Le recul seul (−18 % pendant ~2,35 s) s'explique : 50 mm/s × 2,35 s − 15 mm ≈ 102 mm, contre 90-110 à la règle.
+  L'odométrie comptait 60 mm/s et ne perdait presque rien au départ (`--tau 0.08`).
+- HYPOTHÈSE : le démarrage depuis l'arrêt perd ~0,2-0,3 s (proche de 0,26 s de `reglages_robot.json`), alors que
+  0,08 s convenait pour le freinage de l'arrêt devant la boîte.
+
+**Intégré dans le code (2 déc., décision de Mehdi « table arrière + départ », robot seulement)** : `conduire.py`
+prend par défaut `TABLE_ARRIERE_ROBOT` (table ci-dessus, table avant au-delà de 30 %) et `RETARD_DEPART_ARRIERE_S`
+= 0,2 s (l'odométrie compte la voiture immobile 0,2 s quand elle part à reculons de l'arrêt). `--table-avant-seule`
+rend l'ancien calcul. La simulation et les JSON ne changent pas. Tests : 870 réussis. Recul seul rejoué sur PC
+(ligne centrée ; robot « réel » simulé avec cette même table, immobile 0,3 s puis retard de 0,08 s, donc calcul
+approximatif et en partie circulaire) : ancien calcul 114 mm reculés pour 146 comptés (règle : 90-110) ; nouveau,
+143 mm pour 147 comptés. La commande du recul passe de −18 à −19 %.
+Effets sur les autres reculs (commande pour la même vitesse) : arrêt, recul à 40 mm/s : −15 → −16 % ; rattrapage à
+100 mm/s : −24 → −26 %, soit ~98 mm/s réels au lieu de ~84 d'après la table mesurée. À revérifier sur la piste
+(virages, étape 4) : le rattrapage a été validé à l'ancienne commande.
+
+**Recul seul refait avec la table arrière (2 déc., 20:28-20:29, commit b615420)** : journaux
+`recul-seul_20261202_202838`, `_202906`, `_202930`. Règle (Mehdi) : **157, 137, 137 mm** pour 150 demandés
+(moyenne 144 mm, −6 mm ; avant : 90, 110, 110, moyenne 103).
+Journaux : les 3 passages sont identiques au pas près (44 pas de 0,060 s, commandes −12, −15, −17, puis −19 % jusqu'à
+la fin, −16, −11, 0 ; odométrie 147,7 mm ; servo à 90° ; sondes 00100 tout le long). L'écart de 20 mm entre le
+premier passage et les deux suivants ne vient donc pas du code : il vient de la voiture (départ, roue libre à l'arrêt,
+batterie ou position de départ ; non mesuré). Écart odométrie − règle : −10, +11, +11 mm, dans ± 30 mm (tolérance
+de l'arrêt, guide ; aucune tolérance n'est imposée pour le recul). Bille : à confirmer par Mehdi.
+
+**Arrêt puis recul devant la boîte (2 déc., 20:39-20:40, b615420)** : `recul --d-arret 100 --d-recul 150`, boîte en
+ligne droite à ~540 mm (filtre au départ), journaux `recul_20261202_203913` et `_204019`. Mehdi : « arrêt 42 cm puis
+24 » et « arrêt 41 cm puis 28 », distances depuis le point de départ (précisé par Mehdi) ; elles concordent avec
+l'ultrason (départ − filtre : 428 puis 249 mm au passage 1, 418 puis 263 mm au passage 2).
+- Passage 1 : dépassement (filtre 113 mm, avant ~83 mm), recul de l'arrêt à −16 % pendant 1,15 s jusqu'à 138 mm
+  filtrés (avant ~108 mm), puis DECISION et recul de 2,6 s (−12, −15, −17, −19 %, puis −16, −11, 0). Recul : ultrason
+  138 → 292 mm = 154 mm, odométrie 145,6 mm ; règle 42 − 24 = 18 cm, qui comprend aussi les ~25 mm du recul de
+  l'arrêt si 42 cm est le point le plus avancé (soit ~155 mm pour le recul seul ; non précisé).
+- Passage 2 : arrêt sans dépassement à 121-125 mm filtrés (avant ~91-95 mm), recul identique. Ultrason 121 → 275 mm
+  = 154 mm, odométrie 147,6 mm ; règle 41 − 28 = 13 cm (écart de ~24 mm avec l'ultrason, inexpliqué ; lecture de la
+  règle sur un point de départ marqué à la main).
+- Servo à 90° et sondes 00100 pendant tout le recul ; CONTOURNEMENT_FLUIDE atteint 0,3 s après la fin, fin du mode.
+  Bille gardée aux deux passages (Mehdi). Arrêt et recul dans ± 30 mm, recul sous 200 mm.
+
+**Virages refaits avec la table arrière (2 déc., 20:53-20:56, b615420)** : `ligne` (réglages par défaut), même piste
+que l'étape 4, journaux `ligne_20261202_205321`, `_205422`, `_205539`. Mehdi : bille gardée sur tout le parcours aux 3
+passages. Les 3 finissent en ARRIVEE (25,9 à 28,1 s ; étape 4 : 26,2 à 29,3 s). Rattrapages : 2, 2 et 1 (étape 4 : 1,
+2 et 2), de 1,56 à 1,74 s chacun (étape 4 : 1,68 à 1,74 s), commande la plus forte −26 % au lieu de −24 %,
+déplacement compté par l'odométrie 53 à 70 mm (étape 4 : 56 à 62 mm). Aucun BLOQUE ni RETROUVER. Le changement de
+table ne dégrade pas le suivi en virage.
 
 ## Commandes, dans l'ordre
 
@@ -712,11 +794,491 @@ dans la tolérance.
    python3 conduire.py recul-seul --d-recul 150
    python3 conduire.py recul --d-arret 100 --d-recul 150
    ```
+   **Validé le 2 déc. (Mehdi)** avec `TABLE_ARRIERE_ROBOT` et `RETARD_DEPART_ARRIERE_S` par défaut (commit b615420) :
+   recul seul 157, 137, 137 mm ; arrêt + recul 2/2 (recul ~154 mm à l'ultrason) ; virages refaits 3/3 ; bille gardée.
 7. Contournement, puis parcours complet jusqu'au trait de fin :
    ```
    python3 conduire.py contournement --d-arret 100 --d-recul 150
    python3 conduire.py complet --d-arret 100 --d-recul 150
    ```
+   **Préparé le 2 déc.** Les cotes de l'obstacle sont mises pour le robot seulement, dans `REGLAGES_ROBOT` de
+   `conduire.py` : 100 × 150 × 80 mm (largeur × hauteur × profondeur). Largeur et hauteur : la boîte annoncée par le
+   professeur, par prudence (décision de Mehdi). Profondeur : celle de la boîte d'essai de Mehdi (8 × 8 × 10 cm,
+   debout), la plus grande connue. La simulation garde 75 × 114 × 62 mm.
+   Vérification sur PC (boucle fermée, modèle cinématique approximatif, ligne droite, ultrason et sondes calculés par
+   géométrie) : contournement fluide au rayon de 300 mm, ligne reprise, aucun contact. Plus petit dégagement entre la
+   voiture et la boîte : 24 à 32 mm pour une boîte de 100 mm décalée de +10 à 0 mm vers le côté du contournement ;
+   environ 40 mm pour la boîte d'essai de 80 mm. Écart latéral de l'essieu : 170,5 mm, soit environ 25 cm à
+   dégager à droite de la ligne (HYPOTHÈSE de calcul, à confirmer sur la piste).
+   Vitesse : sans plafond, le contournement fluide choisissait ~245 mm/s, plus vite que la limite de la bille en suivi
+   (3/3 à 150 mm/s, 0/3 à 220). Plafond `fluide:vitesse_max_mm_s` = 150 mm/s ajouté dans `REGLAGES_ROBOT` (Mehdi,
+   2 déc.). Vérification refaite : même rayon (300 mm), mêmes dégagements, ligne reprise à 15,4 s au lieu de 13,4 s.
+   **Premiers essais (2 déc., 21:35-21:36, 5c570dc)** : `contournement --d-arret 100 --d-recul 150`, journaux
+   `contournement_20261202_213542` et `_213623`. Arrêt (ultrason filtré 145 et 138 mm) et recul corrects ;
+   contournement fluide d'environ 9,4 s. Au retour, aucune sonde ne voit la ligne (00000), puis rattrapage incohérent.
+   Mehdi : en fin de S, la voiture est à droite de la ligne et tournée vers la gauche ; contournement « bien large » ;
+   elle part loin, tourne un peu à droite, puis se perd. Dans le repère de l'odométrie, la trajectoire est juste
+   (écart maximal 170 et 157 mm, retour à 2 et −44 mm de la ligne). Cause retenue : en suivi droit, le servo moyen
+   vaut 88,04° et 87,53° ; à 90° la voiture tire à droite (dérive déjà notée aux étapes 4 et 5), le cap de l'odométrie
+   dérive de −8,8° et −10,2° en ~520 mm, et la manœuvre, faite à l'aveugle, finit environ 20 à 27 cm à droite.
+   **Correction (Mehdi, 2 déc.)** : `config.SERVO_CENTRE_DEG = 88`, angle envoyé au servo pour aller droit (le pilote
+   envoie 88 + (angle − 90) ; l'arrêt et la mise en route mettent aussi 88). Le contrôleur et l'odométrie gardent
+   90 = droit ; la colonne `angle_envoye` du journal montre 88 pour 90. HYPOTHÈSE tirée de ces deux journaux ; les
+   scripts de `mesures/` ne sont pas changés. À vérifier : `ligne` sur la ligne droite (angle moyen proche de 90,
+   cap de l'odométrie stable), puis 3 passages de `contournement`.
+   **Vérification après correction (2 déc., 21:50-21:53, 965bb76, sans bille)** : `ligne` sur la ligne droite
+   (`ligne_20261202_215026`) : angle moyen du contrôleur 90,37 (envoyé 88,37), cap de l'odométrie à ±4° au plus sur
+   2,26 m et 0,5° à la fin (avant : −8,8 et −10,2° en ~520 mm). Puis 3 passages de `contournement --d-arret 100
+   --d-recul 150` (`contournement_20261202_215134`, `_215231`, `_215308`) : arrêt (ultrason filtré 142, 121 et 139 mm),
+   recul, contournement fluide de 6,3 à 6,8 s, écart maximal compté par l'odométrie 150, 144 et 185 mm, et ligne
+   retrouvée aux 3 passages, suivie jusqu'à la fin. Passages 2 et 3 : ligne reprise directement. Passage 1 : la voiture
+   passe la ligne, puis un rattrapage (1,7 s) la retrouve. La voiture arrive sur la ligne avec un cap d'environ −31°
+   (−0,54 rad), puis le servo va jusqu'à la butée (135) pour se réaligner. À surveiller avec la bille.
+   **Avec la bille (2 déc., 21:59-22:01, 965bb76)** : `contournement_20261202_215929` et `_220117`. Passage 1 : tout
+   réussi, bille gardée (Mehdi). Passage 2 : ligne non retrouvée après le S. Les valeurs brutes des sondes ne montrent
+   aucun creux pendant tout le retour : les sondes sont passées de +70 à −84 mm de la ligne supposée par l'odométrie
+   sans la croiser. Le S s'est donc terminé parallèle à la ligne, sans la voir. Le SUIVI a alors lancé le RATTRAPAGE
+   (prévu pour un virage serré : marche arrière braquée), répété 3 fois ; la ligne est retrouvée à 32,9 s, mais à
+   l'envers (cap de l'odométrie 3,86 rad). Cause : erreur latérale de l'odométrie au bout de ~1 m sans voir la ligne,
+   de 0 à environ ±100 mm selon le passage (ligne vue à +109 mm au passage 1, à −17 à +8 mm aux essais de 21:51,
+   au-delà de −84 mm au passage 2), alors que les sondes ne couvrent que ±38 mm et que le S finit exactement sur la
+   ligne supposée. Écart latéral maximal compté par l'odométrie : 249 et 146 mm (prévu 170,5). La ligne est reprise
+   de 0,6 à 0,9 m après la boîte (rayon 300 mm, le plus grand des candidats).
+
+   **Correction (décision de Mehdi : « retour qui croise la ligne », robot seulement).** Si les sondes n'ont pas revu
+   la ligne à la fin du S, la voiture continue en biais de 20° vers le côté où la ligne doit être (opposé à
+   l'obstacle, ou côté où les sondes l'ont vue en dernier), jusqu'à 150 mm de côté ; dès que les sondes la voient, le
+   suivi reprend. Toujours rien : RETROUVER (va où la ligne doit être, puis spirale) au lieu du rattrapage en marche
+   arrière. Le croisement a son propre délai de 10 s ; une manœuvre trop longue passe aussi en RETROUVER au lieu de
+   BLOQUE. Valeurs HYPOTHÈSES (`conduire.py` `CROISEMENT_DEG`, `CROISEMENT_MAX_MM`) ; `--sans-croisement` rend
+   l'ancien comportement. Vérification sur PC (modèle cinématique, boîte 100 × 80, ligne décalée après la boîte) :
+   ligne reprise en suivi direct de −150 à +100 mm ; à −400 mm, RETROUVER puis ligne retrouvée. Le servo va encore
+   à ±45° à la reprise sur une ligne décalée (comme avant) : surveiller la bille. À vérifier sur le robot : 3 passages
+   avec la bille, `python3 conduire.py contournement --d-arret 100 --d-recul 150`.
+
+   **Essais du 2 déc. au soir avec la bille** (journaux `contournement_20261202_222959`, `223038`, `223202`) : bille
+   tenue 3/3, aucun RETROUVER. Au passage 1, la ligne est revue à la fin du S ; aux passages 2 et 3, non. Le
+   croisement la retrouve alors environ 100 mm plus loin : c'est le « mode recherche » observé par Mehdi. L'arrêt
+   vient de `--apres 3` (3 s après la reprise), pas de la ligne d'arrivée. Cause : à 210 mm de la fin du S,
+   l'odométrie compte encore 85 mm de côté avec un cap de −0,52 rad (≈ 30°), contre 0 mm et un cap nul prévus.
+   Le S du retour (450 mm pour 170,5 mm de côté) descend jusqu'à ≈ 35° de pente et finit par un rayon de 206 mm,
+   sous le rayon minimal du robot (≈ 210 mm : empattement 138 mm, braquage 33°, `reglages_robot.json`). La
+   poursuite du point coupe donc le virage. Des rayons candidats plus petits ne changent rien : la sortie est
+   limitée par la profondeur de la boîte, et 190 et 160 mm sont sous le rayon minimal.
+
+   **Correction (décision de Mehdi, robot seulement, `REGLAGES_ROBOT`) :** `fluide:longueur_retour_mm` 500 (au lieu
+   de 450) et `fluide:marge_laterale_mm` 25 (au lieu de 40). Le robot s'écarte de 155,5 mm, et le dernier virage du
+   S passe à un rayon de 279 mm. La distance de retour est à peu près la même (environ +50 mm au plus). Le
+   croisement reste en secours. Vérification sur PC (boîte 100 × 80, décalages de −10 à +10 mm, et boîte 75 × 62) :
+   aucun contact, dégagement minimal de 22 à 32 mm avec la grande boîte. Le modèle du PC ne reproduit pas le
+   retard du robot : HYPOTHÈSE à confirmer par 3 passages avec la bille, même commande. Pour annuler :
+   `--reglage fluide:longueur_retour_mm=450 --reglage fluide:marge_laterale_mm=40`.
+
+   **Validé sur le robot (2 déc., 22:47-22:48, commit d935f6d ; journaux `contournement_20261202_224728`, `224808`,
+   `224848`) : RÉFÉRENCE de non-régression du contournement.** Bille tenue 3/3, virage jugé correct par Mehdi. États
+   SUIVI > DECISION > RECUL_OBSTACLE > CONTOURNEMENT_FLUIDE > SUIVI aux 3 passages : ni croisement ni RETROUVER. Les
+   sondes revoient la ligne pendant le retour, à y ≈ 1604 à 1667 mm (odométrie). Ultrason filtré à la décision :
+   118, 129, 126 mm (D_arret 100 ± 30). Durée du S : 6,8 à 7,2 s. À améliorer sans rien casser :
+   - à la reprise du suivi, le servo est en butée (±45°) pendant ≈ 1 s ;
+   - l'odométrie compte jusqu'à 221 à 232 mm de côté (155,5 prévus) et encore 144 à 172 mm quand la ligne est
+     revue : soit le robot tourne plus large que prévu, soit l'odométrie se trompe de côté.
+
+   **Braquage à mi-course mesuré (2 déc., Mehdi, `verifier_materiel.py cercle --ecart N --commande 32`, au sol,
+   diamètre au milieu de l'essieu arrière, valeurs « environ ») :** écart 20 (servo 70 / 110) : 1100 mm à gauche,
+   1030 mm à droite, pour 1045 mm prévus. Écart 30 (servo 60 / 120) : 610 mm à gauche, 600 mm à droite, pour 676 mm
+   prévus. Angles des roues équivalents : 14,1° et 15,0° (modèle 14,8°) ; 24,3° et 24,7° (modèle 22,2°). Le modèle
+   proportionnel (`servo_vers_roues_deg`) tient à ±10 % près ; à l'écart 30, le robot braque même un peu plus. Il ne
+   braque donc pas moins que le modèle : l'hypothèse est rejetée. L'écart latéral compté par l'odométrie (~230 mm
+   pour 155 prévus) et l'arrivée en biais ont une autre cause, non identifiée (pistes : retard du servo, absent de
+   l'odométrie ; vitesse à la commande 32). Le modèle n'est pas modifié.
+
+   **Essais filmés (2 déc., 23:34-23:36, commit df613bd ; journaux `contournement_20261202_233422`, `233537`,
+   `233630` ; vidéos IMG_5218 et IMG_5219) :** contournement complet et ligne reprise 3/3 ; **bille tombée au 2e
+   essai**, après le retour sur la ligne. Après le retour, le servo reste en butée (133) 0,9 à 1,2 s, puis donne un
+   coup de braquage d'environ 60° en 0,12 s (114 → 56 au 2e essai, 2,0 s après le retour ; 111 → 45 au 3e, 2,6 s
+   après). La reprise douce (60°/s, 100 mm/s) ne dure que 1 s : elle est déjà finie. Au 1er essai, la ligne est
+   perdue après le retour, puis retrouvée par un rattrapage (recul). Correction (décision de Mehdi, robot seulement) :
+   `reprise:duree_s` 3 s dans `REGLAGES_ROBOT` de `conduire.py`. HYPOTHÈSE à valider : 3 essais avec la bille.
+   Fin du mode `contournement` : 3 s après la reprise de la ligne (`--apres 3`), donc avant le trait de fin ;
+   `--apres 60` pour aller jusqu'au trait.
+
+   **Essais avec la reprise de 3 s (2 déc., 23:47-23:49 ; journaux `contournement_20261202_234732`, `234822`,
+   `234946`) :** bille gardée 3/3, `ARRIVEE` 3/3 (rattrapage aux 1er et 2e essais : ligne perdue puis retrouvée).
+   Nouveau défaut : **la bille touche le support de l'ultrason à l'arrêt devant l'obstacle**. Approche à 150 mm/s ;
+   l'ultrason filtré est en retard (181 → 132 mm en 0,18 s) ; freinage de 150 à 0 en ~0,35 s, arrêt trop près
+   (filtre à 93-97 mm), puis petite marche arrière 2 fois sur 3. Correction (décision de Mehdi, robot seulement) :
+   `robot:deceleration_freinage_mm_s2` 300 au lieu de 500 dans `REGLAGES_ROBOT` (× marge 0,6 = 180 mm/s²
+   effectifs). Cette décélération sert aussi à tout ralentissement du contrôleur (`controleur.py`) et au freinage
+   de fin du recul (`recul_ligne.py`) : à revérifier, recul compris. HYPOTHÈSE à valider : `arret --d-arret 100`
+   (3 essais avec la bille, mesure à la règle), puis contournement avec `--apres 60`.
+   **Résultat de l'arrêt avec le freinage à 300 (3 déc., 00:10-00:11, commit 38f6112 ; journaux
+   `arret_20261203_001025`, `001057`, `001138`) :** 100, 101 et 105 mm à la règle (avant du robot → obstacle ;
+   D_arret 100 ± 30) ; **la bille ne touche plus le support** 3/3 (Mehdi). Aucune marche arrière ; distance filtrée
+   à l'arrêt 124-128 mm (93-97 mm avant). Reste : contournement avec `--apres 60` (recul compris).
+   **Contournement avec le freinage à 300 (3 déc., 00:15-00:17, commit 38f6112 ; journaux
+   `contournement_20261203_001544`, `001626`, `001710`, `--apres 60`) :** bille gardée 3/3 (Mehdi), `ARRIVEE` 3/3
+   en ~23 s, sans rattrapage ni perte de ligne (SUIVI → DECISION → RECUL_OBSTACLE → CONTOURNEMENT_FLUIDE → SUIVI →
+   ARRIVEE). Recul de 150 mm à l'odométrie aux 3 essais (le freinage plus doux ne change pas le recul). Servo en
+   butée après le retour : 0,8, 0,2 et 0 s (0,9 à 1,2 s avant). **Freinage à 300 et reprise de 3 s validés.**
+   **Fin du mode `contournement` (3 déc., demande de Mehdi) :** au trait de fin (`ARRIVEE`) par défaut, comme le mode
+   `ligne` ; `--apres N` n'est plus nécessaire (il garde la fin N s après la reprise de la ligne). Test :
+   `test_contournement_finit_au_trait_par_defaut`.
+   **Fin au trait sans `--apres` (3 déc., 01:00-01:02, commit 1d4cb3e ; journaux `contournement_20261203_005953`,
+   `010046`, `010128`, `contournement --d-arret 100 --d-recul 150`) :** `ARRIVEE` 3/3 (23,1, 22,5 et 23,0 s), sans
+   rattrapage ; recul de 150 mm à l'odométrie aux 3 essais ; distance filtrée au début de DECISION : 134, 127 et
+   121 mm. Bille gardée 3/3 (Mehdi). **Fin au trait par défaut validée sur le robot.**
+   **Suivi de ligne, piste de Mehdi avec virages (3 déc., 01:18-01:21 ; journaux `ligne_20261203_011822`, `011945`,
+   `012042`, `ligne`) :** `ARRIVEE` 3/3 (32,6, 30,7 et 28,5 s). Bille tombée 2/3 (Mehdi) : au 1er virage (essai 1) et
+   au 2e virage (essai 3). Rattrapages : 3, 2 et 1. Les deux chutes tombent sur un virage où le robot, servo en butée
+   (135° ou 45°), perd la ligne puis fait un rattrapage (arrêt, puis recul braqué) ; à l'essai 3, le 1er virage passé
+   sans rattrapage n'a pas fait tomber la bille. Accélération maximale d'après l'odométrie : environ 275 mm/s² en SUIVI,
+   environ 640 mm/s² en RATTRAPAGE (changement de sens et passage de la zone morte du moteur, deux fois). **HYPOTHÈSE** :
+   la bille tombe au rattrapage ; elle ne l'a pas fait à tous les rattrapages (essai 2 : 2 rattrapages sans chute).
+   Rayon des virages de cette piste non mesuré.
+   Constat : la pause de 0,3 s avant la marche arrière (`rattrapage:pause_s`) comptait depuis le début de la
+   manœuvre, donc pendant le freinage ; dans les journaux, la commande passe de 0 à -12 en 0,18 s (pas de vraie
+   pause). **Correction (robot seulement)** : `pause_a_l_arret` dans `rattrapage.py`, activé dans `boucle.py` ; la
+   pause compte une fois arrêté (+0,3 s par rattrapage au plus). Vitesse de 150 mm/s, arrêt et contournement
+   inchangés ; simulation inchangée (tests de rejeu). Test : `test_rattrapage_robot_attend_a_l_arret_avant_de_reculer`.
+   **Validé sur le robot** (essais ci-dessous).
+   **Suivi de ligne avec la pause à l'arrêt (3 déc., 01:29-01:33, commit dda30fc ; journaux `ligne_20261203_012923`,
+   `013056`, `013203`) :** bille gardée 3/3 (Mehdi), `ARRIVEE` 3/3 (31,7, 35,8 et 32,6 s), rattrapages 2, 3 et 2.
+   Remarques de Mehdi : (1) roues qui tournent parfois brusquement ; (2) aux rattrapages, la voiture passerait
+   peut-être le virage en le gardant un peu plus. (1) Confirmé : en SUIVI, sauts de 20 à 47° d'un pas à l'autre
+   (4 à 12 par essai), toujours quand la ligne passe d'une sonde à la voisine (19 mm × kp 1,8 = 34°) ; en ligne
+   droite, ±5° seulement. Non corrigé avant l'épreuve (la bille tient ; lisser le servo retarderait l'entrée en
+   virage). (2) Plausible : la ligne est perdue environ 0,4 s avant le rattrapage, et deux pertes courtes (0,2 s) se
+   sont corrigées seules ; à essayer avec `--reglage rattrapage:apres_s=1.2` (0,6 s par défaut), sans changer le code.
+   **Essai `rattrapage:apres_s=1.2` (3 déc., 01:38-01:41 ; journaux `ligne_20261203_013850`, `014006`, `014105`) :**
+   `ARRIVEE` 3/3 en 34,0, 36,1 et 36,0 s (contre 31,7, 35,8 et 32,6 s à 0,6 s) ; rattrapages 2, 2 et 2 (contre 2, 3
+   et 2). Les deux grands virages sont perdus à chaque essai malgré l'attente : la ligne reste perdue 3,3 à 3,6 s
+   (contre 2,5 s), puis rattrapage. Une seule perte (0,7 s) corrigée seule grâce à l'attente. Bille gardée 3/3 (Mehdi). Impression de
+   Mehdi : « un peu mieux ». Bilan : pas de rattrapage évité dans les virages, environ 2 s de plus en moyenne. **Non retenu** :
+   `apres_s` reste à 0,6 s.
+   **Contournement après la pause du rattrapage (3 déc., 01:57-01:59, commit d5433ad ; journaux
+   `contournement_20261203_015708`, `015841`, `015941`) :** « bien passé » (Mehdi), `ARRIVEE` 3/3 (25,5, 25,5 et 24,0 s,
+   contre 22,5 à 23,1 s à 01:00). Rattrapage après le retour aux essais 1 et 2 (Mehdi en a vu un) : la voiture
+   traverse la ligne de biais (sondes 10000 → 00001 en 0,6 s) pendant que la reprise douce limite le braquage à
+   60°/s, puis perd la ligne de l'autre côté 1,2 s après le retour. Aucun rattrapage à 01:00 avec les mêmes réglages :
+   cas limite selon l'angle d'arrivée.
+   Remarque de Mehdi : rentrer plus tôt sur la ligne (le robot revient loin derrière l'obstacle). Pertinente pour le
+   temps, mais limitée par le braquage : le retour (S de `longueur_retour_mm` pour ~155 mm de côté) demande un rayon
+   de L² / (5,77 × 155) ; il faut L ≥ 434 mm pour le rayon minimal du robot (~210 mm), et 450 mm a déjà donné « ligne
+   pas revue » 2/3 (2 déc.). Le début du retour est fixé par l'obstacle, l'arrière de la voiture et `marge_arriere_mm`
+   (40). Gain possible : environ 50 mm (0,3 s), au prix de rattrapages plus fréquents. **Non changé avant l'épreuve.**
+   Contournement, 3 déc. 02:23 à 02:27 (022349, 022504, 022548, 022631, 022716 ; `--d-arret 100 --d-recul 150`) :
+   bille 5/5, **rattrapage 3/5** (022349, 022631, 022716), 1,4 à 1,8 s après le retour en suivi ; chacun coûte ~3 s.
+   - Rattrapages : le robot revient de biais ; la ligne passe de la sonde 0 à la sonde 4 en ~0,5 s. Le servo est
+     alors à 60-70° et ne peut tourner qu'à 60°/s (reprise douce, `reprise:braquage_max_deg_s`, pendant 3 s) : il
+     lui faut ~1,2 s pour atteindre 135°, la ligne est déjà perdue de l'autre côté. En 022504, il atteint 135° juste
+     à temps et la ligne est reprise. La limite à 60°/s visait le coup de ~60° en 0,12 s (~500°/s) du 2 déc. ; le
+     suivi normal n'a aucune limite et la bille tient (3/3). Essai proposé : `--reglage reprise:braquage_max_deg_s=120`
+     (HYPOTHÈSE : ligne rattrapée sans perte, bille toujours tenue). Durée de 3 s et vitesse 100 mm/s inchangées.
+   - Roues qui tournent au recul (RECUL_OBSTACLE) : voulu, mais brusque. En reculant, la ligne glisse de la sonde 2
+     à la sonde 1 (dérive de ~10 à 19 mm sur 150 mm) ; `recul_ligne` corrige avec `gain_recul` 1,5 : pour 19 mm
+     d'écart à 60 mm/s, le servo va en butée (43°) puis revient à 88° en ~0,5 s (022349, 022631, 022716). Essai
+     possible : `--reglage recul:gain_recul=0.75` (correction environ deux fois plus douce). Pas nécessaire pour la
+     bille (5/5).
+   - Précision de Mehdi : le « rattrapage » vu est dans le S (dernier virage à gauche, roues droites, puis encore à
+     gauche). C'est le **croisement** (`CROISEMENT_DEG` 20, `conduire.py`) : le S finit parallèle à la ligne sans
+     l'avoir vue, puis le robot tourne de 20° vers elle. 4/5 essais (pas 022548). Deux causes vues à l'odométrie :
+     (1) la sortie dépasse l'écart prévu (~155 mm) : longement à x = 170, 184 et 228 mm ; parti de 228 mm, le retour
+     de 500 mm demanderait un rayon de ~190 mm (< 210 mm) et finit à x = 109 mm (022716) ; (2) quand l'odométrie
+     finit près de 0 (x = 15 mm, 022349), la ligne n'est pas vue : erreur d'odométrie de quelques centimètres.
+     Le croisement fait arriver le robot de biais : c'est lui qui mène aux rattrapages en SUIVI ci-dessus.
+   **Correction (robot seulement, décision de Mehdi, 3 déc.)** : au début du retour, le S part de la position
+   latérale de l'odométrie (`retour_depuis_odometrie`) et vise 40 mm au-delà de la ligne (`DEPASSEMENT_LIGNE_MM`,
+   HYPOTHÈSE), en gardant le rayon du retour prévu (~279 mm) : retour de ~564 mm au lieu de 500 (~0,5 s de plus),
+   ~618 mm si la sortie dépasse de 110 mm. Sans la ligne à la fin, le croisement continue du même côté. Valeurs dans
+   `conduire.py` ; `--sans-retour-recalcule` pour revenir au S d'avant. Tests : 875 réussis. À valider sur le robot
+   (contournement, bille, croisement et rattrapages).
+   Essais du retour recalculé (commit 411a831), 3 déc. 02:50 à 02:57 : 025041, 025352, 025546 valides (025447 : robot
+   posé dans le mauvais sens ; 025701 vide). Bille 3/3. **Le S trouve la ligne pendant le virage 3/3, sans croisement**
+   (remarque de Mehdi réglée). Mais **rattrapage 2/3** (025041, 025546), 0,7 et 0,9 s après la reprise : le robot
+   croise la ligne à 27-32° de cap ; la ligne passe sur les 5 sondes en ~0,6 s, et le servo, limité à 60°/s (reprise
+   douce), n'atteint 131° qu'après l'avoir perdue (025352 : atteint juste à temps). Deuxième cause : la ligne est vue
+   (sonde 0) avant `y3 - reprise_avant_fin_mm` (260 mm), car le retour allongé fait ~600 mm ; le S garde la main et le
+   PID ne reprend qu'avec la ligne déjà sur la sonde 4 (025041 : vue à y = 1520 mm, reprise à 1600 mm).
+   **Correction (robot seulement, décision de Mehdi, 3 déc.)** : avec le retour recalculé, le PID reprend dès que
+   les sondes voient la ligne pendant le retour ; reprise douce à 120°/s (`reprise:braquage_max_deg_s`,
+   `conduire.py`, HYPOTHÈSE). Tests : 876 réussis. À valider sur le robot (rattrapages, bille).
+   **Essais de 03:19 à 03:23 (UTC)** : 031949, 032051, 032146, 032229, 032315, 032359 (`--d-arret 100 --d-recul 150`).
+   Bille 6/6. Mehdi : deux fois, la voiture dépasse la ligne puis revient (032051, 032146 : la ligne passe des sondes
+   0 à 4 vers y = 1615 mm et 1590 mm, le S garde la main jusqu'à son croisement, ~2 s plus tard ; rattrapage aussi
+   dans 031949). **Le Pi exécutait encore 411a831, pas e64b90a** : en rejouant les journaux (mêmes sondes, ultrason
+   et dt) dans 411a831, la reprise tombe au même instant que sur le robot (032051 : 20,59 s) ; avec e64b90a, le PID
+   reprend dès la première sonde (032051 : 17,34 s ; 032146 : 15,81 s). Le rejeu n'est plus valable après ce point
+   (sondes d'une autre trajectoire). Rien à corriger : refaire l'essai après `git pull` (vérifier `git log -1` =
+   e64b90a sur le Pi).
+   **Essais de 03:32 à 03:36 (UTC), avec e64b90a** : 033212, 033547, 033630 (rejeu : 033630 reprend à 16,37 s comme
+   le journal ; 411a831 aurait repris à 17,09 s). **Aucun rattrapage 3/3**, le S rend la main dès la sonde 0. Le robot
+   arrive encore à 29-30° de cap (odométrie : ligne vue à x = -18, 58 et 117 mm, donc erreur de l'odométrie jusqu'à
+   ~120 mm). À la reprise, le PID braque d'abord vers la ligne (60-67°, ce qui accentue le croisement), puis la ligne
+   passe sur la sonde 4 en ~0,5 s et le servo va en butée à droite (133°) pendant ~0,8 s ; la sonde 4 ne la perd pas
+   et la ligne est centrée ~1,5 s après la reprise. **Mehdi (3 déc.) : bille tenue, reprise acceptable ; contournement
+   validé tel quel** (e64b90a).
+   **Plusieurs distances (3 déc., 04:10 à 04:24 UTC, e64b90a, S seulement)** : 150/100 (041036, 041333, 041444),
+   200/50 (041949, 042051, 042132), 60/190 (042224, 042308, 042355). `ARRIVEE` 9/9, aucun rattrapage. Arrêt : 200/50
+   à 229-232 mm filtrés (cible 230), 60/190 à 81-91 mm (cible 90), sans aller-retour. Grille hors ligne (modèle
+   cinématique, biais du servo 0 et ±1°) : S si D_arret + D_recul ≥ 250 mm, par phases de 150 à 240 mm, ARRET en
+   dessous (#72) ; aucun contact. Distances à la règle et bille par essai : à demander à Mehdi.
+   - 150/100 : dépassement de l'arrêt 2/3 (041036, 041444 : jusqu'à ~93-106 mm filtrés), puis 2 à 3 allers-retours
+     pendant 4 à 6 s ; arrêt final 188-191 mm. Cause (rejeu du filtre final sur le journal) : vers 215-228 mm, l'écho
+     brut remonte alors que le robot avance ; le Kalman suit cette remontée (v = +130 mm/s) puis rejette les vraies
+     mesures plus proches (196, 189, 181, 169 mm) jusqu'au 5e rejet ; la sortie monte à 258 mm et le freinage part
+     ~0,18 s trop tard. Même blocage pendant le recul de l'arrêt (041444 : sortie 252 → 318 mm, mesures ~220 mm).
+   - 042308 (60/190) : bille tombée après la reprise ; le recul finit décentré (sondes 01000, ~19 mm), le S dure 9,3 s
+     (contre ~7 s), ligne revue à x = -82 mm de l'odométrie avec un cap de -16°, puis braquage jusqu'à 123° (cause
+     probable de la chute, HYPOTHÈSE). Roues qui tournent au recul (042224, 042308) : suivi normal de la ligne.
+   **Correction (robot seulement, accord de Mehdi, 3 déc.)** : dans le filtre final, une mesure plus proche que la
+   prédiction rejetée 2 fois de suite fait repartir le Kalman de la mesure (`config.KALMAN_REJETS_PROCHES_AVANT_RESET`,
+   HYPOTHÈSE ; les mesures plus loin gardent 5 rejets ; `mediane_kalman` et la simulation inchangés). Rejeu des 9
+   journaux : seules 3 séquences changent (041036 : 189 mm suivi dès 5,90 s au lieu de 168 mm à 6,08 s ; 041444 :
+   recul ; 042051 : 572 au lieu de 654 mm à 3,1 s), toutes vers la mesure réelle. Tests : 880 réussis. À valider sur
+   le robot : 150/100 trois fois (dépassement, allers-retours).
+   **Essais 150/100 avec f226d04 (3 déc., 04:34 à 04:37 UTC ; 043432, 043549, 043643)** : `ARRIVEE` 3/3, aucun
+   rattrapage, bille gardée 3/3 (Mehdi). Le saut de l'écho revient aux 3 essais (brut ~21,5 cm qui remonte à
+   22,5-22,8 cm) ; le filtre repart de la vraie mesure au 2e rejet (043643 : 177 mm à 6,03 s). Dépassement réduit :
+   plus petite distance filtrée 130, 151 et 148 mm (cible 180 ; avant : ~93-106 mm), puis recul de l'arrêt et UN
+   aller-retour au lieu de 2-3 (043549, 043643 : écho à ~23,5 cm vers 195 mm filtrés, le robot avance de nouveau).
+   Arrêt final 172-192 mm filtrés (dans ± 30 mm). Reste : pendant la fausse remontée, la commande remonte de 22 à
+   26-31 % (le filtre croit la boîte plus loin) ; c'est ce qui fait encore dépasser l'arrêt.
+   Coup de volant à la fin (Mehdi : bille qui touche l'avant de la cuvette) : 043643, 23,88 s, la barre d'arrivée
+   arrive un peu de biais (sondes 11110 pendant un tour, puis 11111). 4 sondes = position -9,5 mm, le PID braque à
+   62° (-26°) pendant 0,06 s, puis 88° à l'ARRIVEE. Les 5 sondes gardent le cap (`suivi_ligne.calculer`), pas 4.
+   **Correction** (robot seulement, accord de Mehdi, 3 déc.) : `SuiviLigne.cap_sur_quatre_sondes` (inactif par
+   défaut, la simulation ne change pas), activé par `conduire.py` (`CAP_SUR_QUATRE_SONDES = True`). Après un
+   suivi aligné (`aligne_avant_arrivee_s`), 4 sondes allumées gardent le cap comme 5. Pour revenir à l'ancien
+   comportement : `--sans-cap-quatre-sondes`. Test : `test_suivi_cap_sur_quatre_sondes` ; suite : 881 réussis.
+   Risque (HYPOTHÈSE à vérifier) : un virage serré qui allume 4 sondes après une ligne droite garderait le cap
+   un tour de trop ; à surveiller au S et au cercle de 120 mm.
+   **Essais 150/100 avec 84104ef (3 déc., 04:44 à 04:46 UTC ; 044425, 044531, 044630)** : `ARRIVEE` 3/3, bille
+   gardée 3/3 (Mehdi), aucun rattrapage. Barre d'arrivée abordée droite aux 3 essais (00100 puis 11111, servo à
+   88°) : la correction des 4 sondes n'a pas servi, elle reste à voir sur une arrivée de biais. Arrêt : plus petite
+   distance filtrée 165, 139 et 165 mm ; `DECISION` à 172, 170 et 170 mm. Toujours UN aller-retour avant la
+   décision : en reculant, l'écho brut saute à ~23 cm (044425 : 6,76 s ; 044531 : 7,66 s) et le robot
+   repart en avant. Distances à la règle non relevées.
+   Cause de l'aller-retour (même schéma aux 3 essais) : dépassement (165, 142, 168 mm filtrés < 165 = cible 180 -
+   15), recul doux, puis à la fin du recul l'écho brut saute de ~19 à ~23 cm en 0,18 s (> 250 mm/s, impossible
+   en reculant) ; le filtre suit (221-227 mm), restante 40 mm > hystérésis 15 mm, l'arrêt est relâché.
+   **Correction** (robot seulement, accord de Mehdi, 3 déc.) : `ArretObstacle.verrou_apres_recul` (inactif par
+   défaut, simulation inchangée), activé par `conduire.py` (`VERROU_ARRET_APRES_RECUL = True`) : après le recul
+   de dépassement, l'arrêt reste acquis jusqu'à DECISION ; un nouveau dépassement fait encore reculer. Retour en
+   arrière : `--sans-verrou-arret`. Test : `test_arret_verrou_apres_recul` ; suite : 882 réussis. Le dépassement
+   à l'approche (fausse remontée) n'est pas traité.
+   **Essais 150/100 avec 6c178c8 (3 déc., 04:52 à 04:55 UTC ; 045246, 045454, 045544)** : `ARRIVEE` 3/3, bille
+   gardée 3/3, distances « environ respectées » à la règle (Mehdi, sans valeurs). Plus aucun aller-retour : 1 seule
+   inversion de marche (recul de dépassement, 045246 et 045454) ou aucune (045544). `DECISION` à 192, 175 et
+   175 mm filtrés, soit ~162, 145 et 145 mm de l'avant du robot à la boîte (ultrason à 30 mm de l'avant ; cible
+   150 ± 30). Plus petite distance filtrée 134, 158 et 165 mm : le dépassement à l'approche reste. Arrivée sans
+   coup de volant (servo 84-88° ; 045454 : 01110 puis 11111).
+   **Autres distances avec 6c178c8 (3 déc., 05:03 à 05:07 UTC)** : 100/150 (050329), 200/60 (050411, 050522),
+   70/180 (050605, 050704). `ARRIVEE` 5/5, bille gardée 5/5, arrêt « plutôt bon, un peu proche mais dans les
+   normes » (Mehdi, sans valeurs). Aucune inversion de marche avant `DECISION` (pas de dépassement ni de recul
+   d'arrêt). Distance avant du robot → boîte à `DECISION` (filtré - 30 mm) : 100 ; 201 et 207 ; 65 et 64 mm
+   (cibles 100, 200, 70 ; ± 30). Recul selon l'odométrie : 150, 60, 60, 180, 180 mm (= consigne ; non mesuré à
+   la règle). 050605 : sondes 00000 à la fin du recul de 180 mm, contournement et arrivée quand même réussis.
+   **Suivi de ligne avec virages, bille au rattrapage (3 déc., 05:11 à 05:13 UTC, commit 043ed5c ; `ligne`, journaux
+   `051123`, `051240`, `051324`) :** `ARRIVEE` 3/3, 2 rattrapages par essai (1er et 2e grand virage, ligne perdue
+   servo en butée). Bille tombée 2/3 (051240, 051324) au 1er virage, « dans deux sens différents » (Mehdi). Les
+   commandes du 1er rattrapage sont les mêmes aux 3 essais (freinage de 18 % à 0, pause, recul jusqu'à −26 %,
+   arrêt quand la ligne revient, reprise à 24 %) : le journal n'explique pas pourquoi la bille tombe ou non.
+   L'odométrie est estimée à partir des commandes (pas d'encodeur) : les accélérations ne sont pas mesurées.
+   **HYPOTHÈSE** : les à-coups du rattrapage, surtout la marche arrière rapide.
+   **Essai `--reglage rattrapage:vitesse_mm_s=70` (05:21 à 05:23 UTC ; journaux `052102`, `052254`) :** la
+   commande de recul reste à −19 % et le robot **ne bouge pas** (roues braquées ; Mehdi : « bloqué »). Le
+   rattrapage dure ~5 s et se termine par `distance_max_mm` (250 mm d'après l'odométrie, faux). En 052254, la ligne
+   est déjà sous la sonde 4 et le suivi la reprend ; en 052102, le suivi repart ligne perdue, braqué du côté
+   retenu, et la retrouve après 3,5 s. `ARRIVEE` 2/2, bille gardée 2/2, mais seulement parce que le robot n'a
+   pas reculé. **Non retenu** : −19 % ne suffit pas pour reculer roues braquées ; `rattrapage:vitesse_mm_s`
+   reste à 100 (−26 %). Bilan à 100 mm/s avec la pause à l'arrêt : bille gardée 7/9 (01:29 à 01:41, puis 05:11
+   à 05:13).
+   **Réglage du suivi avec virages, 3 déc. 05:28 à 06:41 UTC (mode `ligne`, réglages par `--reglage` seulement,
+   sauf le seuil du maintien, commit 8a611d9) :** chaque étape garde les réglages de la précédente.
+   - `052826` : à la sortie du rattrapage, braquage à gauche puis à droite (61° → 135° en 0,7 s), vitesse montée à
+     ~95 mm/s puis freinage. **HYPOTHÈSE** : ce mélange secoue la bille.
+   - `reprise:vitesse_max_mm_s=60`, `reprise:braquage_max_deg_s=60` (`053300`, `053545`) : bille gardée 2/2, mais à
+     60°/s le servo est trop lent (053300 : ligne reperdue 1,1 s après le rattrapage, un rattrapage de plus).
+     **Non retenu** pour le servo ; la reprise à 60 mm/s est gardée.
+   - `suivi:maintien_virage_s=0.8` (`054314` à `054551`) : à la sortie du 2e virage, la commande saute de 18 à
+     31-32 % en 0,4 s puis fait du yo-yo avec le servo (45° à 98°).
+   - `robot:acceleration_montee_mm_s2=100` (`055210` à `055358`) : en 055358, à l'entrée du virage, le servo va
+     et vient (103 → 128 → 91 → 132 → 135° en 0,6 s) et la vitesse avec lui (31 → 18 %) : le maintien ne se
+     déclenchait qu'à 19 mm d'écart, la ligne était vers 15 mm.
+   - **Seuil du maintien à 12 mm** (robot seulement, accord de Mehdi ; `SuiviLigne.seuil_maintien_virage_mm`, 19 par
+     défaut, 12 dans `conduire.py`, retour : `--sans-seuil-maintien` ; test `test_suivi_seuil_maintien_virage` ;
+     883 réussis). Essais `061211` à `061530` (`061206` vide) : plus de yo-yo, un seul freinage ; bille gardée 3/4,
+     tombée en 061530 au 2e virage : servo 80 → 47° en un pas et commande 31 → 18 % en 0,3 s (freinage 300 mm/s²)
+     au même moment.
+   - `suivi:vitesse_max_mm_s=110` (`062035`, `062209`, `062312`) : bille gardée 3/3, mais 2 rattrapages par essai
+     (arrêt net, recul à −26 %, arrêt net) qui secouent le plus la bille (Mehdi).
+   - `rattrapage:apres_s` (délai sans ligne avant le rattrapage ; robot braqué à fond, la ligne revient souvent en
+     avançant) : 1,5 s (`062905`, `063017`) : plus de rattrapage au 1er virage, encore au 2e ; 2,5 s (`063457`,
+     `063606`, `063658`) : 2 rattrapages ; 3,5 s (`063752`) : 1 ; **4,5 s** (`063855`, `064007`, `064059`) :
+     **aucun rattrapage**, `ARRIVEE` 3/3 en 37,6 à 38 s, bille gardée et stable (Mehdi). Temps sans ligne au 2e
+     virage : 2,2 à 4,8 s ; marge faible (un bref passage en `ESTIMEE` remet le compteur à zéro).
+     **HYPOTHÈSE** : sur une autre piste, rouler longtemps sans ligne pourrait faire croiser un autre bout de ruban.
+   - Réglages retenus pour le suivi : `reprise:vitesse_max_mm_s=60`, `suivi:maintien_virage_s=0.8`,
+     `robot:acceleration_montee_mm_s2=100`, `suivi:vitesse_max_mm_s=110`, `rattrapage:apres_s=4.5`.
+   - **Contournement avec ces 5 réglages** (06:47 à 06:53 UTC, `--d-arret 100` ; `064757`, `065154`, `065304`) :
+     `ARRIVEE` 3/3 en 28,9 à 29,7 s, aucun rattrapage. `DECISION` à 127 mm filtrés (~97 mm de l'avant du robot à la
+     boîte, cible 100 ± 30), sans dépassement ni recul d'arrêt. Après le S, la ligne est reprise et un peu
+     dépassée (servo 64 → 135° en 0,8 s, puis centré en 1 s) à 18 % (~60 mm/s). Bille non rapportée. `065145` :
+     faux départ, sondes 11111 dès le départ (robot posé sur un trait ou soulevé), `ARRIVEE` à 0,5 s.
+   - **Mis par défaut dans `REGLAGES_ROBOT`** de `conduire.py` (accord de Mehdi, 3 déc.) ; `--reglage` les remplace
+     pour un essai. Test : `test_reglages_valides_du_robot_par_defaut` ; 883 réussis. Restent : à-coups du servo
+     (pas de 19 mm × kp 1,8), freinage plus doux (150 mm/s², en réserve).
+
+**Contournement sur la piste de Mehdi, ligne décalée à gauche après l'obstacle (3 déc., 16:39 à 17:10 UTC)** :
+`contournement --d-arret 100`, réglages par défaut (3f34631), puis `--depassement-ligne 80` (85c5c66).
+   - Selon Mehdi : bille restée tout le temps (ligne et contournement), avec 3f34631.
+   - **Défaut, 40 mm** (`163941`, `164232`, `164413`, `164552`) : `ARRIVEE` 4/4. En 163941 et 164552, le S dure
+     ~10 s. Rejoué (164552) : le S finit là où il vise (x = −38 mm pour −40, cap −7°), mais la vraie ligne est
+     plus à gauche (décalage de la piste + erreur d'odométrie, **HYPOTHÈSE** ~40 mm) ; le « braquage à droite » vu par
+     Mehdi est le redressement normal de la fin du S, puis le croisement à 20° trouve la ligne (sonde de gauche).
+     163941 : ligne perdue 3,9 s après la reprise, `ARRIVEE` douteuse (11111 de biais). `164325` : faux départ
+     (11111). `164334` : recul de 149 mm à l'odométrie mais ultrason resté à ~125 mm, `ARRET` sans contournement
+     (cause non confirmée).
+   - Resserrer le S ou braquer plus fort a été écarté : moins de 500 mm de retour mettrait le rayon sous le rayon
+     minimal du robot (~210 mm), et le S ne sature pas (70° au plus) ; c'est le point visé qui décide où il finit.
+   - **`--depassement-ligne 80`** (`170356` à `171017`, 8 essais) : la ligne est vue **pendant** le retour du S, encore
+     de biais (cap −30°), sans croisement ; S de 7,0 à 8,3 s (au lieu de ~10 s). `ARRIVEE` 6/8.
+     Anomalies attribuées par Mehdi à des passants : `170707` (sondes 11111 puis 11100 puis rien à 25,3 s en pleine
+     ligne, ultrason à ~1,4 m, rattrapage puis `ARRIVEE`) ; `170800` et `170840` : seconde `DECISION` sans obstacle
+     posé (170800 arrêté pendant le second S, 170840 `ARRIVEE`). `170458` : faux départ (11111). Bille non rapportée.
+   - **80 mm mis par défaut** (`DEPASSEMENT_LIGNE_MM`, accord de Mehdi, 3 déc.) ; `--depassement-ligne 40` redonne
+     l'ancien comportement.
+
+**Retour serré en deux arcs à fond (3 déc. au soir, demande de Mehdi, pas encore essayé sur le robot).**
+- **Piste de l'épreuve, décrite par Mehdi :** carré de 120 cm, ligne sur la diagonale, boîte au centre. Il y a 60 cm
+  de ligne droite avant la boîte, puis 50 cm après, suivis du trait de fin. Le trait n'est détecté qu'en SUIVI : il
+  faut donc avoir retrouvé la ligne avant.
+- **Calcul (modèle bicyclette, retard du servo compris, D_arret 100 + D_recul 150) :**
+
+  | Retour du S | Sondes sur la ligne (depuis le centre de la boîte) |
+  |---|---|
+  | En quintique | ~+560 mm, après le trait (~+530 mm) |
+  | Serré | ~+380 mm |
+
+  La place sur les côtés n'est pas un problème : le point le plus proche du bord en reste à plus de 20 cm.
+- **Code :** `ContournementFluide.retour_serre`, inactif par défaut, donc la simulation ne change pas.
+  - Le retour commence quand l'essieu a dépassé l'arrière de la boîte de `DEBUT_RETOUR_SERRE_MM`, soit 20 mm. Avant,
+    il commençait quand l'arrière de la voiture l'avait dépassée de 40 mm.
+  - Le servo est mis en butée vers la ligne jusqu'à mi-chemin de la fin visée (`--depassement-ligne`), puis en
+    butée inverse jusqu'au cap de la ligne.
+  - La vérification de contact rejoue ces arcs.
+  - Le PID reprend dès que la ligne est vue. Après les arcs, le croisement est le même qu'avant.
+- **Options :** activé par `RETOUR_SERRE` dans `conduire.py` ; `--sans-retour-serre` redonne le retour en quintique.
+  Le rejeu des journaux 172529, 172940 et 171017 avec cette option est identique au code précédent.
+- **Tests :** `test_retour_serre_en_arcs` et `test_retour_serre_rend_la_main_des_la_ligne_vue`.
+- **Risques, HYPOTHÈSES non mesurées :**
+  - la ligne est abordée de biais, à 50-60° au calcul ;
+  - il reste ~15 cm de suivi avant le trait ;
+  - le passage du servo d'une butée à l'autre secoue la bille ;
+  - le début à 20 mm après la boîte est une hypothèse, que la vérification de contact refuse si la voiture touche.
+
+**Essais du 3 déc. après-midi (journaux 163614 à 183727).** Le contournement évite la boîte, mais il s'en écarte trop.
+Pour l'essai 183727 (retour serré), la ligne n'a pas été vue pendant les arcs ; RETROUVER à 43, puis « 11111 » avec
+des valeurs de 0 à 3 : l'ARRIVEE est probablement fausse (sortie de la table, HYPOTHÈSE). L'odométrie dérive de +3 à
++8° de cap sur 400-600 mm de ligne droite : les positions latérales qu'elle donne ne sont pas fiables (les 185-224 mm
+de côté lus dans les journaux viennent de là).
+
+**Sortie serrée du S (3 déc. au soir, demande de Mehdi, pas encore essayée sur le robot).** Demande : « tourner moins
+large, longer l'obstacle et revenir plus court », avec des paramètres faciles à changer.
+
+- **Principe :** la sortie se fait en deux arcs, comme le retour serré.
+  - Un arc vers le côté (servo à 90 ± `braquage_sortie_deg`), puis un arc inverse de redressement.
+  - Le moment du changement d'arc est calculé (dichotomie) pour finir à l'écart prévu.
+  - La voiture longe ensuite la boîte, droite, jusqu'au début du retour.
+  - Si la vérification de contact refuse ces arcs, la sortie en quintique habituelle est reprise.
+- **Calcul (modèle, d = 250 mm, écart prévu 156 mm) :**
+
+  | Sortie | Écart atteint à 90 % après | Écart maximal | Sondes sur la ligne (depuis la face) |
+  |---|---|---|---|
+  | Quintique (avant) | 379 mm | 160 mm | 410 mm |
+  | Serrée, 45° | 251 mm | 161 mm | 405 mm |
+  | Serrée, 30° | 320 mm | 165 mm | — |
+
+  La quintique est refusée à d = 200 ; la sortie serrée y passe. À d = 150, les deux sont refusées : cette limite
+  existait déjà.
+- **Options (toutes avec `contournement`) :**
+
+  | Option | Effet | Défaut |
+  |---|---|---|
+  | `--sans-sortie-serree` | sortie en quintique, comme avant | sortie serrée |
+  | `--braquage-sortie DEG` | braquage des arcs de sortie (10 à 45 ; plus petit = plus large) | 45 |
+  | `--braquage-retour DEG` | braquage des arcs du retour (10 à 45) | 45 |
+  | `--debut-retour MM` | début du retour après l'arrière de la boîte (plus petit = revient plus tôt) | 20 |
+  | `--marge-laterale MM` | marge voulue entre le flanc de la voiture et la boîte (≥ ~20, sinon aucune trajectoire) | 25 |
+
+  Exemple : `python3 conduire.py contournement --d-arret 100 --braquage-sortie 35 --marge-laterale 20`.
+- **Vérification :** le rejeu des journaux 183727, 174325 et 182309 avec `--sans-sortie-serree` donne exactement les
+  mêmes sorties que le code précédent (f8ca110). Simulation inchangée (`sortie_serree` inactif par défaut).
+- **Tests :** `test_sortie_serree_options` et `test_sortie_serree_longe_l_obstacle` (888 tests réussis).
+- **Risques, HYPOTHÈSES non mesurées :**
+  - les deux butées du servo, l'une après l'autre, secouent la bille ;
+  - la marge de 25 mm suppose que la boîte est bien centrée sur la ligne (tolérance de 10 mm).
+
+**Essai 185611 (`--marge-laterale 20 --debut-retour 10`, 150 mm/s) et cap limité à la sortie (3 déc. au soir).**
+Mehdi : « ça passe très bien », mais la bille tombe dans les virages du contournement, et au premier arc « il braque
+bien mais trop longtemps ». Au journal, le premier arc (servo à 135) dure 1,7 s, et le cap monte à ~44° avant le
+redressement. C'est la géométrie de deux arcs seuls : pour 75 mm de côté par arc, au rayon de 210 mm, il faut ~50°.
+
+- **Vitesse :** `--reglage fluide:vitesse_max_mm_s=80` est accepté par le calcul (pas encore essayé sur le robot).
+- **Cap limité :** le premier arc s'arrête au cap `--cap-sortie` (défaut 25°, HYPOTHÈSE choisie sur calcul). La
+  voiture roule ensuite droit en diagonale (phase 4, servo à 90), puis se redresse.
+
+  | `--cap-sortie` | Cap maximal (calcul, 150 et 80 mm/s) | Écart atteint à 90 % après |
+  |---|---|---|
+  | 0 (sans limite, avant) | 48-49° | 242-252 mm |
+  | 30 | 32-33° | 288-290 mm |
+  | 25 (défaut) | 26-28° | 319-328 mm |
+  | 20 et moins | refusé : pas la place avant la boîte (d = 250) | — |
+
+- **Vérification :** avec `--cap-sortie 0`, le rejeu des journaux 185611 et 183727 est identique au commit 073273e.
+  Test : `test_sortie_serree_cap_limite` (889 tests réussis).
+
+**Essais 185849 à 190844 (3 déc. au soir) : sortie trop large avec un braquage faible.**
+
+- Commande de Mehdi (« meilleurs paramètres ») : `--d-arret 100 --marge-laterale 20 --debut-retour 10 --reglage fluide:vitesse_max_mm_s=80 --braquage-sortie 20 --braquage-retour 45` (journaux 185954 et 190338). La sortie dure ~8,6 s, finit à x = 206-215 mm (écart visé 150) et ~330 mm après la face ; le retour ne commence qu'à ce moment. Mehdi : « il dépasse trop l'obstacle ».
+- Cause : `_x_fin_sortie` (calcul du point de changement d'arc) arrêtait sa simulation à 5 s. À 80 mm/s et un rayon de ~520 mm, la sortie est plus longue : la fin calculée était trop courte, donc le changement d'arc placé trop tard.
+- Correction : durée maximale = max(5 s, 3π·r / v). Sur PC (d = 350) : sortie finie à 151 mm de côté, 12 mm après la face ; retour commencé ~92 mm après la face. Rejeu : 183727 et 185611 (braquage 45) identiques à 1dad625 ; 20 et 30 changent (voulu). Test `test_sortie_serree_braquage_faible_finit_a_l_ecart`, 890 tests réussis.
+- Place nécessaire (calcul PC, d = distance lue au début du contournement ; sur le robot d ≈ 280-300) : braquage 20 refusé sous ~350 mm (repli en quintique, rayon 190) ; 25 passe dès 300 ; 30 dès 280. HYPOTHÈSE à valider sur le robot.
+- Braquage 10 (190052 à 190844) : arcs et quintique refusés, contournement par phases.
+
+**Essai 191706 (3 déc. au soir, `--braquage-sortie 30`, sinon comme ci-dessus) : meilleur essai jusqu'ici, ARRIVEE.**
+Sortie finie à x = 159 mm (y = 712), puis ligne droite jusqu'à y = 820 (1,4 s, ~110 mm) avant le retour. Mehdi : réduire
+cette ligne droite. Elle vient de la vérification de contact : boîte prise à 100 × 80 mm, élargie de 10 mm (centrage)
+et de `marge_obstacle_mm` = 20 mm ; avec `--marge-laterale 20`, le flanc de la voiture est à 0,5 mm de cette boîte
+élargie, donc le retour ne peut pas commencer avant que l'arrière l'ait dépassée (`--debut-retour` 0 ou moins refusé).
+Calcul PC (d = 280 / 300 mm) avec `--reglage fluide:marge_obstacle_mm=10` :
+
+| `--debut-retour` | Ligne droite (mm) | Retour commencé après la face (mm) |
+|---|---|---|
+| 10 (actuel, marge 20) | 101 / 120 | 91 |
+| 0 | 90 / 110 | 80 |
+| -20 | 70 / 90 | 61 |
+| -40 | 50 / 70 | 40 |
+
+Avec la marge à 10 mm, le flanc reste à ~10 mm de la boîte élargie dans le calcul, soit ~40 mm de la boîte d'essai
+réelle (80 mm de large) si elle est centrée. Aucune modification du code. HYPOTHÈSE à valider sur le robot.
+
+**Épreuve du 3 déc. (journaux 192139 à 192918) : contournement réussi, 10 essais sur 11 à l'ARRIVEE.**
+Options : `--d-arret 100 --marge-laterale 20 --braquage-sortie 30 --braquage-retour 45`, `fluide:vitesse_max_mm_s=80`,
+`fluide:marge_obstacle_mm=10` (sauf 192139), `--debut-retour` 0, -20, -40 puis -60 (192424), puis -40 pour le reste.
+Tous les contournements sont en S (CONTOURNEMENT_FLUIDE), aucun par phases ; durée 8,7 à 10,1 s. 192548 : arrêt à
+0,7 s (ARRIVEE au départ, sondes 11111).
+
+- **Départ à gauche (192831)** : le côté est celui de l'intérieur du virage quand le braquage moyen du suivi (moyenne
+  glissante de 0,5 s) atteint `contournement:seuil_virage_deg` = 8° (`controleur._cote_contournement`). Juste avant
+  l'arrêt, le servo est allé à 135 puis à 52-55° (ligne perdue, puis retrouvée à gauche) : braquage moyen recalculé
+  ≈ −8°, donc gauche, alors que la ligne était droite. Les autres essais : +4,5° au plus, donc droite (côté par défaut).
+- **Oscillations du suivi** : les seuils des sondes déduits du journal (passage 0/1 vers 72 à 90) sont les mêmes que
+  ceux de l'essai 191706 sur l'autre sol (fond ~110), alors que le fond de l'épreuve vaut ~210 à 245 et le ruban ~20.
+  HYPOTHÈSE : l'étalonnage n'a pas été refait sur ce sol. Effets : une sonde ne voit le ruban que s'il est presque
+  centré dessous ; les noirceurs des voisines restent à 0 (bornées), donc la position analogique ne sert plus
+  (servo figé à 90 tant que 00100) ; le ruban passe plus souvent « entre les sondes » (00000 : 13 % du suivi), puis
+  PERDUE après 0,15 s, donc braquage maximal (125-135°) : coups de volant d'un bord à l'autre.
 
 100 et 150 mm sont des **valeurs de test** : mettre celles du professeur.
 Autres options : `--duree 20`, `--reglage module:cle=valeur`, `--sans-attente` (voir `python3 conduire.py -h`).
@@ -733,6 +1295,266 @@ concernent : recul à 100 mm/s et contournement par phases (`contournement_fluid
 ligne droite, boîte de 75 × 62 mm, robot simulé avec les mesures des 1er et 2 déc. (braquage 33,3°, table de vitesse),
 retard du moteur 0,08 à 0,26 s, vitesse ± 10 %, D_recul 100 à 190 mm. Pour revenir au contournement fluide :
 `--reglage contournement_fluide=true`. Côté : `--reglage contournement:cote_par_defaut=-1` (gauche ; 1 = droite, défaut).
+
+## Contournement court (3 déc., après l'épreuve)
+
+Demande de Mehdi : le professeur a trouvé le contournement trop lent et trop long, et le jour de la compétition la
+place sera plus petite. Il faut donc la plus petite manœuvre possible, qui revient bien sur la ligne. La détection
+d'un 2e obstacle pendant le retour est mise de côté (décision de Mehdi).
+
+**Principe** (`fastdrink/conduite/contournement_court.py`, par défaut depuis `conduire.py`) :
+- deux S à braquage fixe : on sort à côté de la boîte, juste ce qu'il faut (décalage = demi-boîte + tolérance de
+  centrage 10 mm + jeu + demi-largeur de la voiture), puis on revient tout de suite ;
+- le retour commence avant d'avoir dépassé la boîte. La ligne droite entre les deux S est la plus courte qui ne touche
+  pas la boîte, vérifiée sur tout le contour de la voiture ;
+- le recul est calculé pour que le premier S passe à côté de la boîte (65 mm avec les réglages par défaut et
+  D_arret = 100) ;
+- le suivi de ligne reprend dès que la ligne est revue dans les 60 derniers mm.
+
+La ligne affichée au départ (« Contournement court : … ») donne le trajet, sa durée, la largeur occupée à côté de la
+ligne et où la voiture est droite sur la ligne.
+
+**Pourquoi 45°** : c'est le plus petit encombrement que le braquage permet (rayon ≈ 210 mm à 45° de servo). À 35°,
+le trajet passe de 841 à 901 mm. Enchaîner les arcs sans ligne droite ne raccourcit pas le trajet (calcul du 3 déc.).
+
+**Réglages sur place** (en haut de `conduire.py` pour changer le défaut ; ou en option, sans toucher au code) :
+
+| Option | Défaut | Effet | Source |
+|---|---|---|---|
+| `--contournement fluide` | `court` | revient à l'ancien contournement (S lent) | — |
+| `--jeu` | 10 mm | distance gardée avec la boîte | HYPOTHÈSE |
+| `--largeur-boite` | 80 mm | largeur de boîte prévue | HYPOTHÈSE (boîte de Pi ; 75 mm mesurés le 19 nov.) |
+| `--transition` | 0,3 s | temps pour passer de 0 à 45° (plus court = plus serré) | HYPOTHÈSE |
+| `--vitesse-contour` | 150 mm/s | vitesse pendant le contournement | HYPOTHÈSE |
+| `--braquage-sortie`, `--braquage-retour` | 45° | braquage des deux S | rayon minimal |
+| `--d-recul` | calculé | impose le recul (refus si le S ne passe plus) | — |
+
+Encombrement calculé (D_arret 100 mm, boîte de 80 mm de profondeur, HYPOTHÈSE) :
+
+| Réglage | Recul | Trajet | Largeur à côté de la ligne | Voiture droite après l'arrière de la boîte |
+|---|---|---|---|---|
+| défaut | 65 mm | 841 mm (5,6 s) | 279 mm | 557 mm |
+| `--transition 0.15` | 55 mm | 810 mm (5,4 s) | 280 mm | 534 mm |
+| `--jeu 5` | 65 mm | 828 mm | 274 mm | 548 mm |
+| `--largeur-boite 100` | 70 mm | 868 mm | 290 mm | 571 mm |
+| `--braquage-sortie 35 --braquage-retour 35` | 90 mm | 901 mm | 266 mm | 601 mm |
+
+À 30° de sortie, le recul nécessaire dépasse 200 mm : le programme refuse et dit quoi changer.
+
+**Vérification** (`tests/test_contournement_court.py`) : le module seul, puis le contrôleur complet en boucle fermée
+(ligne droite, boîte de 80 × 80 mm, vérité = odométrie, donc sans glissement des roues). Avec les réglages par défaut :
+arrêt, recul, contournement court, puis retour au suivi, sans repli ni RETROUVER. Le contournement dure 6,1 s sur 745 mm le
+long de la ligne, avec un jeu minimal de 24 mm et une fin à 0,5 mm de la ligne. 897 tests réussis.
+
+**Limite connue** : avec 15 à 20 cm entre deux boîtes, la voiture n'est pas encore revenue sur la ligne quand elle
+arrive à la deuxième (elle est droite environ 550 mm après la première boîte). Non traité, à la demande de Mehdi.
+
+Essais sur le robot, dans l'ordre :
+
+```
+python3 conduire.py contournement --d-arret 100
+python3 conduire.py contournement --d-arret 100 --transition 0.15
+python3 conduire.py contournement --d-arret 100 --largeur-boite 100
+python3 conduire.py contournement --d-arret 100 --contournement fluide
+```
+
+### Essais du 3 déc. au soir (journaux `contournement_20261203_212044` à `212408`, sans bille)
+
+Ce que Mehdi a remarqué, et ce que montrent les journaux :
+
+| Remarque | Journal | Cause |
+|---|---|---|
+| Départ à gauche une fois | 212053 | Ligne perdue (00000) juste avant l'arrêt, servo à 133 puis 53 : braquage moyen −21,9°, donc côté « intérieur du virage » = gauche |
+| Moteur qui force, pas de recul | 212213, 212318 | Recul à 60 mm/s = commande de −11 à −19 % : zone morte du moteur. Ultrason figé à 13 cm, arrêt de sécurité (pas de contact). Dans 212236, départ après ~0,5 s |
+| Contournement par phases une fois | 212138 | Voiture arrêtée tournée vers la boîte (cap ≈ −3,7°) : le S court, symétrique, gardait ce cap et touchait la boîte à toute distance, donc refus et repli |
+| Au retour, l'avant dépasse la ligne puis revient | 212053, 212236, 212340, 212408 | Les sondes (217 mm devant l'essieu) voient la ligne quand l'essieu en est encore à 80-145 mm ; le S de retour était fini quand même. 2 fins en RETROUVER sur 4 (212053, 212340) |
+
+Distance de recul : le guide (section 1) demande de reculer en suivant la ligne sur moins de 200 mm ; d'après les
+réponses du professeur rapportées par Mehdi (~19 nov.), aucune distance de recul n'est imposée (confirmation écrite à
+demander, #56). On peut donc prendre celle qui convient au contournement, sous 200 mm.
+
+### Corrections (3 déc. au soir)
+
+| Correction | Défaut | Ancien comportement |
+|---|---|---|
+| Contournement toujours du même côté | droite | `--cote gauche`, `--cote virage` (ancien choix selon le braquage moyen) |
+| Recul plus rapide (HYPOTHÈSE : 90 mm/s ≈ 25 % de commande, table arrière du 2 déc. : 25 % → 85 mm/s) | 90 mm/s | `--vitesse-recul 60` |
+| S de sortie qui corrige le cap de départ (paliers inégaux, fin dans l'axe de la ligne) | oui | `--sans-cap-depart` |
+| Ligne vue pendant le S de retour : le suivi reprend tout de suite | oui | `--sans-reprise-retour` |
+| Marge ajoutée au recul calculé (HYPOTHÈSE) : couvre un arrêt jusqu'à ~5° de biais (170 mm à −3,7°, 185 mm à −6°) | 25 mm | `--d-recul 65` (ancien recul avec D_arret = 100) |
+
+Vérification (`tests/test_contournement_court.py`, 21 tests ; 911 tests réussis en tout) :
+
+- départ de biais en boucle fermée (−4°, +4°, −8°) : contournement court accepté, jeu de 11 à 24 mm, retour sur la
+  ligne. Avec `--sans-cap-depart` : repli sur le contournement par phases à −4° (comme 212138), contact à −8° ;
+- dépassement des sondes au-delà de la ligne au retour : 13 mm au lieu de 81 mm. L'essieu rejoint ensuite la ligne en
+  douceur pendant le suivi (environ 400 mm), les sondes restent sur la ligne ;
+- `--cote gauche` contourne à gauche sans toucher ; le côté ne change plus avec le braquage moyen.
+
+Essais sur le robot, dans l'ordre (sans bille d'abord) :
+
+```
+python3 conduire.py contournement --d-arret 100
+python3 conduire.py contournement --d-arret 100 --vitesse-recul 75
+python3 conduire.py contournement --d-arret 100 --sans-reprise-retour
+```
+
+Le deuxième sert si 90 mm/s recule trop vite ; le troisième compare avec l'ancien retour. À regarder : le recul
+démarre-t-il tout de suite, la voiture part-elle toujours à droite, l'avant dépasse-t-il encore la ligne au retour.
+
+### Essais du 3 déc. au soir, 2e série : suivi trop brusque (journaux contournement_20261203_214121 à 214800)
+
+Retour de Mehdi : le contournement est bon et fluide, l'arrêt, le recul et la vitesse aussi quand c'est calme. Mais le
+suivi réagit « au quart de tour » au moindre détail (poussière, lumière, relief) et secoue la bille avant et après le
+contournement. Les lignes de l'épreuve sont droites avec des courbes, sans petits zigzags : aligné, mais pas au
+millimètre près.
+
+Analyse (10 journaux, 8 finis en ARRIVEE, 214344 fini en RATTRAPAGE) :
+
+- 2 à 18 sauts du servo de 10° ou plus d'un pas au suivant par essai, jusqu'à 80° en 0,06 s (45 ↔ 135) ;
+- cause principale : 36 passages en PERDUE pendant le suivi alors que la ligne était encore sous les sondes, entre
+  deux sondes. 9 sont braqués à fond **du mauvais côté** : le côté vient du dernier écart, souvent +1 ou +2 mm quand la
+  ligne était au centre. Exemple 214559, 3,3 s : la ligne glisse de la sonde 2 vers la sonde 1, servo à 135 (droite)
+  pendant 0,12 s, puis 55 (gauche) ;
+- l'estimation entre deux sondes (paire ≥ 0,40) ne la trouve pas : **l'étalonnage utilisé est celui du sol du 1er déc.**
+  (fond 128, 119, 149, 124, 135) alors que le fond de la piste de ce soir lit ~155 à 200. La ligne à moitié sous une
+  sonde ne donne qu'environ 0,3 de noirceur. Refaire l'étalonnage sur la piste de l'essai aidera aussi.
+
+### Corrections : suivi doux (3 déc. au soir)
+
+Toutes les valeurs sont des HYPOTHÈSES (non mesurées), choisies sur le rejeu hors ligne des 10 journaux.
+
+| Correction | Défaut | Ancien comportement |
+|---|---|---|
+| Une sonde seule assez noire (≥ 0,25) suffit à voir la ligne, dans la continuité de la ligne suivie (19 mm) | oui | `--suivi-ancien` |
+| Ligne perdue au centre : côté donné par les valeurs brutes (gauche contre droite) ; sans indice, angle gardé | oui | `--suivi-ancien` |
+| Écart filtré (passe-bas de 0,1 s) et zone morte de 4 mm | oui | `--suivi-ancien` |
+| Vitesse du servo limitée en SUIVI (comme la reprise douce : 60°/s, 3,6° par pas) | 60°/s | `--suivi-ancien` |
+| kd réduit (la dérivée amplifiait le bruit) | 0,04 au lieu de 0,08 | `--suivi-ancien` ou `--reglage suivi:kd=0.08` |
+
+Code : `fastdrink/conduite/suivi_ligne.py` (`seuil_noirceur_seule`, `cote_perte_brut`, `constante_erreur_s`,
+`zone_morte_mm`), `controleur.py` (`braquage_max_suivi_deg_s`), `conduire.py` (`SUIVI_DOUX_*`, `regler_suivi_doux`).
+La simulation Godot n'est pas changée (tout est désactivé par défaut dans les modules).
+
+Vérification :
+
+- rejeu hors ligne des 10 journaux avec l'étalonnage du Pi : l'ancien suivi redonne exactement les angles enregistrés
+  (contrôle du rejeu) ; le nouveau donne **0 saut de 10° ou plus** (2 à 18 avant), 8° au plus d'un pas au suivant
+  (80° avant), et environ 3 fois moins de pas en PERDUE. Rejeu en boucle ouverte : la trajectoire réelle changera ;
+- boucle fermée cinématique, virage de rayon 120 mm des deux côtés (`tests/test_suivi_doux.py`) : virage passé sans
+  quitter SUIVI ni saut du servo ; environ 0,5 s de plus qu'avant (on ralentit un peu plus longtemps dans le virage) ;
+- 8 nouveaux tests, 919 réussis en tout.
+
+Essais sur le robot, dans l'ordre (refaire d'abord l'étalonnage sur la piste : `python3 verifier_materiel.py
+etalonner`) :
+
+```
+python3 conduire.py ligne
+python3 conduire.py contournement --d-arret 100
+python3 conduire.py contournement --d-arret 100 --suivi-ancien
+```
+
+À regarder : la bille reste-t-elle calme en ligne droite, le robot prend-il encore les virages serrés sans rattrapage,
+et reste-t-il assez centré pour l'arrêt devant l'obstacle. Si les virages deviennent difficiles :
+`--reglage suivi:kd=0.08` d'abord ; la limite du servo (60°/s) se change dans `SUIVI_DOUX_SERVO_DEG_S`.
+
+### Essais du 3 déc. au soir, 3e série : ligne droite et S (journaux contournement_20261203_220329, 220414, 220451)
+
+Étalonnage refait avant ces essais. **À refaire le jour de la compétition, sur la piste de l'épreuve** (`python3
+verifier_materiel.py etalonner`). Trois contournements courts avec la bille : la bille ne tombe pas, contournement
+fluide, retour sur la ligne doux. Remarques de Mehdi et constats dans les journaux :
+
+- **S** : bille stable au 1er virage (à droite), moins au 2e (à gauche, pour longer la boîte), encore moins au 3e
+  (à gauche, retour vers la ligne) : « ric-rac ». Journal 220329 : servo 135 -> 45 en 0,6 s (~150°/s) à 150 mm/s
+  (commande 32 %), puis 77 -> 45 en 0,24 s au retour ;
+- **ligne droite avant l'obstacle** : propre (servo à 90° la plupart du temps, une seule correction 90 -> 100 -> 91,
+  commande 24 à 26 %) ;
+- **après le S** : zigzags d'une période de ~1,4 s et vitesse de virage (commande 19 % ou moins) 50 à 72 % du temps.
+  Journal 220329, 15,3 à 16,3 s : servo gardé à 101° avec la ligne sous la sonde du centre : c'est le terme I du
+  PID, qui garde le braquage accumulé quand l'écart retombe dans la zone morte. Rejeu : les pas à vitesse lente
+  viennent d'écarts réels de 12 mm ou plus (maintien de virage), donc des zigzags, pas des passages entre deux sondes.
+
+### Corrections : ligne droite calme et S plus doux (3 déc. au soir, accord de Mehdi)
+
+| Changement | Valeur (HYPOTHÈSE) | Revenir à l'ancien |
+|---|---|---|
+| Zone morte du suivi : les petits écarts ne sont pas corrigés | 8 mm au lieu de 4 | `--suivi-ancien` (tout le suivi doux) ou `SUIVI_DOUX_ZONE_MORTE_MM` |
+| Terme I vidé quand l'écart est dans la zone morte (plus de braquage gardé ligne au centre) | oui | `--suivi-ancien` ou `SUIVI_DOUX_INTEGRALE_ZONE_MORTE` |
+| Contournement court plus lent | 110 mm/s au lieu de 150 | `--vitesse-contour 150` |
+| Rampes du servo plus lentes dans le S (~90°/s au lieu de ~150°/s) | 0,5 s au lieu de 0,3 | `--transition 0.3` |
+
+Code : `suivi_ligne.py` (`integrale_zone_morte`), `conduire.py` (`SUIVI_DOUX_ZONE_MORTE_MM`,
+`SUIVI_DOUX_INTEGRALE_ZONE_MORTE`, `COURT_VITESSE_MM_S`, `COURT_TRANSITION_S`). Le S garde le même plan (calculé en
+distance) ; ses rampes passent de 45 à 55 mm et le recul calculé de 80 à 85 mm (sous 200 mm, guide, section 1).
+
+Vérification sur PC :
+
+- virage de rayon 120 mm des deux côtés en boucle fermée : passé sans quitter SUIVI ni saut du servo ; écart maximal
+  46 mm au lieu de 43 ; même temps à vitesse lente. Ignorer les écarts de moins de 8 mm ne casse donc pas les virages
+  dans ce modèle ;
+- 2 nouveaux tests (terme I vidé, cas du journal 220329 ; réglages du contournement et retour à l'ancien), 921
+  réussis en tout ;
+- **limite** : le modèle cinématique du PC n'a ni retard du servo ni jeu, il ne reproduit pas les zigzags. L'effet
+  sur les zigzags et sur la bille dans le S est à vérifier sur le robot.
+
+Essais sur le robot (étalonnage d'abord) :
+
+```
+python3 conduire.py ligne
+python3 conduire.py contournement --d-arret 100
+python3 conduire.py contournement --d-arret 100 --vitesse-contour 150 --transition 0.3
+```
+
+À regarder : zigzags et freinages après le S ; bille aux 2e et 3e virages du S ; virages serrés de la piste toujours
+pris sans rattrapage ; robot assez centré pour l'arrêt devant l'obstacle.
+
+## Suivi réactif (7 déc.)
+
+Demande de Mehdi : le robot met du temps à se recentrer sur la ligne et ralentit à chaque correction. Le
+contournement n'est pas touché.
+
+Constat (journaux `contournement_20261207_185608` et `185714`, état SUIVI seulement ; la fin de 185714, robot figé
+après le contournement, est écartée) :
+
+- angle du servo à 90° pendant 68 % du suivi : rien n'est corrigé tant que seule la sonde centrale voit la ligne ;
+  la correction (13 à 18° d'un coup) part quand une sonde latérale s'allume, donc à 12 à 19 mm d'écart ; la ligne
+  revient au centre en 0,5 à 0,8 s, puis une nouvelle correction arrive 2,5 à 3 s plus tard ;
+- à chaque correction, commande de 26 à 18 (60 mm/s) dès 12 mm d'écart, gardée 0,8 s après le retour puis environ
+  0,6 s pour remonter : environ 1,5 s lente par correction, **50 % du temps lent** dans 185608 ;
+- en courbe, l'angle retombe à 90° entre deux corrections (terme I vidé dans la zone morte) : 4 corrections de 0,5 à
+  1,3 s ;
+- la limite du servo (60°/s) ralentit seulement la montée en courbe (26° en 0,36 s) : pas la cause principale.
+
+Changements (accord de Mehdi) :
+
+| Changement | Valeur | Source | Retour à l'ancien |
+|---|---|---|---|
+| Zone morte du suivi | 4 mm au lieu de 8 | HYPOTHÈSE : bruit de la position sur les passages centrés ~ ±3 à 5 mm (valeurs brutes, étalonnage inconnu) | `--suivi-lent` |
+| Seuil du maintien de vitesse en virage | 19 mm au lieu de 12 | valeur par défaut de `SuiviLigne` (simulation) : 60 mm/s seulement quand la ligne est sous une sonde latérale | `--suivi-lent` |
+
+Code : `conduire.py` (`SUIVI_REACTIF`, `SUIVI_REACTIF_ZONE_MORTE_MM`, `SUIVI_REACTIF_SEUIL_MAINTIEN_MM`, option
+`--suivi-lent`). `--suivi-ancien` garde son sens (suivi d'avant le 3 déc. au soir).
+
+Rappel de l'historique : la zone morte était à 4 mm avant d'être portée à 8 mm le 3 déc. au soir (suivi jugé trop
+nerveux), et le seuil de maintien était à 19 mm avant d'être abaissé à 12 mm le 3 déc. au matin (journal
+`ligne_20261203_055358` : entrée de virage à ~15 mm, vitesse en yo-yo, bille tombée). Depuis, le filtre, la limite du
+servo à 60°/s et kd réduit ont été ajoutés ; le risque de revoir ces deux défauts reste à vérifier.
+
+Vérification sur PC : 921 tests réussis, dont `test_virage_r120_passe_sans_saut_du_servo` ; le test des réglages
+vérifie aussi `--suivi-lent`. **Limite** : le modèle du PC n'a ni retard du servo ni jeu ; la réactivité réelle et la
+bille sont à vérifier sur le robot.
+
+Essais sur le robot (étalonnage d'abord) :
+
+```
+python3 conduire.py ligne
+python3 conduire.py ligne --suivi-lent
+python3 conduire.py contournement --d-arret 100
+```
+
+À regarder : temps de recentrage et ralentissements en ligne droite (moins de freinages) ; zigzags en ligne droite
+(la zone morte plus petite peut les ramener) ; vitesse en yo-yo et bille à l'entrée des virages (seuil à 19 mm) ;
+virages serrés pris sans rattrapage.
 
 ## Quoi rapporter après chaque essai
 

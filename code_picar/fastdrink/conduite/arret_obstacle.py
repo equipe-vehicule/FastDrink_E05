@@ -23,8 +23,14 @@ class ArretObstacle:
         self.seuil_recul_mm = 0.0
         self.vitesse_recul_mm_s = 0.0
 
+        # AJOUT du 3 déc. (robot seulement, activé par conduire.py ; inactif par défaut, simulation inchangée) : après
+        # un recul de dépassement, l'arrêt reste acquis jusqu'à DECISION (pas de reprise sur l'hystérésis). Cause :
+        # journaux contournement_20261203_044425, 044531, 044630 (faux écho à ~23 cm à chaque fin de recul).
+        self.verrou_apres_recul = False
+
         self.arrete = False
         self.en_recul = False
+        self._verrouille = False
 
         self._robot = robot
 
@@ -32,6 +38,7 @@ class ArretObstacle:
         """Plus d'obstacle (ou retour en suivi) : on peut repartir."""
         self.arrete = False
         self.en_recul = False
+        self._verrouille = False
 
     def limiter(self, d_mm, cible, d_voulue_mm, glissement_mm=0.0):
         """Vitesse permettant de s'arrêter à d_voulue_mm de l'obstacle (au plus `cible`).
@@ -44,11 +51,12 @@ class ArretObstacle:
             if restante >= 0.0:
                 self.en_recul = False
                 self.arrete = True
+                self._verrouille = self.verrou_apres_recul
             else:
                 return -self.vitesse_recul_mm_s
         if restante <= ArretObstacle.ARRET_TOLERANCE_MM:
             self.arrete = True
-        elif restante > self.hysteresis_mm:
+        elif restante > self.hysteresis_mm and not self._verrouille:
             self.arrete = False
         if self.arrete:
             return 0.0

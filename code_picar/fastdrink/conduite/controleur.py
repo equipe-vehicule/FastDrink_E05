@@ -103,6 +103,14 @@ class Controleur:
         self.contresens_max_mm = 0.0
         self.surveillance_contresens_mm = 0.0
         self.arret_urgence_max_s = 0.0
+        # Robot seulement (hors de reglages_algorithmes.json ; False = comme la simulation) : contournement fluide fini
+        # sans revoir la ligne -> RETROUVER (va où la ligne doit être, puis spirale) au lieu de SUIVI, dont le
+        # rattrapage recule braqué (fait pour les virages serrés). Journal contournement_20261202_220117.
+        self.retrouver_apres_fluide = False
+        # Robot seulement, suivi doux (3 déc. au soir, accord de Mehdi ; 0 = désactivé, comme la simulation) : vitesse
+        # maximale de rotation du servo (deg/s) en SUIVI, hors reprise douce. Journaux contournement_20261203_214121 à
+        # 214800 : sauts du servo jusqu'à 80° en un pas (0,06 s), bille secouée avant et après le contournement.
+        self.braquage_max_suivi_deg_s = 0.0
 
         # ----- Modules (leurs réglages s'écrivent par ex. controleur.suivi.kp = 2.0,
         # controleur.epreuve.distance_recul_mm = 150)
@@ -177,6 +185,8 @@ class Controleur:
         mémoire après un contournement, sinon arrêt de sécurité."""
         if self._etat == Etat.CONTOURNEMENT and self.memoire.ligne:
             self._lancer_retrouver()
+        elif self._etat == Etat.CONTOURNEMENT_FLUIDE and self.retrouver_apres_fluide and self.memoire.ligne:
+            self._lancer_retrouver()
         else:
             self._changer_etat(Etat.BLOQUE)
 
@@ -190,10 +200,16 @@ class Controleur:
         elif e == Etat.CONTOURNEMENT:
             return self._etat_contournement(somme, n, d_mm, distance_cm, dt)
         elif e == Etat.CONTOURNEMENT_FLUIDE:
+            croisait = self.fluide.en_croisement()
             r = self.fluide.calculer(somme, n)
+            if not croisait and self.fluide.en_croisement():
+                self._t_etat = 0.0                 # le croisement a son propre délai (TIMEOUT_ETAT_S), comme une phase
             if self.fluide.termine:
                 self.suivi.derniere_erreur = self.fluide.e_reprise
-                self._changer_etat(Etat.SUIVI)
+                if self.fluide.fin_sans_ligne and self.retrouver_apres_fluide and self.memoire.ligne:
+                    self._lancer_retrouver()
+                else:
+                    self._changer_etat(Etat.SUIVI)
             return r
         elif e == Etat.RATTRAPAGE:
             r = self.rattrapage.calculer(sondes, somme, n, self._v_mm_s, self._t_etat, dt)
@@ -233,6 +249,8 @@ class Controleur:
         if self.reprise.en_cours(self._etat == Etat.SUIVI, dt):
             cible = self.reprise.limiter_vitesse(cible)
             angle = self.reprise.limiter_angle(angle, dt)
+        elif self._etat == Etat.SUIVI and self.braquage_max_suivi_deg_s > 0.0:
+            angle = self.reprise.limiter_angle(angle, dt, self.braquage_max_suivi_deg_s)
         self.reprise.memoriser_angle(angle)
         acceleration = self.robot.deceleration_freinage_mm_s2
         # Changement de sens (cible * _v_mm_s < 0) : décélération de freinage, choix volontaire

@@ -180,6 +180,43 @@ def test_suivi_arrivee_et_reinitialiser():
     assert s.ligne == SuiviLigne.Ligne.PERDUE and s.temps_sans_ligne() == 0.0
 
 
+def test_suivi_cap_sur_quatre_sondes():
+    # Barre d'arrivée abordée de biais (journal 043643, 3 déc.) : 4 sondes voisines après un suivi aligné.
+    for actif in (True, False):
+        s = _suivi()
+        s.cap_sur_quatre_sondes = actif
+        for _ in range(30):
+            avant = s.calculer([0, 0, 1, 0, 0], 0.02)
+        apres = s.calculer([1, 1, 1, 1, 0], 0.02)
+        if actif:
+            assert (apres.x, apres.y) == (avant.x, avant.y)   # cap gardé
+        else:
+            assert apres.x != avant.x                         # comportement d'origine : braquage
+    assert SuiviLigne().cap_sur_quatre_sondes is False        # inactif par défaut (simulation inchangée)
+
+
+def test_suivi_seuil_maintien_virage():
+    # Entrée de virage à ~15 mm (journal 055358, 3 déc.) : le maintien se déclenche à 12 mm, pas à 19 mm.
+    vitesses = {}
+    for seuil in (12.0, 19.0):
+        s = _suivi()
+        s.maintien_virage_s = 0.8
+        s.seuil_maintien_virage_mm = seuil
+        s.position_analogique = True                   # comme sur le robot (config.POSITION_ANALOGIQUE)
+        for _ in range(30):
+            s.calculer([0, 0, 1, 0, 0], 0.02)
+        s.noirceurs = [0.0, 0.8, 0.2, 0.0, 0.0]          # ligne à -15,2 mm (barycentre)
+        for _ in range(5):
+            s.calculer([0, 1, 1, 0, 0], 0.02)
+        s.noirceurs = None
+        for _ in range(10):                              # ligne recentrée depuis 0,2 s
+            r = s.calculer([0, 0, 1, 0, 0], 0.02)
+        vitesses[seuil] = r.y
+    assert vitesses[12.0] <= 20.0                        # vitesse de virage maintenue
+    assert vitesses[19.0] > 20.0                         # comportement d'origine : la vitesse remonte
+    assert SuiviLigne().seuil_maintien_virage_mm == 19.0  # 19 mm par défaut (simulation inchangée)
+
+
 def test_suivi_abandon():
     s = _suivi()
     s.calculer([0, 0, 1, 0, 0], 0.02)
@@ -228,6 +265,24 @@ def test_arret_obstacle_trop_pres_recule():
     b = ArretObstacle(_robot())
     b.recul_autorise, b.seuil_recul_mm, b.vitesse_recul_mm_s = False, 15.0, 8.0
     assert b.limiter(90.0, 50.0, 100.0) == 0.0                        # recul interdit : seulement l'arrêt
+
+
+def test_arret_verrou_apres_recul():
+    # Faux écho à ~23 cm à la fin du recul (journaux 044425, 044531, 044630, 3 déc.) : restante = 40 > hystérésis.
+    for verrou in (True, False):
+        a = ArretObstacle(_robot())
+        a.recul_autorise, a.seuil_recul_mm, a.vitesse_recul_mm_s = True, 15.0, 8.0
+        a.hysteresis_mm = 15.0
+        a.verrou_apres_recul = verrou
+        assert a.limiter(90.0, 50.0, 100.0) == -8.0                   # dépassement : recul
+        assert a.limiter(110.0, 50.0, 100.0) == 0.0 and a.arrete      # fin du recul
+        v = a.limiter(150.0, 50.0, 100.0)                             # faux écho plus loin
+        assert (v == 0.0 and a.arrete) if verrou else (v > 0.0 and not a.arrete)
+        if verrou:
+            assert a.limiter(80.0, 50.0, 100.0) == -8.0               # un vrai dépassement fait encore reculer
+            a.relacher()
+            assert a.limiter(150.0, 50.0, 100.0) > 0.0                # relâché : le verrou est levé
+    assert ArretObstacle(_robot()).verrou_apres_recul is False         # inactif par défaut (simulation inchangée)
 
 
 # ----- RepriseDouce ----------------------------------------------------------------------------------------------

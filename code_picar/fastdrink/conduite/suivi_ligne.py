@@ -147,6 +147,24 @@ class SuiviLigne:
         ## oscillation en ligne droite (braquage qui change de signe) reste sous le seuil une fois filtrée ; un vrai
         ## virage garde le braquage et ralentit progressivement. Le maintien (seuil_maintien_virage_mm) ne sert plus
         ## qu'aux lectures sur les sondes du bord et aux pertes de ligne (seuil mis à 28 mm par conduire.py).
+        ## Robot seulement, ARRIVÉE À 3 SONDES (7 déc., demande d'Hugo ; réglé par conduire.py, 0 = désactivé, comme la
+        ## simulation). Journal contournement_20261207_202710, 27,48 s : barre d'arrivée vue (11111 puis 11100) mais
+        ## refusée, car la voiture oscillait (pas alignée depuis aligne_avant_arrivee_s) ; elle a ensuite tourné 6 s.
+        ## Ici : au moins arrivee_sondes_min sondes VOISINES allumées suffisent, sans condition d'alignement, si
+        ## (1) la ligne était vue à la lecture d'avant (pas un croisement en cherchant la ligne perdue) et (2) aucune
+        ## lecture à arrivee_sondes_min sondes ou plus depuis arrivee_hors_barre_s (la voiture posée sur le trait de
+        ## départ ne compte pas). Dans les 10 journaux du 3 et du 7 déc., 3 sondes voisines ou plus n'apparaissent
+        ## qu'au départ, à l'arrivée et voiture soulevée.
+        self.arrivee_sondes_min = 0
+        self.arrivee_hors_barre_s = 0.5
+        self._t_hors_barre = 0.0
+        ## Robot seulement, GAIN SELON LA VITESSE (7 déc., Hugo ; 0 = désactivé, comme la simulation). Le braquage
+        ## déplace les sondes (217 mm devant l'essieu) d'autant plus vite que la voiture roule vite : à 110 mm/s la
+        ## boucle réagit ~2 fois plus vite qu'à 60, alors que le servo est limité en vitesse. Journal 202710 (110 mm/s
+        ## constant) : servo de 56 à 125° et retour, période ~2,4 s, toujours à sa vitesse limite (3,6° par pas) ; au
+        ## 3 déc. (souvent à 60 mm/s) : ±18°. Les termes P, I et D sont multipliés par
+        ## min(1, vitesse_ref_gain_mm_s / vitesse cible) (au moins 0,4).
+        self.vitesse_ref_gain_mm_s = 0.0
         self.vitesse_selon_braquage = False
         self.constante_braquage_s = 0.4
         self.braquage_debut_deg = 12.0
@@ -196,6 +214,7 @@ class SuiviLigne:
         self._n_cinq = 0
         self._saut_vu = False
         self._t_hors_virage = 1.0e9
+        self._t_hors_barre = 0.0
 
     def position_avant_perte(self):
         """Dernière position de la ligne vue avant de la perdre (mm, > 0 = à droite). Proche de 0 : la ligne a disparu
@@ -225,6 +244,9 @@ class SuiviLigne:
             self._saut_vu = True
             return self._derniere_sortie              # saut d'un bord à l'autre : accepté seulement s'il se confirme
         self._saut_vu = False
+        if self.arrivee_sondes_min > 0 and self._barre_d_arrivee(sondes, dt):
+            self.arrivee = True
+            return self._derniere_sortie              # on garde le cap
         # Barre d'arrivée : 5 sondes alors que la voiture suivait la ligne bien centrée
         if sondes.count(1) == 5 and self._t_aligne >= self.aligne_avant_arrivee_s:
             self._n_cinq += 1
@@ -262,6 +284,16 @@ class SuiviLigne:
         self._t_aligne = (self._t_aligne + dt
                           if self.ligne == SuiviLigne.Ligne.VUE and gd.absf(self._erreur) <= 19.0 else 0.0)
         return self._derniere_sortie
+
+    def _barre_d_arrivee(self, sondes, dt):
+        """Arrivée à arrivee_sondes_min sondes voisines (voir arrivee_sondes_min). Met à jour le temps hors barre."""
+        allumees = [i for i in range(5) if sondes[i] == 1]
+        if len(allumees) < self.arrivee_sondes_min or allumees[-1] - allumees[0] + 1 != len(allumees):
+            self._t_hors_barre += dt
+            return False
+        armee = self._t_hors_barre >= self.arrivee_hors_barre_s and self.ligne != SuiviLigne.Ligne.PERDUE
+        self._t_hors_barre = 0.0
+        return armee
 
     def _vitesse_braquage(self, sortie, dt):
         """Vitesse selon le braquage demandé filtré (voir vitesse_selon_braquage). Ligne perdue : vitesse du PID
@@ -399,7 +431,11 @@ class SuiviLigne:
             self._erreur_prec = erreur
             self._ligne_visible_avant = True
 
-            angle = 90.0 + self.kp * erreur + self.ki * self._integrale + self.kd * self._derivee
+            gain = 1.0
+            if self.vitesse_ref_gain_mm_s > 0.0:
+                gain = gd.clampf(gd.div_reel(self.vitesse_ref_gain_mm_s, gd.maxf(self._derniere_sortie.y, 1.0)),
+                                 0.4, 1.0)
+            angle = 90.0 + gain * (self.kp * erreur + self.ki * self._integrale + self.kd * self._derivee)
 
             # Vitesse adaptative : plus on est décentré, plus on ralentit
             ratio = gd.clampf(gd.absf(e_brut) / SuiviLigne.ERREUR_MAX_MM, 0.0, 1.0)

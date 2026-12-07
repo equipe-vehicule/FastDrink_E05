@@ -1580,3 +1580,34 @@ python3 conduire.py contournement --d-arret 100
 
 À regarder : temps jusqu'à `ARRIVEE`, bille, freinages en ligne droite, virages (rattrapage ou non). Puis
 `python3 analyse/analyser_journaux.py journaux/<fichier>.csv` sur chaque journal.
+
+### Essai du 7 déc. (journal `contournement_20261207_202710`, `--reglage suivi:vitesse_virage_mm_s=110`, sans bille)
+
+Hugo : le robot oscille beaucoup trop (gauche, droite), il ne roule pas droit ; perte de temps et risque pour la bille.
+- Vitesse enfin constante (commande 26 %, 4 baisses seulement), mais servo de 56 à 125° et retour, période ~2,4 s,
+  **toujours à sa vitesse limite** (3,6° par pas, 60°/s) : à 110 mm/s la boucle réagit ~2 fois plus vite qu'à 60 et le
+  servo, trop lent, arrive en retard puis dépasse. Au 3 déc. (souvent à 60 mm/s) : ±18°.
+- Barre d'arrivée vue à 27,48 s (11111 puis 11100) mais **refusée** : la voiture oscillait, donc pas alignée depuis
+  0,5 s. Elle a ensuite tourné 6 s (cap -3,3 rad à la fin), puis valeurs 0 à 8 (soulevée ?) : ARRIVEE à 34,35 s.
+
+**Corrections (7 déc., Hugo)** :
+
+| Changement | Défaut | Ancien comportement |
+|---|---|---|
+| Vitesse du servo en suivi | 150°/s | `--servo-suivi 60` |
+| Gain du suivi (P, I, D) × min(1, 70 / vitesse cible), ~0,64 à 110 mm/s | oui | `--sans-gain-vitesse` |
+| Arrivée : 3 sondes voisines, ligne vue juste avant, 0,5 s sans barre avant (trait de départ ignoré) | oui | `--arrivee-5-sondes` |
+
+Rejeu des sondes des 10 journaux (3 et 7 déc.) : la règle à 3 sondes ne se déclenche jamais au départ (voiture posée
+sur le trait) ; elle trouve l'arrivée au même pas que l'ancienne règle, ou un pas avant ; 202710 : 27,48 s au lieu
+de 34,35 s. La simulation de `analyse/simuler_piste.py` ne reproduit pas l'oscillation du robot (sondes et servo
+trop idéaux) : l'effet du servo à 150°/s et du gain est une **HYPOTHÈSE à vérifier sur le robot**. Tests : 9 dans
+`tests/test_vitesse_braquage.py` ; suite : 929 réussis, 1 échec déjà présent (`test_godot`, atan de la libm du PC).
+
+```
+python3 conduire.py ligne --reglage suivi:vitesse_virage_mm_s=110
+python3 conduire.py contournement --d-arret 100 --reglage suivi:vitesse_virage_mm_s=110
+```
+
+Si ça oscille encore : `--reglage suivi:kp=1.2` (au lieu de 1,8) ; si les virages sont pris trop tard :
+`--sans-gain-vitesse`.

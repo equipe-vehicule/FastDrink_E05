@@ -204,7 +204,11 @@ SUIVI_DOUX_ZONE_MORTE_MM = 8.0       # écart ignoré : alignement « pas au mil
 # Ligne droite calme (3 déc. au soir, 3e série ; voir SuiviLigne.integrale_zone_morte) : terme I vidé dans la zone
 # morte. --suivi-ancien l'enlève aussi.
 SUIVI_DOUX_INTEGRALE_ZONE_MORTE = True
-SUIVI_DOUX_SERVO_DEG_S = 60.0        # comme la reprise douce (reprise:braquage_max_deg_s) ; 3,6° par pas
+# 150 au lieu de 60°/s (7 déc., Hugo) : journal contournement_20261207_202710, à 110 mm/s constant, le servo est en
+# permanence à sa vitesse limite (3,6° par pas) et oscille de 56 à 125° (période ~2,4 s) : il arrive toujours en
+# retard. Les sauts de 80° en un pas du 3 déc. (fausses pertes de ligne) restent limités à 9° par pas, et les fausses
+# pertes sont traitées par le reste du suivi doux. HYPOTHÈSE à vérifier sur le robot ; --servo-suivi 60 pour l'ancien.
+SUIVI_DOUX_SERVO_DEG_S = 150.0
 SUIVI_DOUX_KD = 0.04                 # moitié de reglages_algorithmes.json (0,08) : la dérivée amplifiait le bruit
 # Vitesse selon le braquage (7 déc., Hugo ; voir SuiviLigne.vitesse_selon_braquage). Journaux ligne_20261203_220233
 # et 222055 (cdeaf46, ligne droite) : 50 % du suivi à la vitesse de virage, 11-12 freinages en 18 s (seuil du
@@ -216,6 +220,13 @@ VITESSE_BRAQUAGE_TAU_S = 0.4         # filtre du braquage : une oscillation de ~
 VITESSE_BRAQUAGE_DEBUT_DEG = 12.0    # pleine vitesse en dessous (ligne droite : ±18-23° bruts, ~±10° filtrés)
 VITESSE_BRAQUAGE_PLEIN_DEG = 30.0    # vitesse de virage au-delà (virage de 120 mm : servo en butée, 45°)
 SEUIL_MAINTIEN_BORD_MM = 28.0        # maintien de virage : ligne sur une sonde du bord (±38 mm) ou perdue seulement
+# Gain du suivi selon la vitesse (7 déc., Hugo ; voir SuiviLigne.vitesse_ref_gain_mm_s) : P, I et D multipliés par
+# min(1, 70 / vitesse cible), soit ~0,64 à 110 mm/s. HYPOTHÈSE à vérifier (oscillation, virages) ;
+# --sans-gain-vitesse pour l'ancien comportement.
+VITESSE_REF_GAIN_MM_S = 70.0
+# Arrivée à 3 sondes voisines (7 déc., demande d'Hugo ; voir SuiviLigne.arrivee_sondes_min). Journal 202710 :
+# barre d'arrivée vue à 27,5 s mais refusée (voiture pas alignée) ; --arrivee-5-sondes pour l'ancienne règle.
+ARRIVEE_SONDES_MIN = 3
 COMMANDE_ROUES_LEVEES = 30     # commande basse, comme VITESSE_DEFAUT de mesures/commun.py (choix de prudence)
 
 
@@ -269,6 +280,12 @@ def lire_arguments(argv=None):
     ap.add_argument("--suivi-ancien", action="store_true",
                     help="suivi d'avant le 3 déc. au soir (sans fausses pertes corrigées, filtre, zone morte ni "
                          "limite de vitesse du servo ; kd du JSON)")
+    ap.add_argument("--servo-suivi", type=float, default=SUIVI_DOUX_SERVO_DEG_S,
+                    help="vitesse maximale du servo en suivi, °/s (défaut %(default)s ; 60 avant le 7 déc.)")
+    ap.add_argument("--sans-gain-vitesse", action="store_true",
+                    help="gain du suivi indépendant de la vitesse (avant le 7 déc.)")
+    ap.add_argument("--arrivee-5-sondes", action="store_true",
+                    help="arrivée à 5 sondes, voiture alignée depuis 0,5 s (avant le 7 déc.) au lieu de 3 sondes")
     ap.add_argument("--vitesse-ancienne", action="store_true",
                     help="vitesse du suivi selon l'écart à la ligne et maintien à 12 mm (avant le 7 déc.) au lieu de "
                          "la vitesse selon le braquage")
@@ -350,6 +367,10 @@ def controleur_robot(args):
         c.suivi.braquage_debut_deg = VITESSE_BRAQUAGE_DEBUT_DEG
         c.suivi.braquage_plein_deg = VITESSE_BRAQUAGE_PLEIN_DEG
         c.suivi.seuil_maintien_virage_mm = SEUIL_MAINTIEN_BORD_MM
+    if not args.sans_gain_vitesse:
+        c.suivi.vitesse_ref_gain_mm_s = VITESSE_REF_GAIN_MM_S
+    if not args.arrivee_5_sondes:
+        c.suivi.arrivee_sondes_min = ARRIVEE_SONDES_MIN
     if not args.sans_croisement:
         c.fluide.croisement_deg = CROISEMENT_DEG
         c.fluide.croisement_max_mm = CROISEMENT_MAX_MM
@@ -384,7 +405,9 @@ def regler_suivi_doux(c, args):
     c.suivi.constante_erreur_s = SUIVI_DOUX_TAU_ERREUR_S
     c.suivi.zone_morte_mm = SUIVI_DOUX_ZONE_MORTE_MM
     c.suivi.integrale_zone_morte = SUIVI_DOUX_INTEGRALE_ZONE_MORTE
-    c.braquage_max_suivi_deg_s = SUIVI_DOUX_SERVO_DEG_S
+    if args.servo_suivi < 0.0:
+        raise SystemExit("--servo-suivi doit être >= 0 (0 = sans limite)")
+    c.braquage_max_suivi_deg_s = args.servo_suivi
     if not any(r.startswith("suivi:kd=") for r in args.reglage):
         c.suivi.kd = SUIVI_DOUX_KD
 

@@ -73,3 +73,60 @@ def test_sonde_du_bord_et_ligne_perdue_donnent_la_vitesse_de_virage():
     c = controleur()
     vitesse(c, CENTRE, 20)
     assert vitesse(c, ([0, 0, 0, 0, 0], [0.0] * 5), 6) <= c.suivi.vitesse_virage_mm_s + 1e-6
+
+
+# --- Arrivée à 3 sondes, gain selon la vitesse, servo plus rapide (7 déc., Hugo) ---
+
+ARRIVEE_3 = ([1, 1, 1, 0, 0], [1.0, 1.0, 1.0, 0.1, 0.0])
+DEPART = ([1, 1, 1, 1, 1], [1.0] * 5)
+
+
+def test_arrivee_a_trois_sondes_voisines():
+    c = controleur()
+    vitesse(c, CENTRE, 20)
+    vitesse(c, ARRIVEE_3)
+    assert c.suivi.arrivee
+    a = controleur("--arrivee-5-sondes")
+    vitesse(a, CENTRE, 20)
+    vitesse(a, ARRIVEE_3)
+    assert not a.suivi.arrivee
+
+
+def test_trait_de_depart_ne_compte_pas():
+    """Voiture posée sur le trait de départ (journaux du 7 déc. : 11111 à t = 0) : pas d'arrivée au départ."""
+    c = controleur()
+    vitesse(c, DEPART, 5)
+    vitesse(c, ([0, 1, 1, 1, 1], [0.1, 1.0, 1.0, 1.0, 1.0]), 2)
+    vitesse(c, CENTRE, 3)                                   # moins de 0,5 s après le trait
+    vitesse(c, ARRIVEE_3)
+    assert not c.suivi.arrivee
+    vitesse(c, CENTRE, 10)                                  # 0,6 s hors barre : armée
+    vitesse(c, ARRIVEE_3)
+    assert c.suivi.arrivee
+
+
+def test_pas_d_arrivee_en_croisant_la_ligne_perdue():
+    c = controleur()
+    vitesse(c, CENTRE, 20)
+    vitesse(c, ([0, 0, 0, 0, 0], [0.0] * 5), 6)            # ligne perdue
+    assert c.suivi.nom_ligne() == "PERDUE"
+    vitesse(c, ARRIVEE_3)
+    assert not c.suivi.arrivee
+
+
+def test_gain_reduit_a_grande_vitesse():
+    """Même écart : braquage demandé plus faible à 110 mm/s qu'avec --sans-gain-vitesse."""
+    angles = {}
+    for options in ((), ("--sans-gain-vitesse",)):
+        c = controleur(*options)
+        c.braquage_max_suivi_deg_s = 0.0
+        vitesse(c, CENTRE, 30)
+        c.suivi.noirceurs = VOISINE_DROITE[1]
+        angle, _ = c.suivi.calculer(VOISINE_DROITE[0], DT)
+        angles[options] = angle - 90.0
+    assert 0.0 < angles[()] < 0.8 * angles[("--sans-gain-vitesse",)]
+
+
+def test_servo_plus_rapide_par_defaut_et_option():
+    assert controleur().braquage_max_suivi_deg_s == conduire.SUIVI_DOUX_SERVO_DEG_S == 150.0
+    assert controleur("--servo-suivi", "60").braquage_max_suivi_deg_s == 60.0

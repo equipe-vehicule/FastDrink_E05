@@ -120,7 +120,7 @@ def test_servo_limite_en_suivi():
 def test_integrale_videe_quand_la_ligne_revient_au_centre():
     """Journal 220329, 15,3 à 16,3 s : servo gardé à 101° avec la ligne au centre (terme I)."""
     for options, garde in (((), False), (("--suivi-ancien",), True)):
-        c = controleur(*options)
+        c = controleur(*options, "--sans-gain-vitesse")        # gain fixe : on compare le terme I seul (7 déc.)
         c.braquage_max_suivi_deg_s = 0.0
         pas(c, [0, 0, 1, 0, 0], CENTRE, 5)
         pas(c, [0, 0, 1, 1, 0], [0.0, 0.0, 1.0, 1.0, 0.0], 15)          # ligne ~9,5 mm à droite pendant 0,9 s

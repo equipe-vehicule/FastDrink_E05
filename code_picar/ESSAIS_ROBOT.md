@@ -1544,6 +1544,50 @@ python3 conduire.py contournement --d-arret 100
 (la zone morte plus petite peut les ramener) ; vitesse en yo-yo et bille à l'entrée des virages (seuil à 19 mm) ;
 virages serrés pris sans rattrapage.
 
+## Suivi de Stanley (7 déc., soir)
+
+**Constat** (journaux `ligne_20261207_195742` à 130 mm/s et `195956` à 150 mm/s, avec le suivi réactif) : la voiture
+zigzague autour de la ligne. Le cycle dure environ 2,2 s et le servo va de ±15 à 24°. Quand la ligne repasse au
+centre, la voiture est encore de travers (environ 15°) : l'écart est nul, donc le PID remet les roues droites et la
+voiture traverse la ligne de l'autre côté. Le terme D (kd 0,04, environ 1,4°) ne freine pas ce mouvement, et il est
+nul dans la zone morte.
+
+**Changement** : la loi de Stanley (Hoffmann et al., 2007, véhicule « Stanley », DARPA Grand Challenge) remplace le
+PID pendant le SUIVI : braquage des roues = cap + atan(k × écart / v).
+
+| Élément | Valeur | Source |
+|---|---|---|
+| Cap estimé | atan((vitesse de glissement de la ligne sous les sondes) / v) | Pas de capteur de cap : la vitesse de glissement contient aussi la rotation de la voiture (sondes à 217 mm de l'essieu arrière), ce qui amortit |
+| v | odométrie, au moins 60 mm/s | `SUIVI_STANLEY_V_MIN_MM_S`, HYPOTHÈSE (commande 18 ≈ 60 mm/s) |
+| k | 3,0 1/s | HYPOTHÈSE : même raideur que le PID (1,8° de servo par mm) à 130 mm/s |
+| Filtre du cap | 0,2 s | HYPOTHÈSE, choisi par l'essai PC ci-dessous |
+| Degrés de servo par degré de roue | 45 / 33,3 | `angle_roues_max_deg` (mesuré le 2 déc.) |
+| Zone morte 4 mm, intégrale, servo limité à 60°/s, vitesse adaptative | inchangés | suivi réactif |
+
+La zone morte ne s'applique qu'au terme d'écart. Le terme de cap voit encore la voiture traverser la ligne près du
+centre.
+
+**Vérification PC** : simulation simple d'une droite, voiture décalée de 10 mm et de travers de 8°, bruit de
+position de 1,5 mm, sondes lues avec 1 ou 2 pas de retard (HYPOTHÈSES). Après 3 s, l'écart reste sous 5 mm et le
+servo reste à ±6°. Ce modèle ne reproduit pas le zigzag du robot (le PID y est déjà stable) : seul l'essai sur le robot
+dira si le zigzag disparaît. 923 tests passent, dont le virage de rayon 120 mm.
+
+**Risque** : le cap estimé vient de la dérivée de la position, donc il amplifie le bruit des sondes. Si le servo
+« tremble » en ligne droite, augmenter `--stanley-tau` (0,3). Si la voiture revient trop lentement sur la ligne,
+augmenter `--stanley-k` (4 ou 5).
+
+**Commandes** (`git pull` sur `essai/suivi-ligne`, puis) :
+
+```
+python3 conduire.py ligne --vitesse-max 130
+python3 conduire.py ligne --vitesse-max 150
+python3 conduire.py ligne --vitesse-max 130 --stanley-tau 0.3
+python3 conduire.py ligne --vitesse-max 130 --stanley-k 4
+python3 conduire.py ligne --vitesse-max 130 --sans-stanley
+```
+
+La dernière commande revient au suivi réactif de l'après-midi (commit 19e3d85), pour comparer.
+
 ## Quoi rapporter après chaque essai
 
 - La commande exacte, la ligne « Fin : … » (ou le message d'erreur) et le fichier `journaux/<mode>_<date>.csv`.

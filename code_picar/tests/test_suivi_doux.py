@@ -43,6 +43,7 @@ def test_reglages_par_defaut_et_retour_a_l_ancien():
     assert a.braquage_max_suivi_deg_s == 0.0 and a.suivi.kd != conduire.SUIVI_DOUX_KD
     assert controleur("--reglage", "suivi:kd=0.1").suivi.kd == 0.1      # --reglage garde la priorité
     assert c.suivi.integrale_zone_morte and not a.suivi.integrale_zone_morte
+    assert c.suivi.stanley and not controleur("--sans-stanley").suivi.stanley and not a.suivi.stanley
 
 
 def test_contournement_court_plus_doux_et_retour_a_l_ancien():
@@ -123,13 +124,17 @@ def test_servo_limite_en_suivi():
 
 def test_integrale_videe_quand_la_ligne_revient_au_centre():
     """Journal 220329, 15,3 à 16,3 s : servo gardé à 101° avec la ligne au centre (terme I)."""
-    for options, garde in (((), False), (("--suivi-ancien",), True)):
+    # Stanley (par défaut) braque aussi sur le saut de la ligne (cap estimé) : on regarde le PID, et l'intégrale seule.
+    for options, garde in ((("--sans-stanley",), False), (("--suivi-ancien",), True), ((), None)):
         c = controleur(*options)
         c.braquage_max_suivi_deg_s = 0.0
         pas(c, [0, 0, 1, 0, 0], CENTRE, 5)
         pas(c, [0, 0, 1, 1, 0], [0.0, 0.0, 1.0, 1.0, 0.0], 15)          # ligne ~9,5 mm à droite pendant 0,9 s
         angle = pas(c, [0, 0, 1, 0, 0], CENTRE, 5)
-        assert (abs(angle - 90) > 3) == garde
+        if garde is None:
+            assert c.suivi._integrale == 0.0
+        else:
+            assert (abs(angle - 90) > 3) == garde
 
 
 def distance_piste(px, py, r_mm, cote):
@@ -168,3 +173,34 @@ def test_virage_r120_passe_sans_saut_du_servo(cote):
             break
     assert x * cote > 420.0 and abs(y - 520.0) < 40.0               # sorti du virage sur la droite qui suit
     assert etats == {"SUIVI"}
+
+
+@pytest.mark.parametrize("retard", [1, 2])
+def test_stanley_se_recentre_sans_zigzag_sur_une_droite(retard):
+    """Loi de Stanley (7 déc.) : droite, voiture décalée de 10 mm et de travers de 8°, sondes lues avec 1 ou 2 pas de
+    retard, bruit de position 1,5 mm (HYPOTHÈSES du test). Elle doit revenir et rester près de la ligne, sans saut."""
+    import random
+    random.seed(1)
+    c = controleur("--vitesse-max", "130")
+    assert c.suivi.stanley
+    r = c.robot
+    dt = 1.0 / r.frequence_controle_hz
+    c.odo.x_global, c.odo.cap_global = -10.0, math.radians(8.0)
+    poses, precedent, ecarts, t = [], 90, [], 0.0
+    while t < 8.0:
+        o = c.odo
+        poses.append((o.x_global, o.cap_global))
+        x, cap = poses[max(0, len(poses) - 1 - retard)]
+        noir = []
+        for p in (-38.0, -19.0, 0.0, 19.0, 38.0):
+            d = abs(x + r.distance_sondes_mm * math.sin(cap) + p * math.cos(cap)) + random.gauss(0.0, 1.5)
+            noir.append(min(max((DEMI_BANDE_MM + 9.5 - d) / 19.0, 0.0), 1.0))
+        c.suivi.noirceurs = noir
+        _, angle = c.calculer([1 if n >= 0.5 else 0 for n in noir], -1.0, dt, True)
+        assert abs(angle - precedent) < 10
+        precedent = angle
+        if t > 3.0:
+            ecarts.append(abs(o.x_global + r.distance_sondes_mm * math.sin(o.cap_global)))
+            assert abs(angle - 90) <= 6
+        t += dt
+    assert max(ecarts) < 5.0 and c.etat_court() == "SUIVI"

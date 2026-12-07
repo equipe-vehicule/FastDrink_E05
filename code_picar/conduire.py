@@ -207,6 +207,17 @@ SUIVI_REACTIF = True
 SUIVI_REACTIF_ZONE_MORTE_MM = 4.0
 # 19 mm = valeur par défaut de SuiviLigne (simulation) : ralentir seulement quand la ligne est sous une sonde latérale.
 SUIVI_REACTIF_SEUIL_MAINTIEN_MM = 19.0
+# Loi de Stanley (7 déc., accord de Mehdi ; détail dans SuiviLigne.stanley). Journaux ligne_20261207_195742 (130 mm/s)
+# et 195956 (150 mm/s) : zigzag d'une période de ~2,2 s autour de la ligne. --sans-stanley revient au PID réactif.
+SUIVI_STANLEY = True
+# HYPOTHÈSE : même raideur que le PID (kp 1,8° de servo par mm) à 130 mm/s : 1,8 × 130 / (57,3 × 45 / 33,3) ≈ 3,0.
+SUIVI_STANLEY_K_S = 3.0
+SUIVI_STANLEY_GAIN_CAP = 1.0         # loi de Stanley d'origine (Hoffmann et al., 2007)
+# HYPOTHÈSE : ~3 pas de boucle (16,6 Hz). Essai PC (droite, écart initial 10 mm, cap 8°, bruit 1,5 mm, retard 1-2
+# pas) : 0,1 s → ±2-3° de servo sur le bruit ; 0,2 s → ±1,5° et écart ≤ 3 mm ; 0,3 s → écart plus grand.
+SUIVI_STANLEY_TAU_CAP_S = 0.2
+# HYPOTHÈSE : sous ~60 mm/s (commande 18, ESSAIS_ROBOT.md), l'odométrie n'est pas assez sûre pour diviser par v.
+SUIVI_STANLEY_V_MIN_MM_S = 60.0
 COMMANDE_ROUES_LEVEES = 30     # commande basse, comme VITESSE_DEFAUT de mesures/commun.py (choix de prudence)
 
 
@@ -262,6 +273,12 @@ def lire_arguments(argv=None):
                          "limite de vitesse du servo ; kd du JSON)")
     ap.add_argument("--suivi-lent", action="store_true",
                     help="suivi doux du 3 déc. (zone morte 8 mm, maintien de vitesse dès 12 mm d'écart)")
+    ap.add_argument("--sans-stanley", action="store_true",
+                    help="PID réactif du 7 déc. après-midi (commit 19e3d85) au lieu de la loi de Stanley")
+    ap.add_argument("--stanley-k", type=float, default=None,
+                    help="gain de Stanley sur l'écart, 1/s (défaut SUIVI_STANLEY_K_S) ; plus grand = recentre plus vite")
+    ap.add_argument("--stanley-tau", type=float, default=None,
+                    help="filtre du cap estimé, s (défaut SUIVI_STANLEY_TAU_CAP_S) ; plus grand = moins nerveux")
     ap.add_argument("--sans-seuil-maintien", action="store_true",
                     help="maintien de vitesse en virage déclenché à 19 mm d'écart (avant le 3 déc. au matin)")
     ap.add_argument("--sans-verrou-arret", action="store_true",
@@ -336,6 +353,8 @@ def controleur_robot(args):
             c.suivi.zone_morte_mm = SUIVI_REACTIF_ZONE_MORTE_MM
             if not args.sans_seuil_maintien:
                 c.suivi.seuil_maintien_virage_mm = SUIVI_REACTIF_SEUIL_MAINTIEN_MM
+            if SUIVI_STANLEY and not args.sans_stanley:
+                regler_stanley(c, args)
     if not args.sans_croisement:
         c.fluide.croisement_deg = CROISEMENT_DEG
         c.fluide.croisement_max_mm = CROISEMENT_MAX_MM
@@ -361,6 +380,17 @@ def controleur_robot(args):
     if args.contournement == "court":
         regler_court(c, args)
     return c
+
+
+def regler_stanley(c, args):
+    """Loi de Stanley (SUIVI_STANLEY) ; --stanley-k et --stanley-tau pour les essais sur le robot."""
+    s = c.suivi
+    s.stanley = True
+    s.stanley_servo_par_roue = 45.0 / c.robot.angle_roues_max_deg
+    s.stanley_k_s = SUIVI_STANLEY_K_S if args.stanley_k is None else args.stanley_k
+    s.stanley_tau_cap_s = SUIVI_STANLEY_TAU_CAP_S if args.stanley_tau is None else args.stanley_tau
+    s.stanley_gain_cap = SUIVI_STANLEY_GAIN_CAP
+    s.stanley_v_min_mm_s = SUIVI_STANLEY_V_MIN_MM_S
 
 
 def regler_suivi_doux(c, args):

@@ -170,6 +170,15 @@ class SuiviLigne:
         self.braquage_debut_deg = 12.0
         self.braquage_plein_deg = 30.0
         self._braquage_filtre = 0.0
+        ## Robot seulement, CÔTÉ DE RECHERCHE GARDÉ (7 déc. au soir, Hugo ; réglé par conduire.py, False = désactivé).
+        ## Journaux ligne_20261207_215455 et 215800 : ligne perdue à gauche, braquage à fond à gauche, puis le fond un
+        ## peu plus sombre (valeurs brutes ~90-100 au lieu de ~120) donnait une fausse ESTIMEE près du centre ; à la
+        ## perte suivante le côté venait des valeurs brutes (bruit du fond) et le servo partait à droite, puis
+        ## revenait, puis repartait (45 -> 135 -> 45, 6 changements de côté dans 215455 ; voiture arrêtée à la main).
+        ## Une fois la ligne PERDUE : seule une sonde vraiment allumée la fait retrouver (pas une estimation par les
+        ## valeurs brutes) et le côté choisi au moment de la perte est gardé jusqu'à ce qu'on la revoie.
+        self.cote_perte_verrouille = False
+        self._cote_recherche = 0
 
         ## Dernier écart non nul (mm) : sert à savoir de quel côté chercher la ligne quand on la perd.
         ## Mis à jour aussi par le recul et par la fin du contournement.
@@ -209,6 +218,7 @@ class SuiviLigne:
         self.geler()
         self._ligne_visible_avant = False
         self.ligne = SuiviLigne.Ligne.PERDUE
+        self._cote_recherche = 0
         self._t_sans_ligne = 0.0              # sinon RETROUVER repartait juste après un contournement (journal du 6 novembre)
         self._t_aligne = 0.0
         self._n_cinq = 0
@@ -237,6 +247,9 @@ class SuiviLigne:
         if gd.is_nan(e):
             e = self._position_entre_sondes()
             self.estimee = not gd.is_nan(e)
+        if self.estimee and self.cote_perte_verrouille and self.ligne == SuiviLigne.Ligne.PERDUE:
+            e = gd.NAN                                # ligne perdue : il faut une vraie sonde pour la retrouver
+            self.estimee = False
         if gd.is_inf(e):
             return self._derniere_sortie              # motif incohérent : lecture ignorée
         if (not gd.is_nan(e) and self.saut_max_mm > 0.0 and gd.absf(e - self._erreur) > self.saut_max_mm
@@ -271,6 +284,7 @@ class SuiviLigne:
             self._t_sans_ligne = 0.0
             self._erreur = e
             self.ligne = SuiviLigne.Ligne.VUE
+            self._cote_recherche = 0
         sortie = self._pid(e, dt)
         if self.vitesse_selon_braquage:
             sortie = self._vitesse_braquage(sortie, dt)
@@ -445,7 +459,11 @@ class SuiviLigne:
             self.geler()
             self._ligne_visible_avant = False
             if self.cote_perte_brut:
-                cote = self._cote_perte()
+                cote = self._cote_recherche if self.cote_perte_verrouille else 0
+                if cote == 0:
+                    cote = self._cote_perte()
+                    if self.cote_perte_verrouille:
+                        self._cote_recherche = cote   # gardé jusqu'à ce qu'une sonde revoie la ligne
                 if cote == 0:
                     return Vec2(self._derniere_sortie.x, cible)   # aucun indice : on garde l'angle
                 self.derniere_erreur = cote * gd.maxf(gd.absf(self.derniere_erreur), 1.0)

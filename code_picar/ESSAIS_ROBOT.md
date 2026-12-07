@@ -1611,3 +1611,25 @@ python3 conduire.py contournement --d-arret 100 --reglage suivi:vitesse_virage_m
 
 Si ça oscille encore : `--reglage suivi:kp=1.2` (au lieu de 1,8) ; si les virages sont pris trop tard :
 `--sans-gain-vitesse`.
+
+## Essais du 7 déc. au soir (`ligne --vitesse-max 210 --reglage suivi:vitesse_virage_mm_s=100`, dossier `hugo` du Pi)
+
+| Journal | Résultat |
+|---|---|
+| ligne_20261207_215146 | arrivée à 27,3 s (barre vue à 3-4 sondes) |
+| ligne_20261207_215605 | arrivée à 27,4 s |
+| ligne_20261207_215659 | arrivée à 27,1 s |
+| ligne_20261207_215455 | voiture arrêtée à la main : braquage qui change de côté en ligne perdue |
+| ligne_20261207_215800 | voiture arrêtée à la main : même défaut |
+
+Hugo : bille gardée, arrêt correct à l'arrivée, virages un peu hors gabarit mais acceptables (34,8 s → ~27 s).
+
+Défaut (215455 à 14,7 s, 215800 à 18,9 s) : ligne perdue à gauche, braquage à fond à gauche ; le fond un peu plus
+sombre (valeurs brutes 90-100 au lieu de ~120) donne une fausse ESTIMEE qui glisse vers le centre ; à la perte
+suivante, `cote_perte_brut` prend le côté dans les valeurs brutes (bruit du fond) et le servo part à droite
+(45 → 117 → 45 → 135, 9° par pas ; 6 changements de côté dans 215455, puis rattrapage en marche arrière).
+
+Correction (`SuiviLigne.cote_perte_verrouille`, `conduire.COTE_PERTE_VERROUILLE`, `--cote-libre` pour revenir) :
+une fois la ligne PERDUE, seule une sonde vraiment allumée la fait retrouver (pas une estimation par les valeurs
+brutes) et le côté choisi au moment de la perte est gardé jusque-là. Tests : `tests/test_cote_perte.py` (rejoue le
+scénario de 215800 : ancien 45 → 57 → 71 → 80 → 135, nouveau 45 tout du long).

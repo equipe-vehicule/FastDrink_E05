@@ -227,6 +227,10 @@ VITESSE_REF_GAIN_MM_S = 70.0
 # Arrivée à 3 sondes voisines (7 déc., demande d'Hugo ; voir SuiviLigne.arrivee_sondes_min). Journal 202710 :
 # barre d'arrivée vue à 27,5 s mais refusée (voiture pas alignée) ; --arrivee-5-sondes pour l'ancienne règle.
 ARRIVEE_SONDES_MIN = 3
+# Ligne perdue : côté de recherche gardé jusqu'à ce qu'une sonde la revoie (7 déc. au soir, Hugo ; voir
+# SuiviLigne.cote_perte_verrouille). Journaux 215455 et 215800 : braquage qui changeait de côté en ligne perdue.
+# --cote-libre pour l'ancien comportement.
+COTE_PERTE_VERROUILLE = True
 COMMANDE_ROUES_LEVEES = 30     # commande basse, comme VITESSE_DEFAUT de mesures/commun.py (choix de prudence)
 
 
@@ -286,6 +290,9 @@ def lire_arguments(argv=None):
                     help="gain du suivi indépendant de la vitesse (avant le 7 déc.)")
     ap.add_argument("--arrivee-5-sondes", action="store_true",
                     help="arrivée à 5 sondes, voiture alignée depuis 0,5 s (avant le 7 déc.) au lieu de 3 sondes")
+    ap.add_argument("--cote-libre", action="store_true",
+                    help="ligne perdue : côté de recherche recalculé à chaque pas et estimations brutes acceptées "
+                         "(avant le 7 déc. au soir)")
     ap.add_argument("--vitesse-ancienne", action="store_true",
                     help="vitesse du suivi selon l'écart à la ligne et maintien à 12 mm (avant le 7 déc.) au lieu de "
                          "la vitesse selon le braquage")
@@ -371,6 +378,8 @@ def controleur_robot(args):
         c.suivi.vitesse_ref_gain_mm_s = VITESSE_REF_GAIN_MM_S
     if not args.arrivee_5_sondes:
         c.suivi.arrivee_sondes_min = ARRIVEE_SONDES_MIN
+    if COTE_PERTE_VERROUILLE and not args.cote_libre:
+        c.suivi.cote_perte_verrouille = True
     if not args.sans_croisement:
         c.fluide.croisement_deg = CROISEMENT_DEG
         c.fluide.croisement_max_mm = CROISEMENT_MAX_MM

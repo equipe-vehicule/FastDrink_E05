@@ -267,6 +267,11 @@ SUIVI_RAPIDE_OSCILLATION_ECART_MM = 15.0
 # chacun, 2 en 1,5 s ; ligne sous 15 mm mais bille en résonance (SuiviLigne.oscillation_servo_deg).
 SUIVI_RAPIDE_OSCILLATION_SERVO_DEG = 25.0
 SUIVI_RAPIDE_APPROCHE_OBSTACLE_MM_S = 110.0     # vitesse validée de l'arrêt et du contournement (3 déc.)
+# ... seulement quand l'obstacle est à moins de ça au-delà de la distance d'arrêt (mm). Avant (7 déc.), dès qu'un écho
+# était sur le chemin : en ligne droite, l'ultrason voit jusqu'à 2 m (boîte, mur du fond), le robot restait à 110 mm/s
+# en mode contournement et --vitesse-max n'y changeait rien. Calcul : de 230 à 110 mm/s à 300 mm/s², ~70 mm ; 500 mm
+# laissent de la marge pour le filtre de l'ultrason. Simulation (boîte vue à 300 mm à 228 mm/s) : arrêt à 110 mm.
+SUIVI_RAPIDE_APPROCHE_DISTANCE_MM = 500.0
 COMMANDE_ROUES_LEVEES = 30     # commande basse, comme VITESSE_DEFAUT de mesures/commun.py (choix de prudence)
 # Réglages propres au vrai robot, appliqués par-dessus reglages_algorithmes.json (commun avec la simulation, non modifié).
 FICHIER_REGLAGES_ROBOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "reglages_robot_reel.json")
@@ -382,6 +387,20 @@ def lire_fichier_reglages(chemin):
     return {cle: valeur for cle, valeur in d.items() if not cle.startswith("_")}
 
 
+def cles_explicites(args):
+    """Clés des réglages choisis pour cet essai (fichier du robot, --reglage, --vitesse-max, --vitesse-virage), même si
+    leur valeur est celle de REGLAGES_ROBOT : le suivi rapide ne les remplace pas."""
+    cles = set()
+    if not args.sans_fichier_reglages:
+        cles.update(lire_fichier_reglages(args.fichier_reglages))
+    cles.update(r.partition("=")[0] for r in args.reglage)
+    if args.vitesse_max is not None:
+        cles.add("suivi:vitesse_max_mm_s")
+    if args.vitesse_virage is not None:
+        cles.add("suivi:vitesse_virage_mm_s")
+    return cles
+
+
 def reglages_essai(args):
     """Réglages d'essai, du moins prioritaire au plus prioritaire : REGLAGES_ROBOT, fichier du vrai robot, --reglage,
     --vitesse-max."""
@@ -446,7 +465,7 @@ def controleur_robot(args, essai=None):
             if not args.sans_seuil_maintien:
                 c.suivi.seuil_maintien_virage_mm = SUIVI_REACTIF_SEUIL_MAINTIEN_MM
             if SUIVI_RAPIDE and not args.suivi_reactif:
-                regler_suivi_rapide(c, essai)
+                regler_suivi_rapide(c, cles_explicites(args))
     if not args.sans_croisement:
         c.fluide.croisement_deg = CROISEMENT_DEG
         c.fluide.croisement_max_mm = CROISEMENT_MAX_MM
@@ -490,11 +509,12 @@ def regler_suivi_doux(c, args):
         c.suivi.kd = SUIVI_DOUX_KD
 
 
-def regler_suivi_rapide(c, essai):
-    """Suivi rapide du robot (voir SUIVI_RAPIDE). Un réglage donné par --reglage, --vitesse-max ou le fichier du robot
-    (valeur différente de REGLAGES_ROBOT) garde la priorité sur SUIVI_RAPIDE_REGLAGES."""
+def regler_suivi_rapide(c, explicites):
+    """Suivi rapide du robot (voir SUIVI_RAPIDE). Un réglage choisi pour l'essai (explicites : cles_explicites) garde
+    la priorité sur SUIVI_RAPIDE_REGLAGES. Avant le 8 déc., un choix égal à la valeur de REGLAGES_ROBOT était remplacé
+    (--vitesse-max 110 donnait 180)."""
     for cle, v in SUIVI_RAPIDE_REGLAGES.items():
-        if cle in essai and essai[cle] != REGLAGES_ROBOT.get(cle):
+        if cle in explicites:
             continue                                   # réglage d'essai explicite
         module, _, nom = cle.partition(":")
         setattr(getattr(c, module), nom, v)
@@ -511,6 +531,7 @@ def regler_suivi_rapide(c, essai):
     c.deceleration_suivi_mm_s2 = SUIVI_RAPIDE_FREINAGE_MM_S2
     c.frequence_bille_hz = SUIVI_RAPIDE_FREQUENCE_BILLE_HZ
     c.vitesse_approche_obstacle_mm_s = SUIVI_RAPIDE_APPROCHE_OBSTACLE_MM_S
+    c.distance_approche_obstacle_mm = SUIVI_RAPIDE_APPROCHE_DISTANCE_MM
     c.rattrapage.cap_max_deg = SUIVI_RAPIDE_CAP_RATTRAPAGE_DEG
     s.confirmation_s = SUIVI_RAPIDE_CONFIRMATION_S
     s.verrou_cote_recherche = True

@@ -55,6 +55,12 @@ def test_reglages_par_defaut_et_retour_au_suivi_reactif():
         assert controleur(opt).frequence_bille_hz == 0.0
 
 
+def test_vitesse_egale_a_l_ancien_defaut_respectee():
+    """Avant le 8 déc. : --vitesse-max 110 (= valeur de REGLAGES_ROBOT) était remplacé par la vitesse du suivi rapide."""
+    assert controleur("--vitesse-max", "110").suivi.vitesse_max_mm_s == 110.0
+    assert controleur("--reglage", "suivi:maintien_virage_s=0.8").suivi.maintien_virage_s == 0.8
+
+
 def test_reglage_d_essai_garde_la_priorite():
     assert controleur("--vitesse-max", "150").suivi.vitesse_max_mm_s == 150.0
     assert controleur("--reglage", "suivi:kp=1.7").suivi.kp == 1.7
@@ -179,8 +185,11 @@ def test_obstacle_garde_l_approche_validee():
     for _ in range(80):                                             # lancé à pleine vitesse, rien devant
         c.calculer([0, 0, 1, 0, 0], -1.0, 0.06, True)
     assert c._v_mm_s > 150.0
-    for _ in range(20):                                             # obstacle à 60 cm
-        c.calculer([0, 0, 1, 0, 0], 60.0, 0.06, True)
+    for _ in range(10):                                             # obstacle vu à 80 cm : vitesse gardée
+        c.calculer([0, 0, 1, 0, 0], 80.0, 0.06, True)
+    assert c._v_mm_s > 150.0
+    for _ in range(20):                                             # à 50 cm (< distance d'arrêt + 500 mm)
+        c.calculer([0, 0, 1, 0, 0], 50.0, 0.06, True)
     assert c._v_mm_s <= conduire.SUIVI_RAPIDE_APPROCHE_OBSTACLE_MM_S + 1.0
     assert c.frequence_bille_hz > 0.0 and c._consignes == []        # pas de mise en forme devant l'obstacle
 

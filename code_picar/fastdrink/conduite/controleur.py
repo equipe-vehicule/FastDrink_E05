@@ -132,6 +132,7 @@ class Controleur:
         # suivi roule plus vite. Le banc hors ligne n'a pas d'obstacle : ces deux valeurs gardent l'arrêt tel quel.
         self.deceleration_suivi_mm_s2 = 0.0
         self.vitesse_approche_obstacle_mm_s = 0.0
+        self.distance_approche_obstacle_mm = 0.0   # plafond seulement à moins de ça + distance d'arrêt (0 = partout)
         self._obstacle_sur_chemin = False
 
         # ----- Modules (leurs réglages s'écrivent par ex. controleur.suivi.kp = 2.0,
@@ -405,7 +406,9 @@ class Controleur:
         portee = self.portee_hors_ligne_mm if hors_ligne else self._portee_utile_mm()
         d_chemin = d_mm if d_mm >= 0.0 and d_mm <= portee else -1.0
         self._obstacle_sur_chemin = d_chemin >= 0.0 or self.arret.arrete or self.arret.en_recul
-        if d_chemin >= 0.0 and self.vitesse_approche_obstacle_mm_s > 0.0:
+        if (d_chemin >= 0.0 and self.vitesse_approche_obstacle_mm_s > 0.0
+                and (self.distance_approche_obstacle_mm <= 0.0
+                     or d_chemin <= self.epreuve.distance_arret_mm + self.distance_approche_obstacle_mm)):
             cible = gd.minf(cible, self.vitesse_approche_obstacle_mm_s)
         if d_chemin >= 0.0:
             cible = self.arret.limiter(d_chemin, cible, self.epreuve.distance_arret_mm,

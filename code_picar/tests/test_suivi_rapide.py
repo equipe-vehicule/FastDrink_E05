@@ -142,6 +142,7 @@ def test_obstacle_garde_l_approche_validee():
 
 def test_rattrapage_des_que_la_voiture_a_trop_tourne():
     c = controleur()
+    c.rattrapage.apres_s = 20.0                                     # on regarde le déclenchement par l'angle seul
     pas(c, [0, 0, 1, 0, 0], CENTRE, 30)
     pas(c, [0, 0, 0, 0, 1], [0.0, 0.0, 0.0, 0.2, 1.0], 3)
     c.suivi.noirceurs = [0.0] * 5
@@ -150,8 +151,39 @@ def test_rattrapage_des_que_la_voiture_a_trop_tourne():
         c.calculer([0, 0, 0, 0, 0], -1.0, 0.06, True)
         t += 0.06
     assert c.etat_court() == "RATTRAPAGE"
-    assert t < c.rattrapage.apres_s                                 # avant le délai : par l'angle
     assert abs(math.degrees(c.odo.cap_global)) >= c.rattrapage.cap_max_deg - 10.0
+
+
+def test_rattrapage_pas_avant_74_degres():
+    """Robot, 7 déc. au soir : la ligne revient braquée à fond jusqu'à 74° de rotation ; pas de rattrapage avant."""
+    c = controleur()
+    pas(c, [0, 0, 1, 0, 0], CENTRE, 30)
+    pas(c, [0, 0, 0, 0, 1], [0.0, 0.0, 0.0, 0.2, 1.0], 3)
+    c.suivi.noirceurs = [0.0] * 5
+    precedent = 0
+    while c.etat_court() == "SUIVI":
+        _, angle = c.calculer([0, 0, 0, 0, 0], -1.0, 0.06, True)
+        if c.etat_court() == "SUIVI":
+            assert angle >= precedent                                # vers la butée (servo limité), jamais en arrière
+            precedent = angle
+    assert precedent == 135                                          # à fond jusqu'au rattrapage
+    assert abs(math.degrees(c.odo.cap_global)) > 80.0
+
+
+def test_apercu_pendant_la_recherche_garde_le_braquage_et_ignore_les_gris():
+    """Journaux 210643 (18,8 s) et 210833 (7,7 s) : aperçu de la ligne de l'autre côté, puis gris pris pour la ligne."""
+    for options, garde in (((), True), (("--suivi-reactif",), False)):
+        c = controleur(*options)
+        pas(c, [0, 0, 1, 0, 0], CENTRE, 30)
+        pas(c, [0, 0, 0, 0, 1], [0.0, 0.0, 0.0, 0.2, 1.0], 3)        # ligne au bord droit
+        pas(c, [0, 0, 0, 0, 0], [0.0] * 5, 8)                        # perdue : recherche à droite
+        pas(c, [0, 1, 0, 0, 0], [0.1, 1.0, 0.1, 0.0, 0.0], 1)        # aperçu à gauche (deux lectures, 210643 18,3 s)
+        pas(c, [1, 0, 0, 0, 0], [1.0, 0.1, 0.0, 0.0, 0.0], 1)
+        _, angle = pas(c, [0, 0, 0, 0, 0], [0.0] * 5, 4)
+        assert (angle == 135) == garde
+        if garde:
+            pas(c, [0, 0, 0, 0, 0], [0.3, 0.3, 0.25, 0.0, 0.0], 2)   # gris
+            assert c.suivi.ligne == Ligne.PERDUE
 
 
 def test_reprise_courte_seulement_apres_un_rattrapage():

@@ -1582,14 +1582,24 @@ terme de cap de Stanley, mise en forme « zero vibration » contre le ballotteme
 | Vitesses | 110 / 60, maintien 0,8 s | 190 / 50, sans maintien ; 70 ligne perdue | -30 % de temps |
 | Changements de vitesse | rampes | mis en forme à 0,9 Hz (moitié tout de suite, moitié 0,55 s après), freinage 200 mm/s² en suivi et rattrapage | bille 0,45 -> 0,40 ; sans : 0,79 |
 | Zigzag ~1 Hz (résonance de la bille) | - | vitesse plafonnée à 100 mm/s 1,5 s | bille 0,84 -> 0,43 (sondes bruitées) |
-| Rattrapage | après 4,5 s sans ligne | aussi dès 75° de rotation sans ligne (la ligne revient toujours avant 65°) | -1 s par demi-tour |
+| Recherche de ligne puis rattrapage | après 4,5 s sans ligne | braquage à fond jusqu'à la ligne (aperçu d'un instant ignoré, côté gardé) ; rattrapage après 4,5 s ou 100° de rotation (essais du 7 déc. au soir, ci-dessous) | recherche jamais coupée à tort |
 | Reprise après un rattrapage | 3 s à 60 mm/s | 1 s à 80 mm/s (après un contournement : inchangée) | -3 % |
 | Trait d'arrivée | 5 sondes allumées | aussi 3 sondes ou plus et noirceurs ≥ 3,5 (une sonde sous son seuil) | sondes bruitées : 6/8 -> 8/8 |
 | Obstacle sur le chemin | - | vitesse plafonnée à 110 mm/s, freinage 300, pas de mise en forme | arrêt et contournement comme validés le 3 déc. |
 
-**Résultats du banc** (5 robots perturbés par piste) : parcours fourni 99,2 -> 66,5 s ; R120 50,4 -> 36,5 s ; ligne
-droite 18,2 -> 11,2 s ; pire marge de la bille 0,45 -> 0,40 ; sondes très bruitées : 10/10 passages finis (5/10 avant).
+**Résultats du banc** (5 robots perturbés par piste) : parcours fourni 99,2 -> 67,0 s ; R120 50,4 -> 37,1 s ; ligne
+droite 18,2 -> 11,2 s ; pire marge de la bille 0,45 -> 0,41 ; sondes très bruitées : 10/10 passages finis (5/10 avant).
 Boucle à 25 ou 33 Hz : pas de gain de temps mesurable, bille un peu plus calme (non changé).
+
+**Essais du 7 déc. au soir** (journaux `ligne_20261207_205646` à `210833`, piste avec 2 virages, ~4,2 m) : de 150 à
+200 mm/s, 33 à 36 s, ligne retrouvée braquée à fond sans rattrapage (2 pertes par essai, 47 à 74° de rotation). À
+200 mm/s, 2 essais sur 3 « n'importe quoi » (observation de l'équipe) : `210643` (8,4 s) rattrapage déclenché à 76° de rotation par le
+seuil de 75°, alors que la ligne revient jusqu'à 74° ; `210643` (18,8 s) et `210833` (7,7 s) : ligne aperçue un instant
+pendant la recherche, prise pour retrouvée, reperdue de l'autre côté, braquage 45 <-> 135° et valeurs grises prises pour
+la ligne. **Corrigé** (demande de l'équipe : braquer au maximum jusqu'à trouver la ligne, sinon rattrapage) : ligne
+retrouvée seulement après 0,3 s vue par une sonde 0/1, braquage gardé à fond du côté de la recherche d'ici là,
+rattrapage après 4,5 s ou 100° (`SUIVI_RAPIDE_CONFIRMATION_S`, `SUIVI_RAPIDE_CAP_RATTRAPAGE_DEG`). Banc : parcours
+67,0 s, R120 37,1 s, bille 0,41 (+1 % de temps). Vitesse par défaut gardée à 190 (banc : 200 -> bille 0,48).
 
 **À faire sur le robot (dans cet ordre, 3 essais chacun, noter bille, temps, rattrapages)** :
 

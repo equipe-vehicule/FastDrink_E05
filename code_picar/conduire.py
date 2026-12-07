@@ -218,10 +218,10 @@ SUIVI_REACTIF_SEUIL_MAINTIEN_MM = 19.0
 # vibration » contre le ballottement) : servo limité selon la vitesse (budget d'accélération de la cuvette) au lieu de
 # 60°/s, pas de zone morte (gain plus bas), réacquisition stricte, vitesse mise en forme à la fréquence de la bille,
 # rattrapage dès 75° de rotation sans ligne, reprise courte après un rattrapage, trait d'arrivée lu même avec une sonde
-# sous son seuil. Devant un obstacle, vitesse et freinage restent ceux validés (110 mm/s, 300 mm/s²).
+# sous son seuil, braquage à fond gardé pendant la recherche de ligne. Devant un obstacle, vitesse et freinage restent ceux validés (110 mm/s, 300 mm/s²).
 # VALIDATION_SUIVI_RAPIDE (banc hors ligne, 7 déc., 5 robots perturbés par piste ; marge de bille du modèle, relative) :
-#   parcours fourni : 99,2 -> 66,5 s, bille max 0,45 -> 0,40, 2 rattrapages ;
-#   piste R120      : 50,4 -> 36,5 s, bille max 0,45 -> 0,40, rattrapages 1,4 -> 1,0 ;
+#   parcours fourni : 99,2 -> 67,0 s, bille max 0,45 -> 0,41, 2 rattrapages ;
+#   piste R120      : 50,4 -> 37,1 s, bille max 0,45 -> 0,40, rattrapages 1,4 -> 1,0 ;
 #   ligne droite    : 18,2 -> 11,2 s, bille 0,15 (départ) ;
 #   sondes très bruitées (±14 %, gains ±20 %) : suivi du 7 déc. 5/10 passages finis, suivi rapide 10/10, bille 0,45.
 # Repères : rejeu des commandes réelles dans le même modèle (analyse/bille_journaux.py) : chutes réelles à 0,42-0,90,
@@ -243,7 +243,15 @@ SUIVI_RAPIDE_ACC_LACET_MM_S2 = 250.0  # budget d'accélération de la cuvette po
 SUIVI_RAPIDE_FREINAGE_MM_S2 = 200.0   # décélération en SUIVI sans obstacle et en RATTRAPAGE (300 devant un obstacle)
 SUIVI_RAPIDE_VITESSE_PERDUE_MM_S = 70.0
 SUIVI_RAPIDE_FREQUENCE_BILLE_HZ = 0.9  # mise en forme de la vitesse (modèle : 1,16 Hz ; 0,9 meilleur et plus robuste)
-SUIVI_RAPIDE_CAP_RATTRAPAGE_DEG = 75.0  # banc : la ligne revient toujours avant 65° quand elle peut revenir
+# Recherche de ligne (7 déc. au soir, journaux ligne_20261207_205735 à 210833) : sur le robot, la ligne braquée à fond
+# revient après 47 à 74° de rotation ; à 75°, le rattrapage coupait une recherche qui allait aboutir (210643, 8,4 s).
+# Braquage à fond jusqu'à la ligne, rattrapage seulement si elle ne revient pas : 4,5 s (rattrapage:apres_s, ~88° à
+# 70 mm/s) ou 100° si le robot tourne plus vite. Banc : 6 s -> bille 0,60 (sondes bruitées), refusé.
+SUIVI_RAPIDE_CAP_RATTRAPAGE_DEG = 100.0
+# Ligne aperçue un instant pendant la recherche (la barre la balaie) : retrouvée seulement après 0,3 s vue par une
+# sonde 0/1 ; d'ici là, le braquage reste à fond du côté de la recherche (journaux 210643, 18,8 à 25 s, et 210833,
+# 7,7 à 12,4 s : servo 45 <-> 135° et valeurs grises prises pour la ligne).
+SUIVI_RAPIDE_CONFIRMATION_S = 0.3
 SUIVI_RAPIDE_REPRISE_RATTRAPAGE = (1.0, 80.0)   # (s, mm/s) après un rattrapage ; 3 s à 60 après un contournement
 SUIVI_RAPIDE_ARRIVEE_NOIRCEUR = 3.5
 SUIVI_RAPIDE_OSCILLATION_MM_S = 100.0   # garde d'oscillation (SuiviLigne) : vitesse plafonnée si zigzag ~1 Hz
@@ -477,6 +485,8 @@ def regler_suivi_rapide(c, essai):
     c.frequence_bille_hz = SUIVI_RAPIDE_FREQUENCE_BILLE_HZ
     c.vitesse_approche_obstacle_mm_s = SUIVI_RAPIDE_APPROCHE_OBSTACLE_MM_S
     c.rattrapage.cap_max_deg = SUIVI_RAPIDE_CAP_RATTRAPAGE_DEG
+    s.confirmation_s = SUIVI_RAPIDE_CONFIRMATION_S
+    s.verrou_cote_recherche = True
     c.reprise.duree_apres_rattrapage_s, c.reprise.vitesse_apres_rattrapage_mm_s = SUIVI_RAPIDE_REPRISE_RATTRAPAGE
 
 

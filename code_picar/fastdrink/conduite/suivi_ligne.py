@@ -169,6 +169,18 @@ class SuiviLigne:
         ##   oscillation_fenetre_s (0 = désactivé). Banc hors ligne, sondes très bruitées : zigzag de ~1 Hz dans les S à
         ##   140 mm/s, proche de la fréquence propre de la bille (~1,2 Hz, modèle) : bille à 0,84 de la chute. Plus lent,
         ##   le servo (limité selon la vitesse) suit mieux et l'oscillation s'éteint.
+        ## - recherche de ligne (7 déc. au soir, journaux ligne_20261207_210643 et 210833 à 200 mm/s) : pendant la recherche
+        ##   braquée à fond, une sonde voit la ligne un instant (la barre la balaie), le suivi la croit retrouvée, la reperd
+        ##   aussitôt de l'autre côté et braque à l'opposé (45 <-> 135°), puis des valeurs grises (ESTIMEE) le font zigzaguer.
+        ##   confirmation_s > 0 : après une perte, la ligne n'est « retrouvée » qu'une fois vue par une sonde 0/1 pendant
+        ##   ça ; d'ici là, pas d'estimation sur les gris, pas de filtre anti-saut (la ligne est prise où elle apparaît) et
+        ##   pas de tolérance ENTRE_SONDES. verrou_cote_recherche : d'ici là aussi, une nouvelle perte garde le côté de la
+        ##   recherche (braquage à fond) au lieu de celui de l'aperçu.
+        self.confirmation_s = 0.0
+        self.verrou_cote_recherche = False
+        self._en_recherche = False
+        self._t_confirme = 0.0
+        self._cote_recherche = 0
         self.oscillation_vitesse_mm_s = 0.0
         self.oscillation_ecart_mm = 8.0
         self.oscillation_changements = 2
@@ -224,6 +236,9 @@ class SuiviLigne:
         self._n_cinq = 0
         self._saut_vu = False
         self._t_hors_virage = 1.0e9
+        self._en_recherche = False
+        self._cote_recherche = 0
+        self._t_confirme = 0.0
 
     def position_avant_perte(self):
         """Dernière position de la ligne vue avant de la perdre (mm, > 0 = à droite). Proche de 0 : la ligne a disparu
@@ -240,10 +255,15 @@ class SuiviLigne:
     def calculer(self, sondes, dt):
         """Retourne Vec2(angle servo, vitesse cible)."""
         e = self._position(sondes)
+        if self.confirmation_s > 0.0 and self._en_recherche:
+            self._t_confirme = self._t_confirme + dt if gd.is_finite(e) else 0.0
+            if self._t_confirme >= self.confirmation_s:
+                self._en_recherche = False
+        recherche = self.confirmation_s > 0.0 and self._en_recherche
         if self.position_analogique and gd.is_finite(e):
             e = self._position_analogique(sondes, e)
         self.estimee = False
-        if gd.is_nan(e) and not (self.reacquisition_stricte and self.ligne == SuiviLigne.Ligne.PERDUE):
+        if gd.is_nan(e) and not recherche and not (self.reacquisition_stricte and self.ligne == SuiviLigne.Ligne.PERDUE):
             e = self._position_entre_sondes()
             self.estimee = not gd.is_nan(e)
         if (self.arrivee_noirceur_min > 0.0 and gd.is_inf(e) and self._sur_le_trait(sondes)
@@ -256,7 +276,7 @@ class SuiviLigne:
         if gd.is_inf(e):
             return self._derniere_sortie              # motif incohérent : lecture ignorée
         if (not gd.is_nan(e) and self.saut_max_mm > 0.0 and gd.absf(e - self._erreur) > self.saut_max_mm
-                and not self._saut_vu):
+                and not self._saut_vu and not recherche):
             self._saut_vu = True
             return self._derniere_sortie              # saut d'un bord à l'autre : accepté seulement s'il se confirme
         self._saut_vu = False
@@ -273,9 +293,13 @@ class SuiviLigne:
         if gd.is_nan(e):
             self._t_sans_ligne += dt
             if (self.ligne != SuiviLigne.Ligne.PERDUE and gd.absf(self._erreur) < SuiviLigne.ERREUR_MAX_MM
-                    and self._t_sans_ligne <= self.delai_entre_sondes_s):
+                    and self._t_sans_ligne <= self.delai_entre_sondes_s and not recherche):
                 self.ligne = SuiviLigne.Ligne.ENTRE_SONDES
                 return self._derniere_sortie
+            if self.confirmation_s > 0.0 and not self._en_recherche:
+                self._en_recherche = True             # début d'une recherche : côté retenu au 1er pas perdu (_pid)
+                self._cote_recherche = 0
+            self._t_confirme = 0.0
             self.ligne = SuiviLigne.Ligne.PERDUE
             if self.abandon_s > 0.0 and self._t_sans_ligne > self.abandon_s:
                 self._derniere_sortie = Vec2(90.0, 0.0)   # on ne tourne pas indéfiniment en rond à l'aveugle
@@ -466,8 +490,14 @@ class SuiviLigne:
                 cible = self.vitesse_perdue_mm_s
             self.geler()
             self._ligne_visible_avant = False
+            if self.verrou_cote_recherche and self._en_recherche and self._cote_recherche != 0:
+                cote = self._cote_recherche           # aperçu pendant la recherche : on garde le côté de la recherche
+                self.derniere_erreur = cote * gd.maxf(gd.absf(self.derniere_erreur), 1.0)
+                return Vec2(ReglagesRobot.ANGLE_MAX if cote > 0 else ReglagesRobot.ANGLE_MIN, cible)
             if self.cote_perte_brut:
                 cote = self._cote_perte()
+                if self._en_recherche and self._cote_recherche == 0:
+                    self._cote_recherche = cote
                 if cote == 0:
                     return Vec2(self._derniere_sortie.x, cible)   # aucun indice : on garde l'angle
                 self.derniere_erreur = cote * gd.maxf(gd.absf(self.derniere_erreur), 1.0)

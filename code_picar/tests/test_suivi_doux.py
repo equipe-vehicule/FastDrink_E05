@@ -215,3 +215,22 @@ def test_stanley_ne_braque_pas_plus_fort_au_ralenti():
         s.vitesse_mesuree_mm_s = v
         reponses.append(s._braquage_stanley(10.0, 0.06))
     assert reponses[0] == pytest.approx(reponses[1]) and reponses[0] > 0.0
+
+
+def test_reprise_franche_garde_le_braquage_apres_une_perte():
+    """Journal ligne_20261207_204814, 10,1 à 13,6 s : PERDUE à fond à droite, sondes 00000, valeurs brutes faibles qui
+    donnent une position estimée à gauche ; l'ancien comportement repartait à fond à gauche (43°)."""
+    for options, garde in (((), True), (("--reprise-estimee",), False)):
+        c = controleur(*options)
+        pas(c, [0, 0, 1, 0, 0], CENTRE, 5)
+        pas(c, [0, 0, 0, 1, 0], [0.0, 0.0, 0.1, 1.0, 0.1], 6)       # ligne qui part à droite (virage à droite)
+        pas(c, [0, 0, 0, 0, 0], [0.0, 0.0, 0.3, 0.25, 0.0], 2)     # entre les sondes 2 et 3 (~ +9 mm)
+        a_perdue = pas(c, [0, 0, 0, 0, 0], [0.0] * 5, 30)           # ligne perdue, braquage à droite gardé
+        assert c.suivi.nom_ligne() == "PERDUE" and a_perdue > 95
+        angle = pas(c, [0, 0, 0, 0, 0], [0.0, 0.2, 0.35, 0.0, 0.0], 25)   # bruit : paire 1-2 (~ -7 mm)
+        if garde:
+            assert c.suivi.nom_ligne() == "PERDUE" and angle == a_perdue
+            angle = pas(c, [0, 0, 0, 1, 0], [0.0, 0.0, 0.1, 1.0, 0.1])   # une vraie sonde rend la ligne
+            assert c.suivi.nom_ligne() == "VUE"
+        else:
+            assert angle < 90

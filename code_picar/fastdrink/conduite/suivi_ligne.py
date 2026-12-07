@@ -129,6 +129,18 @@ class SuiviLigne:
         ## - constante_erreur_s : passe-bas sur l'écart avant le PID ; zone_morte_mm : écart retranché (aligné « pas au
         ##   millimètre près »). La vitesse et derniere_erreur gardent l'écart brut.
         self.seuil_noirceur_seule = 0.0
+        ## Robot seulement, REPRISE FRANCHE (7 déc., soir, accord de Mehdi ; mis à False par conduire.py, True = ancien
+        ## comportement). False : une fois la ligne PERDUE, les positions estimées par les valeurs brutes (paire de
+        ## sondes, sonde seule) sont ignorées ; seule une sonde allumée rend la ligne, et la voiture garde le braquage
+        ## du dernier côté jusque-là. Journal ligne_20261207_204814, 12,1 à 13,6 s : PERDUE à fond à droite (133°)
+        ## dans un virage à droite, sondes toutes à 00000, mais positions estimées de -8 à -15 mm (bruit des valeurs
+        ## brutes : -12 à -19 mm aussi dans 204853 pendant la même phase) : servo de 133 à 43°, voiture sortie du virage.
+        ## Avec cote_perte_brut, le côté du braquage est aussi décidé une seule fois, au moment de la perte, puis
+        ## gardé : 204814, 13,6 à 17,4 s, côté recalculé à chaque pas sur le bruit des valeurs brutes, servo à 43°.
+        ## Seulement pour une perte pendant le suivi : après reinitialiser() (fin du contournement), rien ne change.
+        self.estimation_apres_perte = True
+        self._cote_fige = None
+        self._perdue_en_suivi = False
         self.cote_perte_brut = False
         self.constante_erreur_s = 0.0
         self.zone_morte_mm = 0.0
@@ -198,6 +210,8 @@ class SuiviLigne:
         self._ligne_visible_avant = False
         self.ligne = SuiviLigne.Ligne.PERDUE
         self._t_sans_ligne = 0.0              # sinon RETROUVER repartait juste après un contournement (journal du 6 novembre)
+        self._cote_fige = None
+        self._perdue_en_suivi = False         # après un contournement : RETROUVER garde la ligne estimée
         self._t_aligne = 0.0
         self._n_cinq = 0
         self._saut_vu = False
@@ -221,7 +235,7 @@ class SuiviLigne:
         if self.position_analogique and gd.is_finite(e):
             e = self._position_analogique(sondes, e)
         self.estimee = False
-        if gd.is_nan(e):
+        if gd.is_nan(e) and not self._reprise_franche():
             e = self._position_entre_sondes()
             self.estimee = not gd.is_nan(e)
         if gd.is_inf(e):
@@ -248,11 +262,14 @@ class SuiviLigne:
                 self.ligne = SuiviLigne.Ligne.ENTRE_SONDES
                 return self._derniere_sortie
             self.ligne = SuiviLigne.Ligne.PERDUE
+            self._perdue_en_suivi = True
             if self.abandon_s > 0.0 and self._t_sans_ligne > self.abandon_s:
                 self._derniere_sortie = Vec2(90.0, 0.0)   # on ne tourne pas indéfiniment en rond à l'aveugle
                 return self._derniere_sortie
         else:
             self._t_sans_ligne = 0.0
+            self._cote_fige = None
+            self._perdue_en_suivi = False
             self._erreur = e
             self.ligne = SuiviLigne.Ligne.VUE
         sortie = self._pid(e, dt)
@@ -343,6 +360,11 @@ class SuiviLigne:
             return gd.NAN
         return e
 
+    def _reprise_franche(self):
+        """Vrai si la ligne a été perdue pendant le suivi et que les positions estimées sont refusées."""
+        return (not self.estimation_apres_perte and self._perdue_en_suivi
+                and self.ligne == SuiviLigne.Ligne.PERDUE)
+
     def _cote_perte(self):
         """Suivi doux, ligne perdue : +1 (droite), -1 (gauche) ou 0 (on garde l'angle). Ligne perdue au bord : côté de
         derniere_erreur, comme avant. Perdue au centre : côté le plus noir des valeurs brutes (écart d'au moins 0,1)."""
@@ -420,7 +442,12 @@ class SuiviLigne:
             self._stanley_suivi = False
             self._ligne_visible_avant = False
             if self.cote_perte_brut:
-                cote = self._cote_perte()
+                if not self._reprise_franche() or self._cote_fige is None:
+                    cote = self._cote_perte()
+                    if self._reprise_franche():
+                        self._cote_fige = cote        # reprise franche : côté décidé au moment de la perte
+                else:
+                    cote = self._cote_fige
                 if cote == 0:
                     return Vec2(self._derniere_sortie.x, cible)   # aucun indice : on garde l'angle
                 self.derniere_erreur = cote * gd.maxf(gd.absf(self.derniere_erreur), 1.0)

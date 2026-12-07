@@ -1618,6 +1618,35 @@ python3 conduire.py ligne --vitesse-max 130 --stanley-v-min 60
 
 La dernière revient au plancher d'avant (commit a11750e), pour comparer.
 
+## Reprise franche après une perte de ligne (7 déc., soir)
+
+**Constat** (journaux `ligne_20261207_204814` et `204853`, Stanley avec plancher de 130 mm/s, sans bille).
+- 204853 : bon parcours, ARRIVEE à 40,8 s. La ligne est reprise par une vraie sonde (s4 à 13,9 s). Les corrections après virage sont plus petites qu'avant (servo 78 à 114°, contre 64 à 116° dans 202835/202943).
+- 204814 : la voiture sort du premier virage (à droite).
+  - Ligne PERDUE à 10,1 s, braquage à fond à droite (133°), comme prévu.
+  - De 12,1 à 13,6 s, toutes les sondes sont à 00000. Les valeurs brutes faibles donnent quand même une position « estimée » de -8 à -15 mm, du bruit : -12 à -19 mm aussi dans 204853 pendant la même phase.
+  - Cette fausse ligne est acceptée (états ESTIMEE et ENTRE_SONDES) et le servo passe de 133 à 43°.
+  - Ensuite, de 13,6 à 17,4 s, en PERDUE, le côté est recalculé à chaque pas sur le même bruit (`cote_perte_brut`, perte à moins de 19 mm du centre) : le servo reste à 43° et la voiture sort du virage.
+
+**Changement** (`SuiviLigne.estimation_apres_perte = False`, réglé par `REPRISE_FRANCHE` dans `conduire.py`) :
+- Une fois la ligne PERDUE pendant le suivi, les positions estimées (paire de sondes, sonde seule) sont ignorées. Seule une sonde allumée rend la ligne.
+- Le côté du braquage est décidé une seule fois, au moment de la perte, puis gardé jusqu'à ce qu'une sonde s'allume. C'est la demande de Mehdi : continuer le braquage jusqu'à retrouver la ligne (virages d'environ 120 mm, rayon minimal du robot d'environ 210 mm).
+- Ce qui ne change pas :
+  - les passages courts entre deux sondes (états ESTIMEE et ENTRE_SONDES avant la perte) gardent l'estimation ;
+  - le retour en suivi après le contournement (`reinitialiser()`) n'est pas touché ;
+  - la simulation n'est pas touchée (défaut `True` dans le module).
+- Retour à l'ancien comportement : `--reprise-estimee`.
+
+**Vérification sur PC** : `test_reprise_franche_garde_le_braquage_apres_une_perte`.
+- Le scénario : ligne perdue, puis bruit sur la paire de sondes 1-2 (environ -7 mm).
+- Avec la reprise franche, l'angle reste celui de la perte, puis une sonde allumée rend la ligne (VUE).
+- Avec `--reprise-estimee`, la voiture repart à gauche (ESTIMEE, servo sous 90°).
+- 925 tests passent.
+
+**Risque** : si le ruban passe entre deux sondes sans en allumer aucune à la sortie du virage, la reprise attend une sonde allumée. Dans 204853, s4 s'est allumée normalement. À surveiller dans les journaux (PERDUE qui dure après la sortie du virage).
+
+**Essais** : `python3 conduire.py ligne --vitesse-max 130`, deux ou trois passages sans bille, puis avec la bille.
+
 ## Quoi rapporter après chaque essai
 
 - La commande exacte, la ligne « Fin : … » (ou le message d'erreur) et le fichier `journaux/<mode>_<date>.csv`.

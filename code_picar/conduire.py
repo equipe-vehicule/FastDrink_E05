@@ -221,6 +221,11 @@ SUIVI_STANLEY_TAU_CAP_S = 0.2
 # et le servo (60°/s) balançait de ±25° pendant ~3 s. HYPOTHÈSE : 130 mm/s, vitesse où la ligne droite est bonne ;
 # en dessous, la loi ne réagit pas plus fort qu'en ligne droite. Avant : 60 mm/s.
 SUIVI_STANLEY_V_MIN_MM_S = 130.0
+# Reprise franche (7 déc., soir, accord de Mehdi ; détail dans SuiviLigne.estimation_apres_perte). Journal
+# ligne_20261207_204814 : ligne perdue dans un virage à droite, positions estimées par le bruit des valeurs brutes
+# (sondes 00000), servo de 133 à 43°, voiture sortie du virage. Une fois la ligne perdue, seule une sonde allumée la
+# rend. --reprise-estimee revient à l'ancien comportement.
+REPRISE_FRANCHE = True
 COMMANDE_ROUES_LEVEES = 30     # commande basse, comme VITESSE_DEFAUT de mesures/commun.py (choix de prudence)
 
 
@@ -278,6 +283,8 @@ def lire_arguments(argv=None):
                     help="suivi doux du 3 déc. (zone morte 8 mm, maintien de vitesse dès 12 mm d'écart)")
     ap.add_argument("--sans-stanley", action="store_true",
                     help="PID réactif du 7 déc. après-midi (commit 19e3d85) au lieu de la loi de Stanley")
+    ap.add_argument("--reprise-estimee", action="store_true",
+                    help="après une perte, accepter la ligne estimée par les valeurs brutes (avant le 7 déc. au soir)")
     ap.add_argument("--stanley-k", type=float, default=None,
                     help="gain de Stanley sur l'écart, 1/s (défaut SUIVI_STANLEY_K_S) ; plus grand = recentre plus vite")
     ap.add_argument("--stanley-tau", type=float, default=None,
@@ -355,6 +362,7 @@ def controleur_robot(args):
         c.suivi.seuil_maintien_virage_mm = SEUIL_MAINTIEN_VIRAGE_MM
     if SUIVI_DOUX and not args.suivi_ancien:
         regler_suivi_doux(c, args)
+        c.suivi.estimation_apres_perte = not (REPRISE_FRANCHE and not args.reprise_estimee)
         if SUIVI_REACTIF and not args.suivi_lent:
             c.suivi.zone_morte_mm = SUIVI_REACTIF_ZONE_MORTE_MM
             if not args.sans_seuil_maintien:

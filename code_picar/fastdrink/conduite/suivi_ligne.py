@@ -137,6 +137,49 @@ class SuiviLigne:
         ## ligne au centre (terme I accumulé), puis correction dans l'autre sens (période ~1,4 s) ; après le S, écart
         ## de 12 mm ou plus, donc vitesse de virage, 50 à 72 % du temps (220329, 220414, 220451).
         self.integrale_zone_morte = False
+        ## Robot seulement, SUIVI RAPIDE (7 déc. ; réglé par conduire.py, valeurs neutres = désactivé, comme la
+        ## simulation). Banc hors ligne analyse/banc_suivi.py et journal ligne_20261207_184633 :
+        ## - gain_centre : kp multiplié par gain_centre quand la ligne est au centre, puis progressivement jusqu'à 1 à
+        ##   ecart_gain_plein_mm. Remplace la zone morte : calme en ligne droite sans le « trou » qui, avec le filtre et
+        ##   le servo lent, laissait la ligne aller d'une sonde latérale à l'autre (zigzag de ~4 s, 0 à 13,7 s).
+        ## - reacquisition_stricte : ligne PERDUE, seule une sonde 0/1 allumée la fait revoir (pas de position estimée
+        ##   sur des valeurs grises) ; 16,5 s : une estimation à 0,3-0,4 de noirceur a fait redresser de 135 à 96° au
+        ##   milieu d'un virage, ligne reperdue et 3 s de plus à l'aveugle.
+        ## - braquage_vitesse_deg : (début, fin) en degrés de servo depuis 90 ; la vitesse cible baisse de vitesse_max à
+        ##   vitesse_virage selon le braquage DEMANDÉ, et non selon l'écart (qui faisait freiner à chaque petite
+        ##   correction en ligne droite) ; None = selon l'écart, comme avant.
+        self.gain_centre = 1.0
+        self.ecart_gain_plein_mm = 19.0
+        self.reacquisition_stricte = False
+        self.braquage_vitesse_deg = None
+        ## - vitesse_perdue_mm_s : vitesse cible quand la ligne est PERDUE (robot braqué à fond, rayon ~210 mm : à
+        ##   120 mm/s, ~70 mm/s² vers l'intérieur, peu pour la bille) ; None = vitesse_virage_mm_s, comme avant.
+        self.vitesse_perdue_mm_s = None
+        ## - vitesse_ref_gains_mm_s : gains selon la vitesse (0 = désactivé). Pure pursuit à visée qui s'allonge avec
+        ##   la vitesse (ici la visée est fixe, 217 mm : on baisse le gain) et terme de cap de Stanley (cap ≈ (de/dt) / v,
+        ##   donc kd divisé par la vitesse). kp × (v_ref / v) ** exposant_kp, kd × v_ref / v, v bornée à [v_ref / 2,
+        ##   2 v_ref]. v = v_estimee, donnée à chaque pas par le contrôleur.
+        ## - arrivee_noirceur_min : trait d'arrivée aussi reconnu quand la somme des noirceurs (bornées à [0, 1]) des 5
+        ##   sondes atteint ça avec au moins 3 sondes allumées (0 = désactivé : 5 sondes allumées seulement). Plus vite, le
+        ##   trait (18 à 20 mm) passe en 1 ou 2 lectures à 16,6 Hz ; avec des sondes bruitées, le banc hors ligne le
+        ##   ratait (1 passage sur 5 à 180 mm/s, sondes à ±12 % de bruit) et la voiture repartait.
+        self.arrivee_noirceur_min = 0.0
+        ## - garde d'oscillation : si l'écart change de côté (au-delà de ±oscillation_ecart_mm) oscillation_changements fois
+        ##   en moins de oscillation_fenetre_s, vitesse cible plafonnée à oscillation_vitesse_mm_s pendant
+        ##   oscillation_fenetre_s (0 = désactivé). Banc hors ligne, sondes très bruitées : zigzag de ~1 Hz dans les S à
+        ##   140 mm/s, proche de la fréquence propre de la bille (~1,2 Hz, modèle) : bille à 0,84 de la chute. Plus lent,
+        ##   le servo (limité selon la vitesse) suit mieux et l'oscillation s'éteint.
+        self.oscillation_vitesse_mm_s = 0.0
+        self.oscillation_ecart_mm = 8.0
+        self.oscillation_changements = 2
+        self.oscillation_fenetre_s = 1.5
+        self._t = 0.0
+        self._cote_osc = 0
+        self._changements = []
+        self._t_fin_oscillation = -1.0
+        self.vitesse_ref_gains_mm_s = 0.0
+        self.exposant_kp = 0.5
+        self.v_estimee = 0.0
 
         ## Dernier écart non nul (mm) : sert à savoir de quel côté chercher la ligne quand on la perd.
         ## Mis à jour aussi par le recul et par la fin du contournement.
@@ -200,9 +243,16 @@ class SuiviLigne:
         if self.position_analogique and gd.is_finite(e):
             e = self._position_analogique(sondes, e)
         self.estimee = False
-        if gd.is_nan(e):
+        if gd.is_nan(e) and not (self.reacquisition_stricte and self.ligne == SuiviLigne.Ligne.PERDUE):
             e = self._position_entre_sondes()
             self.estimee = not gd.is_nan(e)
+        if (self.arrivee_noirceur_min > 0.0 and gd.is_inf(e) and self._sur_le_trait(sondes)
+                and self._t_aligne >= self.aligne_avant_arrivee_s):
+            # Suivi rapide : trait d'arrivée lu avec une sonde sous son seuil (11011...) : pas un motif incohérent
+            self._n_cinq += 1
+            if self._n_cinq >= self.pas_arrivee:
+                self.arrivee = True
+            return self._derniere_sortie
         if gd.is_inf(e):
             return self._derniere_sortie              # motif incohérent : lecture ignorée
         if (not gd.is_nan(e) and self.saut_max_mm > 0.0 and gd.absf(e - self._erreur) > self.saut_max_mm
@@ -211,7 +261,7 @@ class SuiviLigne:
             return self._derniere_sortie              # saut d'un bord à l'autre : accepté seulement s'il se confirme
         self._saut_vu = False
         # Barre d'arrivée : 5 sondes alors que la voiture suivait la ligne bien centrée
-        if sondes.count(1) == 5 and self._t_aligne >= self.aligne_avant_arrivee_s:
+        if self._sur_le_trait(sondes) and self._t_aligne >= self.aligne_avant_arrivee_s:
             self._n_cinq += 1
             if self._n_cinq >= self.pas_arrivee:
                 self.arrivee = True
@@ -241,10 +291,33 @@ class SuiviLigne:
             self._t_hors_virage += dt
         if self.maintien_virage_s > 0.0 and self._t_hors_virage < self.maintien_virage_s:
             sortie = Vec2(sortie.x, gd.minf(sortie.y, self.vitesse_virage_mm_s))
+        if self.oscillation_vitesse_mm_s > 0.0 and self._oscillation(dt):
+            sortie = Vec2(sortie.x, gd.minf(sortie.y, self.oscillation_vitesse_mm_s))
         self._derniere_sortie = sortie
         self._t_aligne = (self._t_aligne + dt
                           if self.ligne == SuiviLigne.Ligne.VUE and gd.absf(self._erreur) <= 19.0 else 0.0)
         return self._derniere_sortie
+
+    def _oscillation(self, dt):
+        """Garde d'oscillation (voir oscillation_vitesse_mm_s) : vrai pendant le plafond de vitesse."""
+        self._t += dt
+        if self.ligne == SuiviLigne.Ligne.VUE and gd.absf(self._erreur) >= self.oscillation_ecart_mm:
+            cote = 1 if self._erreur > 0.0 else -1
+            if self._cote_osc != 0 and cote != self._cote_osc:
+                self._changements.append(self._t)
+            self._cote_osc = cote
+        self._changements = [t for t in self._changements if t > self._t - self.oscillation_fenetre_s]
+        if len(self._changements) >= self.oscillation_changements:
+            self._t_fin_oscillation = self._t + self.oscillation_fenetre_s
+        return self._t < self._t_fin_oscillation
+
+    def _sur_le_trait(self, sondes):
+        """5 sondes allumées ; ou (suivi rapide) au moins 3 et une somme des noirceurs d'au moins arrivee_noirceur_min."""
+        if sondes.count(1) == 5:
+            return True
+        if self.arrivee_noirceur_min <= 0.0 or self.noirceurs is None or sondes.count(1) < 3:
+            return False
+        return sum(gd.clampf(n, 0.0, 1.0) for n in self.noirceurs) >= self.arrivee_noirceur_min
 
     def _position(self, sondes):
         """Position de la ligne (mm, > 0 = à droite). NAN = aucune sonde ; INF = motif incohérent (sondes non voisines).
@@ -370,13 +443,27 @@ class SuiviLigne:
             self._erreur_prec = erreur
             self._ligne_visible_avant = True
 
-            angle = 90.0 + self.kp * erreur + self.ki * self._integrale + self.kd * self._derivee
+            gain = 1.0
+            if self.gain_centre < 1.0 and self.ecart_gain_plein_mm > 0.0:
+                gain = gd.lerpf(self.gain_centre, 1.0, gd.clampf(gd.absf(erreur) / self.ecart_gain_plein_mm, 0.0, 1.0))
+            kp, kd = self.kp, self.kd
+            if self.vitesse_ref_gains_mm_s > 0.0:
+                ref = self.vitesse_ref_gains_mm_s
+                f = ref / gd.clampf(gd.absf(self.v_estimee), ref / 2.0, ref * 2.0)
+                kp *= f ** self.exposant_kp
+                kd *= f
+            angle = 90.0 + kp * gain * erreur + self.ki * self._integrale + kd * self._derivee
 
-            # Vitesse adaptative : plus on est décentré, plus on ralentit
+            # Vitesse adaptative : plus on est décentré (ou plus on braque, suivi rapide), plus on ralentit
             ratio = gd.clampf(gd.absf(e_brut) / SuiviLigne.ERREUR_MAX_MM, 0.0, 1.0)
+            if self.braquage_vitesse_deg is not None:
+                debut, fin = self.braquage_vitesse_deg
+                ratio = gd.clampf((gd.absf(angle - 90.0) - debut) / gd.maxf(fin - debut, 1.0), 0.0, 1.0)
             cible = gd.lerpf(self.vitesse_max_mm_s, self.vitesse_virage_mm_s, ratio)
         else:
             # Ligne perdue : braquage maximal du dernier côté vu, vitesse réduite
+            if self.vitesse_perdue_mm_s is not None:
+                cible = self.vitesse_perdue_mm_s
             self.geler()
             self._ligne_visible_avant = False
             if self.cote_perte_brut:

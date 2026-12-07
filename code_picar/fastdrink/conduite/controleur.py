@@ -111,6 +111,28 @@ class Controleur:
         # maximale de rotation du servo (deg/s) en SUIVI, hors reprise douce. Journaux contournement_20261203_214121 à
         # 214800 : sauts du servo jusqu'à 80° en un pas (0,06 s), bille secouée avant et après le contournement.
         self.braquage_max_suivi_deg_s = 0.0
+        # Robot seulement, suivi rapide (7 déc. ; 0 = désactivé, comme la simulation) : en SUIVI, le servo tourne au
+        # plus vite que permet ce budget d'accélération latérale de la cuvette due au changement de cap :
+        # a = d * v / L * d(angle des roues)/dt, d = essieu_cuvette_mm. Lent quand le robot roule vite, rapide quand il
+        # a ralenti (au lieu de 60°/s toujours, qui laissait sortir la ligne à l'entrée des virages : journal
+        # ligne_20261207_184633, 0,7 s pour passer de 91 à 135°). Jamais sous braquage_max_suivi_deg_s.
+        self.acceleration_lacet_max_mm_s2 = 0.0
+        self.essieu_cuvette_mm = 137.0      # picar.glb : nœud Plaquette, 137 mm devant l'essieu arrière
+        # Robot seulement, suivi rapide (0 = désactivé) : mise en forme de la vitesse cible en SUIVI (« zero vibration »,
+        # comme contre le ballottement des liquides) : moitié de la consigne tout de suite, moitié une demi-période de
+        # la bille plus tard ; annule l'oscillation laissée par un changement de vitesse à cette fréquence. HYPOTHÈSE :
+        # fréquence propre de la bille du modèle (1,16 Hz : cuvette R140, bille R7,5), non mesurée sur la cuvette réelle.
+        self.frequence_bille_hz = 0.0
+        self._consignes = []                # (temps, vitesse cible) des pas passés, pour la mise en forme
+        self._t_consignes = 0.0
+        # Robot seulement, suivi rapide (0 = désactivé, comme la simulation) : décélération (mm/s²) en SUIVI sans
+        # obstacle sur le chemin (vitesse qui baisse à l'entrée d'un virage) ; devant un obstacle, celle du robot
+        # (deceleration_freinage_mm_s2, validée pour l'arrêt). Et vitesse maximale dès qu'un obstacle est sur le chemin :
+        # l'approche reste celle validée sur le robot (arrêt et contournement essayés à 110 mm/s, 3 déc.) même quand le
+        # suivi roule plus vite. Le banc hors ligne n'a pas d'obstacle : ces deux valeurs gardent l'arrêt tel quel.
+        self.deceleration_suivi_mm_s2 = 0.0
+        self.vitesse_approche_obstacle_mm_s = 0.0
+        self._obstacle_sur_chemin = False
 
         # ----- Modules (leurs réglages s'écrivent par ex. controleur.suivi.kp = 2.0,
         # controleur.epreuve.distance_recul_mm = 150)
@@ -249,14 +271,23 @@ class Controleur:
         if self.reprise.en_cours(self._etat == Etat.SUIVI, dt):
             cible = self.reprise.limiter_vitesse(cible)
             angle = self.reprise.limiter_angle(angle, dt)
+        elif self._etat == Etat.SUIVI and self.acceleration_lacet_max_mm_s2 > 0.0:
+            angle = self.reprise.limiter_angle(angle, dt, self.braquage_max_suivi_selon_vitesse())
         elif self._etat == Etat.SUIVI and self.braquage_max_suivi_deg_s > 0.0:
             angle = self.reprise.limiter_angle(angle, dt, self.braquage_max_suivi_deg_s)
         self.reprise.memoriser_angle(angle)
         acceleration = self.robot.deceleration_freinage_mm_s2
+        suivi_libre = self._etat == Etat.SUIVI and not self._obstacle_sur_chemin
+        if (suivi_libre or self._etat == Etat.RATTRAPAGE) and self.deceleration_suivi_mm_s2 > 0.0:
+            acceleration = self.deceleration_suivi_mm_s2
         # Changement de sens (cible * _v_mm_s < 0) : décélération de freinage, choix volontaire
         if (self.robot.acceleration_montee_mm_s2 > 0.0 and gd.absf(cible) > gd.absf(self._v_mm_s)
                 and cible * self._v_mm_s >= 0.0):
             acceleration = self.robot.acceleration_montee_mm_s2   # accélération (en avant ou en arrière)
+        if self.frequence_bille_hz > 0.0 and suivi_libre and cible >= 0.0:
+            cible = self._mettre_en_forme(cible, dt)
+        else:
+            self._consignes = []
         self._v_mm_s = gd.move_toward(self._v_mm_s, cible, acceleration * dt)
         # commande entière réellement envoyée (zone morte comprise) ; même valeur pour l'odométrie
         cmd = self._commande_envoyee()
@@ -274,6 +305,26 @@ class Controleur:
             self._braquage_moyen = gd.lerpf(self._braquage_moyen, angle_servo - 90.0,
                                             gd.minf(1.0, dt / self.LISSAGE_BRAQUAGE_S))
         return (int(gd.roundf(cmd)), angle_servo)
+
+    def _mettre_en_forme(self, cible, dt):
+        """Mise en forme « zero vibration » : moyenne de la consigne actuelle et de celle d'il y a une demi-période de
+        la bille (au début, la plus ancienne connue). Freiner reste immédiat de moitié, puis complet."""
+        self._t_consignes += dt
+        self._consignes.append((self._t_consignes, cible))
+        demi = 0.5 / self.frequence_bille_hz
+        while len(self._consignes) > 1 and self._consignes[1][0] <= self._t_consignes - demi:
+            self._consignes.pop(0)
+        # Banc hors ligne : freinage laissé immédiat (mise en forme des montées seules) -> bille jusqu'à 0,81 sous fort
+        # bruit ; mise en forme symétrique -> 0,45. Freiner d'un coup avant un virage excite la bille.
+        return 0.5 * cible + 0.5 * self._consignes[0][1]
+
+    def braquage_max_suivi_selon_vitesse(self):
+        """Suivi rapide : vitesse maximale du servo (deg/s) pour acceleration_lacet_max_mm_s2 à la vitesse estimée
+        (au moins braquage_max_suivi_deg_s ; vitesse comptée au moins 20 mm/s)."""
+        v = gd.maxf(gd.absf(self.odo.v_estimee), 20.0)
+        roues_rad_s = self.acceleration_lacet_max_mm_s2 * self.robot.empattement_mm / (self.essieu_cuvette_mm * v)
+        servo = self.robot.roues_vers_servo(gd.rad_to_deg(roues_rad_s))
+        return gd.maxf(servo, self.braquage_max_suivi_deg_s)
 
     def _commande_envoyee(self):
         """Commande que le véhicule reçoit (entière : il fait int(round(cmd))). Modèle réel : arrondie ici, avant
@@ -310,6 +361,7 @@ class Controleur:
 
     def _etat_suivi(self, sondes, d_mm, dt):
         """Suivi de ligne, avec arrêt (ou contournement) devant un obstacle situé sur le chemin."""
+        self.suivi.v_estimee = self.odo.v_estimee
         r = self.suivi.calculer(sondes, dt)
         if (self.suivi.ligne == constantes.Ligne.PERDUE and self.suivi.temps_sans_ligne() > self.retrouver.apres_s
                 and self.memoire.ligne):
@@ -349,6 +401,9 @@ class Controleur:
                       and self.suivi.temps_sans_ligne() >= self.hors_ligne_apres_s)
         portee = self.portee_hors_ligne_mm if hors_ligne else self._portee_utile_mm()
         d_chemin = d_mm if d_mm >= 0.0 and d_mm <= portee else -1.0
+        self._obstacle_sur_chemin = d_chemin >= 0.0 or self.arret.arrete or self.arret.en_recul
+        if d_chemin >= 0.0 and self.vitesse_approche_obstacle_mm_s > 0.0:
+            cible = gd.minf(cible, self.vitesse_approche_obstacle_mm_s)
         if d_chemin >= 0.0:
             cible = self.arret.limiter(d_chemin, cible, self.epreuve.distance_arret_mm,
                                        self.odo.distance_glissement_mm())
@@ -529,7 +584,7 @@ class Controleur:
         if e != self._etat and self._etat in self.ETATS_HORS_LIGNE:
             self._sens_a_surveiller_mm = self.surveillance_contresens_mm   # seules ces manœuvres peuvent retourner la voiture
         if e == Etat.SUIVI and self._etat in self.ETATS_MANOEUVRE:
-            self.reprise.demarrer()
+            self.reprise.demarrer(self._etat == Etat.RATTRAPAGE)
         self._etat = e
         self._t_etat = 0.0
         self._t_urgence = 0.0

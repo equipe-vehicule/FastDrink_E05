@@ -1,0 +1,191 @@
+"""Tests du suivi rapide du robot (7 déc. ; conduire.py, SUIVI_RAPIDE ; --suivi-reactif revient au suivi d'avant).
+
+Les valeurs viennent du banc hors ligne analyse/banc_suivi.py (HYPOTHÈSES à valider sur le robot). Ici : qu'elles
+soient appliquées, qu'un réglage d'essai garde la priorité, que l'obstacle garde l'approche validée, et le
+comportement de chaque mécanisme. Le virage en boucle fermée reprend le monde simple de test_suivi_doux.py.
+"""
+import math
+import os
+import sys
+
+import pytest
+
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
+
+import conduire  # noqa: E402
+from fastdrink import config  # noqa: E402
+from fastdrink.conduite.constantes import Ligne  # noqa: E402
+
+from test_suivi_doux import distance_piste, DEMI_BANDE_MM  # noqa: E402
+
+
+def controleur(*options, mode="ligne"):
+    c = conduire.controleur_robot(conduire.lire_arguments([mode, *options]))
+    c.suivi.seuil_paire_entre_sondes = config.SEUIL_PAIRE_ENTRE_SONDES     # comme boucle.py
+    c.suivi.position_analogique = config.POSITION_ANALOGIQUE
+    return c
+
+
+def pas(c, sondes, noirceurs, n=1, distance_cm=-1.0, dt=0.06):
+    c.suivi.noirceurs = noirceurs
+    r = None
+    for _ in range(n):
+        r = c.calculer(sondes, distance_cm, dt, True)
+    return r
+
+
+CENTRE = [0.0, 0.1, 1.0, 0.1, 0.0]
+
+
+def test_reglages_par_defaut_et_retour_au_suivi_reactif():
+    c = controleur()
+    for cle, v in conduire.SUIVI_RAPIDE_REGLAGES.items():
+        module, _, nom = cle.partition(":")
+        assert getattr(getattr(c, module), nom) == v, cle
+    assert c.suivi.zone_morte_mm == 0.0 and c.suivi.reacquisition_stricte
+    assert c.acceleration_lacet_max_mm_s2 == conduire.SUIVI_RAPIDE_ACC_LACET_MM_S2
+    assert c.frequence_bille_hz == conduire.SUIVI_RAPIDE_FREQUENCE_BILLE_HZ
+    assert c.rattrapage.cap_max_deg == conduire.SUIVI_RAPIDE_CAP_RATTRAPAGE_DEG
+    r = controleur("--suivi-reactif")
+    assert r.suivi.vitesse_max_mm_s == conduire.REGLAGES_ROBOT["suivi:vitesse_max_mm_s"]
+    assert r.suivi.zone_morte_mm == conduire.SUIVI_REACTIF_ZONE_MORTE_MM
+    assert r.acceleration_lacet_max_mm_s2 == 0.0 and r.frequence_bille_hz == 0.0
+    assert r.rattrapage.cap_max_deg == 0.0 and not r.suivi.reacquisition_stricte
+    for opt in ("--suivi-lent", "--suivi-ancien"):
+        assert controleur(opt).frequence_bille_hz == 0.0
+
+
+def test_reglage_d_essai_garde_la_priorite():
+    assert controleur("--vitesse-max", "150").suivi.vitesse_max_mm_s == 150.0
+    assert controleur("--reglage", "suivi:kp=1.7").suivi.kp == 1.7
+    c = controleur("--reglage", "rattrapage:apres_s=3")
+    assert c.rattrapage.apres_s == 3.0 and c.suivi.kp == conduire.SUIVI_RAPIDE_REGLAGES["suivi:kp"]
+
+
+def test_servo_plus_rapide_quand_le_robot_ralentit():
+    c = controleur()
+    c.odo.v_estimee = 190.0
+    vite = c.braquage_max_suivi_selon_vitesse()
+    c.odo.v_estimee = 50.0
+    lent = c.braquage_max_suivi_selon_vitesse()
+    assert lent > 3.0 * vite and vite >= c.braquage_max_suivi_deg_s
+    # budget : d * v / L * vitesse des roues = acceleration_lacet_max_mm_s2
+    roues = math.radians(c.robot.servo_vers_roues_deg(vite))
+    assert 190.0 * c.essieu_cuvette_mm / c.robot.empattement_mm * roues == pytest.approx(
+        c.acceleration_lacet_max_mm_s2, rel=1e-6)
+
+
+def test_pas_de_zone_morte_et_gain_plus_bas():
+    c = controleur()
+    c.braquage_max_suivi_deg_s = c.acceleration_lacet_max_mm_s2 = 0.0     # demande du suivi seule
+    angle = pas(c, [0, 0, 1, 0, 0], [0.0, 0.0, 1.0, 0.15, 0.0], 30)[1]   # ~2,5 mm à droite
+    assert 90 < angle <= 95                                               # corrigé, doucement
+    assert pas(controleur("--suivi-reactif"), [0, 0, 1, 0, 0], [0.0, 0.0, 1.0, 0.15, 0.0], 30)[1] == 90
+
+
+def test_reacquisition_stricte_ignore_le_gris_quand_la_ligne_est_perdue():
+    c = controleur()
+    pas(c, [0, 0, 1, 0, 0], CENTRE, 10)
+    pas(c, [0, 0, 0, 0, 1], [0.0, 0.0, 0.0, 0.2, 1.0], 3)          # ligne au bord droit
+    pas(c, [0, 0, 0, 0, 0], [0.0] * 5, 6)                          # perdue
+    assert c.suivi.ligne == Ligne.PERDUE
+    pas(c, [0, 0, 0, 0, 0], [0.0, 0.0, 0.0, 0.35, 0.3], 1)         # gris (journal 7 déc., 16,5 s)
+    assert c.suivi.ligne == Ligne.PERDUE
+    r = controleur("--suivi-reactif")
+    pas(r, [0, 0, 1, 0, 0], CENTRE, 10)
+    pas(r, [0, 0, 0, 0, 1], [0.0, 0.0, 0.0, 0.2, 1.0], 3)
+    pas(r, [0, 0, 0, 0, 0], [0.0] * 5, 6)
+    pas(r, [0, 0, 0, 0, 0], [0.0, 0.0, 0.0, 0.35, 0.3], 1)
+    assert r.suivi.nom_ligne() == "ESTIMEE"
+
+
+def test_trait_d_arrivee_avec_une_sonde_sous_son_seuil():
+    for options, attendu in (((), "ARRIVEE"), (("--suivi-reactif",), "SUIVI")):
+        c = controleur(*options)
+        pas(c, [0, 0, 1, 0, 0], CENTRE, 20)                         # bien centrée depuis 1,2 s
+        pas(c, [1, 1, 0, 1, 1], [1.0, 0.9, 0.45, 0.9, 1.0], 2)      # trait, sonde du centre à 0,45
+        pas(c, [0, 0, 0, 0, 0], [0.0] * 5, 3)
+        assert c.etat_court() == attendu
+
+
+def test_mise_en_forme_de_la_vitesse():
+    c = controleur()
+    c.suivi.vitesse_max_mm_s = 200.0
+    vitesses = []
+    for _ in range(60):
+        pas(c, [0, 0, 1, 0, 0], CENTRE)
+        vitesses.append(c._v_mm_s)
+    assert vitesses[-1] == pytest.approx(200.0, abs=1.0)
+    assert c._mettre_en_forme(0.0, 0.06) == pytest.approx(100.0, abs=1.0)  # moitié tout de suite, moitié plus tard
+
+
+def test_garde_d_oscillation():
+    c = controleur()
+    s = c.suivi
+    for k in range(3):                                              # la ligne passe d'un bord à l'autre
+        pas(c, [0, 0, 1, 1, 0], [0.0, 0.0, 1.0, 1.0, 0.1], 4)
+        pas(c, [0, 1, 1, 0, 0], [0.1, 1.0, 1.0, 0.0, 0.0], 4)
+    assert s.calculer([0, 0, 1, 0, 0], 0.06).y <= s.oscillation_vitesse_mm_s
+
+
+def test_obstacle_garde_l_approche_validee():
+    c = controleur(mode="arret")
+    c.suivi.noirceurs = CENTRE
+    for _ in range(80):                                             # lancé à pleine vitesse, rien devant
+        c.calculer([0, 0, 1, 0, 0], -1.0, 0.06, True)
+    assert c._v_mm_s > 150.0
+    for _ in range(20):                                             # obstacle à 60 cm
+        c.calculer([0, 0, 1, 0, 0], 60.0, 0.06, True)
+    assert c._v_mm_s <= conduire.SUIVI_RAPIDE_APPROCHE_OBSTACLE_MM_S + 1.0
+    assert c.frequence_bille_hz > 0.0 and c._consignes == []        # pas de mise en forme devant l'obstacle
+
+
+def test_rattrapage_des_que_la_voiture_a_trop_tourne():
+    c = controleur()
+    pas(c, [0, 0, 1, 0, 0], CENTRE, 30)
+    pas(c, [0, 0, 0, 0, 1], [0.0, 0.0, 0.0, 0.2, 1.0], 3)
+    c.suivi.noirceurs = [0.0] * 5
+    t = 0.0
+    while c.etat_court() == "SUIVI" and t < 10.0:
+        c.calculer([0, 0, 0, 0, 0], -1.0, 0.06, True)
+        t += 0.06
+    assert c.etat_court() == "RATTRAPAGE"
+    assert t < c.rattrapage.apres_s                                 # avant le délai : par l'angle
+    assert abs(math.degrees(c.odo.cap_global)) >= c.rattrapage.cap_max_deg - 10.0
+
+
+def test_reprise_courte_seulement_apres_un_rattrapage():
+    c = controleur()
+    c.reprise.demarrer(apres_rattrapage=True)
+    assert c.reprise._t == conduire.SUIVI_RAPIDE_REPRISE_RATTRAPAGE[0]
+    assert c.reprise.limiter_vitesse(500.0) == conduire.SUIVI_RAPIDE_REPRISE_RATTRAPAGE[1]
+    c.reprise.demarrer()                                            # après un contournement : validée le 2-3 déc.
+    assert c.reprise._t == c.reprise.duree_s == 3.0
+    assert c.reprise.limiter_vitesse(500.0) == c.reprise.vitesse_max_mm_s == 60.0
+
+
+@pytest.mark.parametrize("cote", [1, -1])
+def test_virage_r120_en_boucle_fermee(cote):
+    """Rayon minimal du guide : 120 mm. Suivi rapide : sorti du virage sur la droite qui suit, servo sans saut."""
+    c = controleur()
+    r = c.robot
+    dt = 1.0 / r.frequence_controle_hz
+    precedent, t = 90, 0.0
+    while t < 14.0:
+        o = c.odo
+        x, y, cap = o.x_global, o.y_global, o.cap_global
+        noir = []
+        for p in (-38.0, -19.0, 0.0, 19.0, 38.0):
+            sx = x + r.distance_sondes_mm * math.sin(cap) + p * math.cos(cap)
+            sy = y + r.distance_sondes_mm * math.cos(cap) - p * math.sin(cap)
+            d = abs(distance_piste(sx, sy, 120.0, cote))
+            noir.append(min(max((DEMI_BANDE_MM + 9.5 - d) / 19.0, 0.0), 1.0))
+        c.suivi.noirceurs = noir
+        _, angle = c.calculer([1 if n >= 0.5 else 0 for n in noir], -1.0, dt, True)
+        if c.etat_court() == "SUIVI":
+            assert abs(angle - precedent) <= 46                     # au pire la butée, jamais d'aller-retour en un pas
+        precedent = angle
+        t += dt
+        if x * cote > 420.0:
+            break
+    assert x * cote > 420.0 and abs(y - 520.0) < 60.0

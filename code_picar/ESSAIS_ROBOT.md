@@ -1556,7 +1556,54 @@ python3 conduire.py contournement --d-arret 100
 (la zone morte plus petite peut les ramener) ; vitesse en yo-yo et bille à l'entrée des virages (seuil à 19 mm) ;
 virages serrés pris sans rattrapage.
 
-## Quoi rapporter après chaque essai
+### Suivi rapide (7 déc., à valider sur le robot)
+
+**Constat** (journal `ligne_20261207_184633`, suivi doux du 3 déc.) : en ligne droite, la ligne va de la sonde 1 à la
+sonde 3 toutes les ~2 s (zone morte de 8 mm + filtre + servo à 60°/s : la correction arrive trop tard) ; le maintien
+de vitesse freine à chaque fois, d'où **49 % du temps à vitesse de virage en ligne droite** (50 % dans `222055`). Au
+virage à droite (13,7 s), le servo met 0,7 s pour aller de 91 à 135° : la ligne sort des sondes, 6,5 s à l'aveugle ;
+à 16,5 s, une estimation sur des valeurs grises (0,3-0,4) fait redresser de 135 à 96° et reperdre la ligne.
+
+**Méthode** : banc HORS LIGNE `analyse/banc_suivi.py` (contrôleur du robot tel quel ; vraie piste des fichiers Godot ;
+voiture, servo, moteur, sondes bruitées et modèle de bille de la simulation ; 5 robots différents du modèle :
+servo 220 à 450°/s, moteur 0,05 à 0,15 s, vitesse ±10 %, bruit ×1 à ×2). Modèle de bille confronté aux essais réels
+(`analyse/bille_journaux.py`, 36 journaux dont l'issue est connue) : il classe bien les réglages (220 mm/s : 0,68-0,90 ;
+meilleurs essais du 3 déc. au soir : 0,32-0,34), sans prédire une chute à coup sûr (chutes réelles dès 0,42). Recherches
+aléatoires (`analyse/recherche_suivi.py`, 4 séries, ~460 réglages), méthodes de la littérature (pure pursuit régulé,
+terme de cap de Stanley, mise en forme « zero vibration » contre le ballottement). Variantes : `analyse/variantes_suivi.py`.
+
+**Changements** (robot seulement, `conduire.py`, `SUIVI_RAPIDE` ; simulation inchangée) :
+
+| Mécanisme | Avant | Suivi rapide | Gain sur le banc |
+|---|---|---|---|
+| Vitesse du servo en suivi | 60°/s toujours | selon la vitesse : budget de 250 mm/s² d'accélération de la cuvette (lent à 190 mm/s, rapide à 50) | virage pris sans perdre la ligne ; rattrapages R120 1,4 -> 1,0 |
+| Écart au centre | zone morte 4 mm, kp 1,8 | pas de zone morte, kp 1,25, kd 0,07, filtre 0,06 s | plus de zigzag d'une sonde à l'autre |
+| Ligne perdue puis grise | estimée (ESTIMEE) | revue seulement par une sonde 0/1 | plus de redressement en plein virage |
+| Vitesses | 110 / 60, maintien 0,8 s | 190 / 50, sans maintien ; 70 ligne perdue | -30 % de temps |
+| Changements de vitesse | rampes | mis en forme à 0,9 Hz (moitié tout de suite, moitié 0,55 s après), freinage 200 mm/s² en suivi et rattrapage | bille 0,45 -> 0,40 ; sans : 0,79 |
+| Zigzag ~1 Hz (résonance de la bille) | - | vitesse plafonnée à 100 mm/s 1,5 s | bille 0,84 -> 0,43 (sondes bruitées) |
+| Rattrapage | après 4,5 s sans ligne | aussi dès 75° de rotation sans ligne (la ligne revient toujours avant 65°) | -1 s par demi-tour |
+| Reprise après un rattrapage | 3 s à 60 mm/s | 1 s à 80 mm/s (après un contournement : inchangée) | -3 % |
+| Trait d'arrivée | 5 sondes allumées | aussi 3 sondes ou plus et noirceurs ≥ 3,5 (une sonde sous son seuil) | sondes bruitées : 6/8 -> 8/8 |
+| Obstacle sur le chemin | - | vitesse plafonnée à 110 mm/s, freinage 300, pas de mise en forme | arrêt et contournement comme validés le 3 déc. |
+
+**Résultats du banc** (5 robots perturbés par piste) : parcours fourni 99,2 -> 66,5 s ; R120 50,4 -> 36,5 s ; ligne
+droite 18,2 -> 11,2 s ; pire marge de la bille 0,45 -> 0,40 ; sondes très bruitées : 10/10 passages finis (5/10 avant).
+Boucle à 25 ou 33 Hz : pas de gain de temps mesurable, bille un peu plus calme (non changé).
+
+**À faire sur le robot (dans cet ordre, 3 essais chacun, noter bille, temps, rattrapages)** :
+
+1. `python3 verifier_materiel.py etalonner`, puis piste avec virages : `python3 conduire.py ligne` (suivi rapide) et
+   `python3 conduire.py ligne --suivi-reactif` (référence). Comparer temps et bille.
+2. Si la bille tombe ou frôle le bord : `--vitesse-max 160`, puis `150`, puis `130`. Si la voiture zigzague en ligne
+   droite : `--reglage suivi:kp=1.1`. Si elle sort des virages : `--reglage suivi:vitesse_virage_mm_s=45`.
+3. Cercle de 120 mm : `python3 conduire.py ligne --duree 60`.
+4. Arrêt et contournement (ne doivent pas changer) : `python3 conduire.py arret --d-arret 100`, puis
+   `python3 conduire.py contournement --d-arret 100 --d-recul 150`.
+5. Sur le PC, rejouer les journaux dans le modèle de bille : `python analyse/bille_journaux.py <dossier des journaux>`
+   (ajouter l'issue des essais dans `ISSUES`).
+
+# Quoi rapporter après chaque essai
 
 - La commande exacte, la ligne « Fin : … » (ou le message d'erreur) et le fichier `journaux/<mode>_<date>.csv`.
 - Ce qui a été vu : ligne tenue ou perdue (où), oscillations, bille tombée, boîte touchée.

@@ -64,6 +64,14 @@ class Rattrapage:
         self.garder_cote = False
         self.recul_apres_ligne_mm = 0.0
 
+        ## Robot seulement, suivi rapide (7 déc. ; 0 = désactivé, comme la simulation) : on recule aussi dès que la voiture
+        ## a tourné de ça (deg, cap de l'odométrie) depuis la dernière ligne vue, sans attendre apres_s. Banc hors ligne
+        ## (analyse/banc_suivi.py, virages de 120 mm et demi-tours de 170 mm) : la ligne revient toujours avant 65 deg de
+        ## rotation quand elle peut revenir en avançant ; au-delà, c'est un demi-tour plus serré que la voiture.
+        ## HYPOTHÈSE : marge pour l'erreur de l'odométrie (rayon réel, vitesse), à vérifier sur le robot.
+        self.cap_max_deg = 0.0
+        self._cap_ligne_vue = 0.0
+
         self.termine = False                 # ligne revue et voiture arrêtée : le suivi peut reprendre
 
         self._odo = odo
@@ -94,6 +102,7 @@ class Rattrapage:
     def observer(self, dt):
         """À appeler à chaque pas du suivi."""
         if self._suivi.ligne == SuiviLigne.Ligne.VUE:
+            self._cap_ligne_vue = self._odo.cap_global
             self._ligne_suivie = True
             self._t_ligne_vue += dt
             self._duree_derniere_vue = self._t_ligne_vue
@@ -110,7 +119,9 @@ class Rattrapage:
         """Que faire de la ligne perdue : rien (pas encore), rattraper en marche arrière, ou s'arrêter :
         FIN_LIGNE (bout de ruban : arrêt normal,
         HYPOTHÈSE) ou ARRETER (tentatives épuisées : échec)."""
-        if not (self.actif and self.ligne_perdue() and self._suivi.temps_sans_ligne() >= self.apres_s):
+        tourne = (self.cap_max_deg > 0.0
+                  and gd.absf(gd.rad_to_deg(self._odo.cap_global - self._cap_ligne_vue)) >= self.cap_max_deg)
+        if not (self.actif and self.ligne_perdue() and (self._suivi.temps_sans_ligne() >= self.apres_s or tourne)):
             return Rattrapage.Reaction.AUCUNE
         fin_de_ligne = (gd.absf(self._suivi.position_avant_perte()) <= self.fin_ligne_ecart_mm
                         and self._duree_derniere_vue >= self.fin_ligne_vue_s)

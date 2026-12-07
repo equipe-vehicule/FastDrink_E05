@@ -209,6 +209,45 @@ SUIVI_REACTIF = True
 SUIVI_REACTIF_ZONE_MORTE_MM = 4.0
 # 19 mm = valeur par défaut de SuiviLigne (simulation) : ralentir seulement quand la ligne est sous une sonde latérale.
 SUIVI_REACTIF_SEUIL_MAINTIEN_MM = 19.0
+# Suivi rapide (7 déc. : plus vite, bille stable, trajectoire efficace). Réglages trouvés sur le banc
+# HORS LIGNE analyse/banc_suivi.py (contrôleur du robot, piste du parcours fourni et piste R120 de Godot, modèle de
+# bille de la simulation, 5 robots différents du modèle : servo 220 à 450°/s, moteur 0,05 à 0,15 s, vitesse ±10 %,
+# bruit des sondes ×1 à ×2), par recherches aléatoires (analyse/recherche_suivi.py) : voir VALIDATION_SUIVI_RAPIDE
+# ci-dessous. Méthodes (journal
+# ligne_20261207_184633 et recherche web : pure pursuit régulé, terme de cap de Stanley, mise en forme « zero
+# vibration » contre le ballottement) : servo limité selon la vitesse (budget d'accélération de la cuvette) au lieu de
+# 60°/s, pas de zone morte (gain plus bas), réacquisition stricte, vitesse mise en forme à la fréquence de la bille,
+# rattrapage dès 75° de rotation sans ligne, reprise courte après un rattrapage, trait d'arrivée lu même avec une sonde
+# sous son seuil. Devant un obstacle, vitesse et freinage restent ceux validés (110 mm/s, 300 mm/s²).
+# VALIDATION_SUIVI_RAPIDE (banc hors ligne, 7 déc., 5 robots perturbés par piste ; marge de bille du modèle, relative) :
+#   parcours fourni : 99,2 -> 66,5 s, bille max 0,45 -> 0,40, 2 rattrapages ;
+#   piste R120      : 50,4 -> 36,5 s, bille max 0,45 -> 0,40, rattrapages 1,4 -> 1,0 ;
+#   ligne droite    : 18,2 -> 11,2 s, bille 0,15 (départ) ;
+#   sondes très bruitées (±14 %, gains ±20 %) : suivi du 7 déc. 5/10 passages finis, suivi rapide 10/10, bille 0,45.
+# Repères : rejeu des commandes réelles dans le même modèle (analyse/bille_journaux.py) : chutes réelles à 0,42-0,90,
+# billes gardées à 0,32-0,70 (meilleurs essais du 3 déc. au soir : 0,32-0,34).
+# TOUTES CES VALEURS SONT DES HYPOTHÈSES du banc : à valider sur le robot (bille, ESSAIS_ROBOT.md).
+# --suivi-reactif revient au suivi du 7 déc. après-midi (zone morte 4 mm), --suivi-lent à celui du 3 déc.
+SUIVI_RAPIDE = True
+SUIVI_RAPIDE_REGLAGES = {               # "module:clé" de --reglage : un --reglage ou le fichier du robot l'emporte
+    "suivi:vitesse_max_mm_s": 190.0,
+    "suivi:vitesse_virage_mm_s": 50.0,
+    "suivi:kp": 1.25,
+    "suivi:kd": 0.07,
+    "suivi:maintien_virage_s": 0.0,
+    "rattrapage:apres_s": 4.5,
+    "robot:acceleration_montee_mm_s2": 100.0,
+}
+SUIVI_RAPIDE_TAU_ERREUR_S = 0.06      # passe-bas sur l'écart (0,1 en suivi doux)
+SUIVI_RAPIDE_ACC_LACET_MM_S2 = 250.0  # budget d'accélération de la cuvette pour la vitesse du servo (Controleur)
+SUIVI_RAPIDE_FREINAGE_MM_S2 = 200.0   # décélération en SUIVI sans obstacle et en RATTRAPAGE (300 devant un obstacle)
+SUIVI_RAPIDE_VITESSE_PERDUE_MM_S = 70.0
+SUIVI_RAPIDE_FREQUENCE_BILLE_HZ = 0.9  # mise en forme de la vitesse (modèle : 1,16 Hz ; 0,9 meilleur et plus robuste)
+SUIVI_RAPIDE_CAP_RATTRAPAGE_DEG = 75.0  # banc : la ligne revient toujours avant 65° quand elle peut revenir
+SUIVI_RAPIDE_REPRISE_RATTRAPAGE = (1.0, 80.0)   # (s, mm/s) après un rattrapage ; 3 s à 60 après un contournement
+SUIVI_RAPIDE_ARRIVEE_NOIRCEUR = 3.5
+SUIVI_RAPIDE_OSCILLATION_MM_S = 100.0   # garde d'oscillation (SuiviLigne) : vitesse plafonnée si zigzag ~1 Hz
+SUIVI_RAPIDE_APPROCHE_OBSTACLE_MM_S = 110.0     # vitesse validée de l'arrêt et du contournement (3 déc.)
 COMMANDE_ROUES_LEVEES = 30     # commande basse, comme VITESSE_DEFAUT de mesures/commun.py (choix de prudence)
 # Réglages propres au vrai robot, appliqués par-dessus reglages_algorithmes.json (commun avec la simulation, non modifié).
 FICHIER_REGLAGES_ROBOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "reglages_robot_reel.json")
@@ -268,6 +307,8 @@ def lire_arguments(argv=None):
                          "limite de vitesse du servo ; kd du JSON)")
     ap.add_argument("--suivi-lent", action="store_true",
                     help="suivi doux du 3 déc. (zone morte 8 mm, maintien de vitesse dès 12 mm d'écart)")
+    ap.add_argument("--suivi-reactif", action="store_true",
+                    help="suivi du 7 déc. après-midi, sans le suivi rapide (110 mm/s, zone morte 4 mm, servo à 60°/s)")
     ap.add_argument("--sans-seuil-maintien", action="store_true",
                     help="maintien de vitesse en virage déclenché à 19 mm d'écart (avant le 3 déc. au matin)")
     ap.add_argument("--sans-verrou-arret", action="store_true",
@@ -375,6 +416,8 @@ def controleur_robot(args, essai=None):
             c.suivi.zone_morte_mm = SUIVI_REACTIF_ZONE_MORTE_MM
             if not args.sans_seuil_maintien:
                 c.suivi.seuil_maintien_virage_mm = SUIVI_REACTIF_SEUIL_MAINTIEN_MM
+            if SUIVI_RAPIDE and not args.suivi_reactif:
+                regler_suivi_rapide(c, essai)
     if not args.sans_croisement:
         c.fluide.croisement_deg = CROISEMENT_DEG
         c.fluide.croisement_max_mm = CROISEMENT_MAX_MM
@@ -412,6 +455,29 @@ def regler_suivi_doux(c, args):
     c.braquage_max_suivi_deg_s = SUIVI_DOUX_SERVO_DEG_S
     if not any(r.startswith("suivi:kd=") for r in args.reglage):
         c.suivi.kd = SUIVI_DOUX_KD
+
+
+def regler_suivi_rapide(c, essai):
+    """Suivi rapide du robot (voir SUIVI_RAPIDE). Un réglage donné par --reglage, --vitesse-max ou le fichier du robot
+    (valeur différente de REGLAGES_ROBOT) garde la priorité sur SUIVI_RAPIDE_REGLAGES."""
+    for cle, v in SUIVI_RAPIDE_REGLAGES.items():
+        if cle in essai and essai[cle] != REGLAGES_ROBOT.get(cle):
+            continue                                   # réglage d'essai explicite
+        module, _, nom = cle.partition(":")
+        setattr(getattr(c, module), nom, v)
+    s = c.suivi
+    s.zone_morte_mm = 0.0
+    s.constante_erreur_s = SUIVI_RAPIDE_TAU_ERREUR_S
+    s.reacquisition_stricte = True
+    s.vitesse_perdue_mm_s = SUIVI_RAPIDE_VITESSE_PERDUE_MM_S
+    s.arrivee_noirceur_min = SUIVI_RAPIDE_ARRIVEE_NOIRCEUR
+    s.oscillation_vitesse_mm_s = SUIVI_RAPIDE_OSCILLATION_MM_S
+    c.acceleration_lacet_max_mm_s2 = SUIVI_RAPIDE_ACC_LACET_MM_S2
+    c.deceleration_suivi_mm_s2 = SUIVI_RAPIDE_FREINAGE_MM_S2
+    c.frequence_bille_hz = SUIVI_RAPIDE_FREQUENCE_BILLE_HZ
+    c.vitesse_approche_obstacle_mm_s = SUIVI_RAPIDE_APPROCHE_OBSTACLE_MM_S
+    c.rattrapage.cap_max_deg = SUIVI_RAPIDE_CAP_RATTRAPAGE_DEG
+    c.reprise.duree_apres_rattrapage_s, c.reprise.vitesse_apres_rattrapage_mm_s = SUIVI_RAPIDE_REPRISE_RATTRAPAGE
 
 
 def regler_court(c, args):

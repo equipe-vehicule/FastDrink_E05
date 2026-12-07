@@ -265,15 +265,40 @@ def test_rattrapage_selon_l_angle_tourne_sans_ligne():
     perdre_a_droite(c)
     cap_vue = c.rattrapage._cap_vue
     aucune = c.rattrapage.reaction()
-    c.odo.cap = cap_vue + math.radians(100.0)                           # virage normal : rien
+    c.odo.cap_global = cap_vue + math.radians(100.0)                    # virage normal : rien
     assert c.rattrapage.reaction() == aucune
-    c.odo.cap = cap_vue + math.radians(141.0)                           # trop tourné : rattrapage
+    c.odo.cap_global = cap_vue + math.radians(141.0)                    # trop tourné : rattrapage
     assert c.rattrapage.reaction() == c.rattrapage.Reaction.RATTRAPER
     a = controleur("--rattrapage-cap", "0")                             # temps seul, comme avant
     assert a.rattrapage.apres_s == 4.5
     perdre_a_droite(a)
-    a.odo.cap = a.rattrapage._cap_vue + math.radians(141.0)
+    a.odo.cap_global = a.rattrapage._cap_vue + math.radians(141.0)
     assert a.rattrapage.reaction() == aucune
+
+
+def test_rattrapage_quand_la_voiture_tourne_vraiment_sans_ligne():
+    """Journal ligne_20261207_232018 : 203° tournés sans ligne en suivi, aucun rattrapage (odo.cap fixe en suivi)."""
+    c = controleur()
+    perdre_a_droite(c)
+    for _ in range(200):                                                # 12 s au plus, à 140° avant les 8,5 s
+        pas(c, [0, 0, 0, 0, 0], [0.0] * 5)
+        if not c.nom_etat().startswith("SUIVI"):
+            break
+    assert c.nom_etat().startswith("RATTRAPAGE")
+    assert abs(c.odo.cap_global - c.rattrapage._cap_vue) >= math.radians(140.0)
+
+
+def test_barre_d_arrivee_abordee_de_biais():
+    """Journal ligne_20261207_232018, 29,93 à 30,05 s (noirceurs tirées des valeurs analogiques, fond 115 et ruban 15 :
+    HYPOTHÈSE, étalonnage non journalisé) : ligne centrée, 11100 un pas (écart -19,8 mm, au-delà de 19), puis 11111 un
+    seul pas = ARRIVEE ; sans tolérance, la barre était ratée."""
+    biais, barre = [0.70, 0.48, 0.62, -0.04, -0.23], [0.99, 0.94, 0.91, 0.93, 0.59]
+    for options, n_biais, attendu in (((), 1, "ARRIVEE"), (("--arrivee-pas", "0"), 1, "SUIVI"), ((), 2, "SUIVI")):
+        c = controleur(*options)
+        pas(c, [0, 0, 1, 0, 0], CENTRE, 20)
+        pas(c, [1, 1, 1, 0, 0], biais, n_biais)
+        pas(c, [1, 1, 1, 1, 1], barre)
+        assert c.nom_etat().startswith(attendu), (options, n_biais)
 
 
 def test_servo_plus_rapide_quand_la_ligne_arrive_au_bord():

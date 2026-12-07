@@ -177,6 +177,10 @@ CAP_SORTIE_MAX_DEG = 25.0
 # Cap gardé quand 4 sondes voisines voient la barre d'arrivée (3 déc., journal contournement_20261203_043643 : barre
 # abordée de biais, sondes 11110, coup de volant de 26° et bille projetée vers l'avant ; décision de Mehdi).
 CAP_SUR_QUATRE_SONDES = True
+# Pas décentrés tolérés juste avant la barre d'arrivée (7 déc., soir, accord de Mehdi ; journal ligne_20261207_232018 à
+# 200 mm/s : 11100 un pas, puis 11111 un seul pas ignoré, barre ratée). 1 = un pas (0,06 s), plus petite valeur qui
+# couvre ce journal (HYPOTHÈSE) ; --arrivee-pas 0 = comme avant.
+ARRIVEE_PAS_TOLERES = 1
 # Arrêt gardé après le recul de dépassement (3 déc., journaux contournement_20261203_044425, 044531, 044630 : faux
 # écho à ~23 cm à chaque fin de recul, le robot repartait en avant ; décision de Mehdi).
 VERROU_ARRET_APRES_RECUL = True
@@ -293,6 +297,8 @@ def lire_arguments(argv=None):
                     help="espace voulu entre le flanc de la voiture et la boîte, en plus de 10 mm de tolérance de "
                          "centrage (mm ; défaut %.0f ; plus petit = passe plus près)"
                          % REGLAGES_ROBOT["fluide:marge_laterale_mm"])
+    ap.add_argument("--arrivee-pas", type=int, default=None,
+                    help="pas décentrés tolérés juste avant la barre d'arrivée (défaut ARRIVEE_PAS_TOLERES ; 0 = comme avant)")
     ap.add_argument("--sans-cap-quatre-sondes", action="store_true",
                     help="suivi qui braque sur 4 sondes allumées (barre d'arrivée de biais ; avant le 3 déc.)")
     ap.add_argument("--suivi-ancien", action="store_true",
@@ -382,6 +388,7 @@ def controleur_robot(args):
     arriere = (None, None) if args.table_avant_seule else (TABLE_ARRIERE_ROBOT, RETARD_DEPART_ARRIERE_S)
     c = creer_controleur(args.mode, args.d_arret, args.d_recul, reglages_essai(args), args.filtre, args.tau, *arriere)
     c.suivi.cap_sur_quatre_sondes = CAP_SUR_QUATRE_SONDES and not args.sans_cap_quatre_sondes
+    c.suivi.arrivee_pas_toleres = ARRIVEE_PAS_TOLERES if args.arrivee_pas is None else args.arrivee_pas
     c.arret.verrou_apres_recul = VERROU_ARRET_APRES_RECUL and not args.sans_verrou_arret
     c.contournement.cote_interieur_virage = args.cote == "virage"
     if args.cote != "virage":

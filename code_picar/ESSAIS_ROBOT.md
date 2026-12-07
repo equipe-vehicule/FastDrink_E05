@@ -1707,6 +1707,15 @@ python3 conduire.py ligne --vitesse-max 150 --servo-bord 0
 Deux essais sans bille pour chaque commande, puis la première avec la bille. Noter : entrée du virage (part-il trop
 loin ?), durée de la perte, oscillation à la sortie, bille.
 
+## Barre d'arrivée abordée de biais et rattrapage selon l'angle (7 déc., soir)
+
+**Constat** (journal `ligne_20261207_232018`, `--vitesse-max 200`) : barre d'arrivée ratée, la voiture a dépassé le bout du ruban et tourné 7,8 s (203°) sans rattrapage.
+
+- **Barre ratée** : à 29,99 s les sondes lisent 11100 (barre abordée un peu de biais), écart −19,8 mm, au-delà des 19 mm : le compteur « ligne centrée » (0,5 s exigé avant la barre) repart à 0. Le 11111 suivant ne dure qu'un pas (0,06 s à 200 mm/s) et est ignoré. Correction (robot seulement) : un pas décentré toléré juste avant la barre (`ARRIVEE_PAS_TOLERES = 1`, HYPOTHÈSE : plus petite valeur qui couvre ce journal ; `--arrivee-pas 0` = comme avant). Rejeu du journal : ARRIVEE à 30,05 s.
+- **Rattrapage à 140° jamais déclenché** : `rattrapage.py` comparait `odo.cap`, qui n'est intégré qu'en manœuvre ; en suivi il restait fixe. Seul le filet de 8,5 s déclenchait donc le rattrapage depuis le 7 déc. Correction : `odo.cap_global` (toujours intégré). Aucun effet sur la simulation (`apres_cap_deg` = 0 là-bas).
+
+**Essai** : `python3 conduire.py ligne --vitesse-max 200 --reglage robot:deceleration_freinage_mm_s2=110`, plusieurs parcours complets. Vérifier : arrêt sur la barre à chaque fois ; si une ligne est perdue plus de 140°, marche arrière (RATTRAPAGE) au lieu de tourner en rond.
+
 ## Quoi rapporter après chaque essai
 
 - La commande exacte, la ligne « Fin : … » (ou le message d'erreur) et le fichier `journaux/<mode>_<date>.csv`.

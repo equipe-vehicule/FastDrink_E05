@@ -100,6 +100,11 @@ class SuiviLigne:
         ## contournement_20261203_043643, 23,88 s : sondes 11110 pendant un tour, position -9,5 mm, servo à 62° (-26°)
         ## pendant 0,06 s, bille projetée vers l'avant de la cuvette. Le suivi normal n'allume jamais plus de 3 sondes.
         self.cap_sur_quatre_sondes = False
+        ## Robot seulement (7 déc., soir, accord de Mehdi ; mis à 1 par conduire.py, 0 = comme la simulation) : nombre de
+        ## pas décentrés tolérés juste avant la barre d'arrivée. Journal ligne_20261207_232018 (200 mm/s) : barre abordée
+        ## de biais, 11100 pendant un pas (écart > 19 mm, _t_aligne remis à 0), puis 11111 un seul pas, ignoré ; la
+        ## voiture a dépassé le bout du ruban et tourné 7,8 s.
+        self.arrivee_pas_toleres = 0
         ## Robot seulement (3 déc., accord de Mehdi ; mis à 12 par conduire.py, 19 = valeur d'origine de la simulation) :
         ## écart (mm) à partir duquel une lecture compte « en virage » pour maintien_virage_s. Journal
         ## ligne_20261203_055358, 8,0 à 8,8 s : entrée de virage avec la ligne entre les sondes 2 et 3 (~15 mm), maintien
@@ -190,6 +195,8 @@ class SuiviLigne:
         self._ligne_visible_avant = False
         self._t_aligne = 0.0              # temps depuis lequel la ligne est vue bien centrée
         self._n_cinq = 0                  # mesures consécutives avec les 5 sondes allumées
+        self._t_aligne_avant = 0.0        # _t_aligne juste avant sa dernière remise à 0 (arrivee_pas_toleres)
+        self._pas_decentre = 0            # pas depuis cette remise à 0
         self._saut_vu = False             # lecture précédente ignorée parce que la ligne avait sauté (saut_max_mm)
         self._t_hors_virage = 1.0e9       # temps depuis la dernière lecture « en virage » (maintien_virage_s)
 
@@ -219,6 +226,8 @@ class SuiviLigne:
         self._perdue_en_suivi = False         # après un contournement : RETROUVER garde la ligne estimée
         self._t_aligne = 0.0
         self._n_cinq = 0
+        self._t_aligne_avant = 0.0
+        self._pas_decentre = 0
         self._saut_vu = False
         self._t_hors_virage = 1.0e9
 
@@ -251,13 +260,13 @@ class SuiviLigne:
             return self._derniere_sortie              # saut d'un bord à l'autre : accepté seulement s'il se confirme
         self._saut_vu = False
         # Barre d'arrivée : 5 sondes alors que la voiture suivait la ligne bien centrée
-        if sondes.count(1) == 5 and self._t_aligne >= self.aligne_avant_arrivee_s:
+        if sondes.count(1) == 5 and self._aligne_pour_arrivee():
             self._n_cinq += 1
             if self._n_cinq >= self.pas_arrivee:
                 self.arrivee = True
             return self._derniere_sortie              # on garde le cap en attendant la confirmation
         if (self.cap_sur_quatre_sondes and sondes.count(1) == 4 and gd.is_finite(e)
-                and self._t_aligne >= self.aligne_avant_arrivee_s):
+                and self._aligne_pour_arrivee()):
             return self._derniere_sortie              # barre d'arrivée abordée de biais (4 sondes voisines)
         self._n_cinq = 0
         if gd.is_nan(e):
@@ -287,9 +296,23 @@ class SuiviLigne:
                        else self.vitesse_virage_mm_s)
             sortie = Vec2(sortie.x, gd.minf(sortie.y, plafond))
         self._derniere_sortie = sortie
-        self._t_aligne = (self._t_aligne + dt
-                          if self.ligne == SuiviLigne.Ligne.VUE and gd.absf(self._erreur) <= 19.0 else 0.0)
+        if self.ligne == SuiviLigne.Ligne.VUE and gd.absf(self._erreur) <= 19.0:
+            self._t_aligne += dt
+            self._t_aligne_avant = 0.0                # la tolérance ne vaut que juste après la remise à 0
+        else:
+            if self._t_aligne > 0.0:
+                self._t_aligne_avant = self._t_aligne
+                self._pas_decentre = 0
+            self._pas_decentre += 1
+            self._t_aligne = 0.0
         return self._derniere_sortie
+
+    def _aligne_pour_arrivee(self):
+        """Ligne suivie bien centrée depuis aligne_avant_arrivee_s, ou l'était juste avant au plus
+        arrivee_pas_toleres pas décentrés (barre abordée de biais)."""
+        return (self._t_aligne >= self.aligne_avant_arrivee_s
+                or (self.arrivee_pas_toleres > 0 and self._pas_decentre <= self.arrivee_pas_toleres
+                    and self._t_aligne_avant >= self.aligne_avant_arrivee_s))
 
     def _position(self, sondes):
         """Position de la ligne (mm, > 0 = à droite). NAN = aucune sonde ; INF = motif incohérent (sondes non voisines).

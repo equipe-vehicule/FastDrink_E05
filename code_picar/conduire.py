@@ -263,6 +263,9 @@ SUIVI_RAPIDE_OSCILLATION_MM_S = 100.0   # garde d'oscillation (SuiviLigne) : vit
 # ondule normalement à ±10 mm (sondes 01100 / 00110) ; à 8 mm, la garde ralentissait à 100 mm/s pendant 1,5 s « sans
 # raison » (213735 à 2,8 s, 214653 à 14,4 s ; commande 32-37 -> 24). Un vrai zigzag passe la sonde voisine (19 mm).
 SUIVI_RAPIDE_OSCILLATION_ECART_MM = 15.0
+# Balancement du servo (7 déc., journal ligne_20261207_220330) : allers-retours d'au moins 25° en moins de 0,6 s
+# chacun, 2 en 1,5 s ; ligne sous 15 mm mais bille en résonance (SuiviLigne.oscillation_servo_deg).
+SUIVI_RAPIDE_OSCILLATION_SERVO_DEG = 25.0
 SUIVI_RAPIDE_APPROCHE_OBSTACLE_MM_S = 110.0     # vitesse validée de l'arrêt et du contournement (3 déc.)
 COMMANDE_ROUES_LEVEES = 30     # commande basse, comme VITESSE_DEFAUT de mesures/commun.py (choix de prudence)
 # Réglages propres au vrai robot, appliqués par-dessus reglages_algorithmes.json (commun avec la simulation, non modifié).
@@ -489,6 +492,7 @@ def regler_suivi_rapide(c, essai):
     s.arrivee_noirceur_min = SUIVI_RAPIDE_ARRIVEE_NOIRCEUR
     s.oscillation_vitesse_mm_s = SUIVI_RAPIDE_OSCILLATION_MM_S
     s.oscillation_ecart_mm = SUIVI_RAPIDE_OSCILLATION_ECART_MM
+    s.oscillation_servo_deg = SUIVI_RAPIDE_OSCILLATION_SERVO_DEG
     c.acceleration_lacet_max_mm_s2 = SUIVI_RAPIDE_ACC_LACET_MM_S2
     c.deceleration_suivi_mm_s2 = SUIVI_RAPIDE_FREINAGE_MM_S2
     c.frequence_bille_hz = SUIVI_RAPIDE_FREQUENCE_BILLE_HZ

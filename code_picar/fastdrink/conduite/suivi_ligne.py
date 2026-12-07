@@ -189,9 +189,20 @@ class SuiviLigne:
         self._cote_osc = 0
         self._changements = []
         self._t_fin_oscillation = -1.0
+        ## Balancement du servo (7 déc., journal ligne_20261207_220330 à 210 mm/s) : allers-retours de 33, 42 et 28° en 0,3
+        ##   à 0,4 s chacun (16,8 à 17,6 s), ligne à -14 / +19 mm seulement (sous oscillation_ecart_mm), bille en résonance
+        ##   puis 0,65 à l'entrée du virage suivant (modèle). oscillation_servo_deg > 0 : un changement de sens du servo
+        ##   envoyé compte aussi quand l'aller fait au moins ça en moins de oscillation_demi_periode_s. Sur 30 essais du
+        ##   7 déc. : 15 déclenchements, bille 0,24 en moyenne dans les 1,5 s qui suivent contre 0,11 ailleurs.
+        self.oscillation_servo_deg = 0.0
+        self.oscillation_demi_periode_s = 0.6
+        self._servo_ref = None              # (t, angle) du servo demandé au dernier pas dans le sens courant
+        self._servo_ext = None              # (t, angle) du dernier changement de sens
+        self._servo_sens = 0
         self.vitesse_ref_gains_mm_s = 0.0
         self.exposant_kp = 0.5
         self.v_estimee = 0.0
+        self.angle_envoye = 90.0           # servo réellement envoyé au pas précédent (donné par le contrôleur)
 
         ## Dernier écart non nul (mm) : sert à savoir de quel côté chercher la ligne quand on la perd.
         ## Mis à jour aussi par le recul et par la fin du contournement.
@@ -315,16 +326,18 @@ class SuiviLigne:
             self._t_hors_virage += dt
         if self.maintien_virage_s > 0.0 and self._t_hors_virage < self.maintien_virage_s:
             sortie = Vec2(sortie.x, gd.minf(sortie.y, self.vitesse_virage_mm_s))
-        if self.oscillation_vitesse_mm_s > 0.0 and self._oscillation(dt):
+        if self.oscillation_vitesse_mm_s > 0.0 and self._oscillation(dt, self.angle_envoye):
             sortie = Vec2(sortie.x, gd.minf(sortie.y, self.oscillation_vitesse_mm_s))
         self._derniere_sortie = sortie
         self._t_aligne = (self._t_aligne + dt
                           if self.ligne == SuiviLigne.Ligne.VUE and gd.absf(self._erreur) <= 19.0 else 0.0)
         return self._derniere_sortie
 
-    def _oscillation(self, dt):
-        """Garde d'oscillation (voir oscillation_vitesse_mm_s) : vrai pendant le plafond de vitesse."""
+    def _oscillation(self, dt, angle=90.0):
+        """Garde d'oscillation (voir oscillation_vitesse_mm_s) : vrai pendant le plafond de vitesse. angle : servo envoyé."""
         self._t += dt
+        if self.oscillation_servo_deg > 0.0:
+            self._balancement_servo(angle)
         if self.ligne == SuiviLigne.Ligne.VUE and gd.absf(self._erreur) >= self.oscillation_ecart_mm:
             cote = 1 if self._erreur > 0.0 else -1
             if self._cote_osc != 0 and cote != self._cote_osc:
@@ -334,6 +347,25 @@ class SuiviLigne:
         if len(self._changements) >= self.oscillation_changements:
             self._t_fin_oscillation = self._t + self.oscillation_fenetre_s
         return self._t < self._t_fin_oscillation
+
+    def _balancement_servo(self, angle):
+        """Compte un changement de sens du servo envoyé quand l'aller fait au moins oscillation_servo_deg en moins de
+        oscillation_demi_periode_s (voir oscillation_servo_deg)."""
+        if self._servo_ref is None:
+            self._servo_ref = self._servo_ext = (self._t, angle)
+            return
+        d = angle - self._servo_ref[1]
+        if d == 0.0:
+            return
+        sens = 1 if d > 0.0 else -1
+        if self._servo_sens != 0 and sens != self._servo_sens:
+            t, a = self._servo_ref
+            if (gd.absf(a - self._servo_ext[1]) >= self.oscillation_servo_deg
+                    and t - self._servo_ext[0] <= self.oscillation_demi_periode_s):
+                self._changements.append(self._t)
+            self._servo_ext = self._servo_ref
+        self._servo_sens = sens
+        self._servo_ref = (self._t, angle)
 
     def _sur_le_trait(self, sondes):
         """5 sondes allumées ; ou (suivi rapide) au moins 3 et une somme des noirceurs d'au moins arrivee_noirceur_min."""

@@ -129,13 +129,38 @@ def test_garde_d_oscillation():
 
 
 def test_ondulation_normale_en_ligne_droite_ne_ralentit_pas():
-    """Journaux du 7 déc. au soir (213735, 214653) : ligne à ±10 mm en ligne droite, freinée à 100 mm/s à tort."""
+    """Journaux du 7 déc. au soir (213735, 214653) : ligne à ±10 mm en ligne droite, freinée à 100 mm/s à tort.
+    Le même balancement à 1 Hz (fréquence de la bille) est freiné."""
     c = controleur()
     s = c.suivi
-    for k in range(4):
-        pas(c, [0, 0, 1, 1, 0], [0.0, 0.0, 1.0, 1.0, 0.1], 4)
-        pas(c, [0, 1, 1, 0, 0], [0.1, 1.0, 1.0, 0.0, 0.0], 4)
-    assert not s._oscillation(0.0)
+    pas(c, [0, 0, 1, 0, 0], CENTRE, 40)                             # lancé
+    lent = False
+    for k in range(120):                                            # 213735 : ±10 mm, ~2 s par aller-retour
+        x = 10.0 * math.sin(2.0 * math.pi * 0.5 * k * 0.06)
+        noir = [min(max((DEMI_BANDE_MM + 9.5 - abs(p - x)) / 19.0, 0.0), 1.0) for p in (-38.0, -19.0, 0.0, 19.0, 38.0)]
+        pas(c, [1 if n >= 0.5 else 0 for n in noir], noir)
+        lent = lent or s._t < s._t_fin_oscillation
+    assert not lent
+    for k in range(40):                                             # le même à 1 Hz : résonance de la bille, freiné
+        x = 10.0 * math.sin(2.0 * math.pi * 1.0 * k * 0.06)
+        noir = [min(max((DEMI_BANDE_MM + 9.5 - abs(p - x)) / 19.0, 0.0), 1.0) for p in (-38.0, -19.0, 0.0, 19.0, 38.0)]
+        pas(c, [1 if n >= 0.5 else 0 for n in noir], noir)
+    assert s._t < s._t_fin_oscillation
+
+
+def test_balancement_du_servo_ralentit():
+    """Journal 220330 (210 mm/s), 16,8 à 17,6 s : servo 72 -> 114 -> 86° en ~0,4 s par aller, ligne sous 15 mm."""
+    c = controleur()
+    s = c.suivi
+    s.angle_envoye = 90.0
+    for a in (72, 72, 80, 90, 100, 110, 114, 108, 100, 92, 86, 90, 96, 102):
+        s.angle_envoye = float(a)
+        s._oscillation(0.06, s.angle_envoye)
+    assert s._oscillation(0.06, s.angle_envoye)
+    lent = controleur()                                              # même amplitude, 1 aller-retour par seconde
+    for a in [72] * 3 + list(range(72, 115, 3)) + [114] * 3 + list(range(114, 85, -2)):
+        lent.suivi._oscillation(0.06, float(a))
+    assert not lent.suivi._oscillation(0.06, 86.0)
 
 
 def test_obstacle_garde_l_approche_validee():

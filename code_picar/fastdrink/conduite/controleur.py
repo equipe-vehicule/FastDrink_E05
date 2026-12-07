@@ -364,6 +364,7 @@ class Controleur:
     def _etat_suivi(self, sondes, d_mm, dt):
         """Suivi de ligne, avec arrêt (ou contournement) devant un obstacle situé sur le chemin."""
         self.suivi.v_estimee = self.odo.v_estimee
+        self.suivi.angle_envoye = self.reprise._angle_prec
         r = self.suivi.calculer(sondes, dt)
         if (self.suivi.ligne == constantes.Ligne.PERDUE and self.suivi.temps_sans_ligne() > self.retrouver.apres_s
                 and self.memoire.ligne):

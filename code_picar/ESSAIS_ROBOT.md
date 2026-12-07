@@ -1622,6 +1622,15 @@ droite (observation de l'équipe). Commandes réelles rejouées dans le modèle 
   à l'arrivée.**
 Banc après correction : parcours 68,3 s, R120 37,4 s, bille 0,39-0,41 (sondes bruitées 0,42-0,43).
 
+**Essai à 210 mm/s `ligne_20261207_220330`** : 26,6 s (~31 s avant), plus de ralentissement en ligne droite, arrêt au
+trait doux (bille 0,25 dans le modèle). Mais de 16,8 à 17,6 s, le servo fait des allers-retours de 33, 42 et 28° en 0,3
+à 0,4 s chacun (~1,2-1,6 Hz, la fréquence de la bille), avec la ligne à -14 / +19 mm seulement : la garde (15 mm) ne le
+voit pas, la bille entre en résonance (0,57), puis le 2e virage est abordé à pleine vitesse : bille 0,65 à 18,6 s.
+**Corrigé** : la garde compte aussi les allers-retours du servo envoyé d'au moins 25° en moins de 0,6 s chacun
+(`SUIVI_RAPIDE_OSCILLATION_SERVO_DEG`). Sur ~30 essais du 7 déc. : 20 déclenchements (~0,7 par parcours), dont
+220330 à 17,3 s ; bille 0,24 en moyenne dans les 1,5 s qui suivent un déclenchement contre 0,11 ailleurs. L'ondulation
+normale (±10 mm, ~2 s par aller-retour, servo 77-101°) ne déclenche pas. Banc : bille 0,35-0,41, temps +0,3 à 2 %.
+
 **À faire sur le robot (dans cet ordre, 3 essais chacun, noter bille, temps, rattrapages)** :
 
 1. `python3 verifier_materiel.py etalonner`, puis piste avec virages : `python3 conduire.py ligne` (suivi rapide) et

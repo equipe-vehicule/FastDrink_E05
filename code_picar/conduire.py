@@ -37,8 +37,12 @@ from fastdrink.robot.sondes import Etalonnage
 # professeur mesurée à 75 mm le 19 nov. ; annoncée 100 mm le 12 nov. : --largeur-boite 100 pour la prendre large) ;
 # jeu 10 mm ; 150 mm/s (vitesse où la bille tient en suivi, 2 déc.) ; transition 0,3 s.
 CONTOURNEMENT = "court"
-COURT_JEU_MM = 10.0
-COURT_LARGEUR_BOITE_MM = 80.0
+# 25 mm (10 avant), avec l'étalonnage du contournement (SUIVI_RAPIDE_ETALONNAGE) : banc hors ligne, boîte réelle de
+# 100 × 50 mm, 27 robots imparfaits (braquage réel 0,88 à 1,05 du modèle, servo droit décalé de ±2°, vitesse ±10 %).
+# Sans étalonnage, boîte prévue de 80 mm et jeu de 10 (7 déc.) : 12 contacts sur 27 (jusqu'à -53 mm) ; à 20 mm :
+# 3 contacts à -3 mm ; à 25 mm : aucun (ESSAIS_ROBOT.md, contournement du 8 déc.).
+COURT_JEU_MM = 25.0
+COURT_LARGEUR_BOITE_MM = 100.0  # boîte réelle mesurée le 8 déc. : 100 × 150 × 50 mm (80 avant : contact, journaux 7 déc.)
 # 110 mm/s et 0,5 s depuis le 3 déc. au soir, 3e série (150 et 0,3 avant ; --vitesse-contour 150 --transition 0.3
 # pour revenir) : bille « ric-rac » aux virages à gauche du S (220329 : servo 135 -> 45 en 0,6 s, ~150°/s, à 150 mm/s).
 # 0,5 s = ~90°/s ; rampes de 55 mm au lieu de 45 (S un peu plus long), recul 80 -> 85 mm. HYPOTHÈSES non mesurées
@@ -56,7 +60,9 @@ COTE_CONTOURNEMENT = "droite"
 # moteur force sans tourner (journaux 212213 et 212318 du 3 déc. : ultrason figé à 13 cm puis arrêt de sécurité).
 # 90 mm/s donne environ 26 % (table arrière mesurée le 2 déc. : 25 % -> 85 mm/s). HYPOTHÈSE à vérifier.
 #                                                                                              (--vitesse-recul)
-VITESSE_RECUL_MM_S = 90.0
+# 110 mm/s depuis le 8 déc. (banc hors ligne, contournement complet : -0,4 s, sans contact ni bille ; 130 : contact
+# à -2 mm avec un robot imparfait). HYPOTHÈSE à vérifier sur le robot (distance reculée à la règle).
+VITESSE_RECUL_MM_S = 110.0
 
 DOSSIER_JOURNAUX = os.path.join(os.path.dirname(os.path.abspath(__file__)), "journaux")
 # Filtre de l'ultrason sur le robot : FiltreFinal (décision de Mehdi du 1er déc., ESSAIS_ROBOT.md ; validé à l'arrêt
@@ -123,7 +129,7 @@ REGLAGES_ROBOT = {
     # Boîte finale à confirmer (#56). reglages_algorithmes.json garde 75 × 114 × 62 mm pour la simulation.
     "epreuve:largeur_obstacle_mm": 100.0,
     "epreuve:hauteur_obstacle_mm": 150.0,
-    "epreuve:profondeur_obstacle_mm": 80.0,
+    "epreuve:profondeur_obstacle_mm": 50.0,      # boîte réelle mesurée le 8 déc. (80 avant, par prudence)
 }
 # Retard du moteur pour l'odométrie sur le robot : HYPOTHÈSE non mesurée, reprise de l'essai d'arrêt validé du
 # 1er déc. (essai_arret_ultrason.py --freinage --tau 0.08) ; reglages_robot.json garde 0,26 s pour la simulation.
@@ -266,6 +272,11 @@ SUIVI_RAPIDE_OSCILLATION_ECART_MM = 15.0
 # Balancement du servo (7 déc., journal ligne_20261207_220330) : allers-retours d'au moins 25° en moins de 0,6 s
 # chacun, 2 en 1,5 s ; ligne sous 15 mm mais bille en résonance (SuiviLigne.oscillation_servo_deg).
 SUIVI_RAPIDE_OSCILLATION_SERVO_DEG = 25.0
+# Contournement (8 déc.) : étalonnage avant le S (distance réelle du recul mesurée à l'ultrason, servo droit tiré du
+# suivi ; Controleur.etalonner_contournement) et reprise après la boîte de 1 s à 80 mm/s au lieu de 3 s à 60 (banc :
+# -1 s, bille inchangée ; le servo du suivi rapide, limité selon la vitesse, évite le coup de braquage du 2 déc.).
+SUIVI_RAPIDE_ETALONNAGE = True
+SUIVI_RAPIDE_REPRISE_CONTOURNEMENT = (1.0, 80.0)
 SUIVI_RAPIDE_APPROCHE_OBSTACLE_MM_S = 110.0     # vitesse validée de l'arrêt et du contournement (3 déc.)
 # ... seulement quand l'obstacle est à moins de ça au-delà de la distance d'arrêt (mm). Avant (7 déc.), dès qu'un écho
 # était sur le chemin : en ligne droite, l'ultrason voit jusqu'à 2 m (boîte, mur du fond), le robot restait à 110 mm/s
@@ -527,6 +538,11 @@ def regler_suivi_rapide(c, explicites):
     s.oscillation_vitesse_mm_s = SUIVI_RAPIDE_OSCILLATION_MM_S
     s.oscillation_ecart_mm = SUIVI_RAPIDE_OSCILLATION_ECART_MM
     s.oscillation_servo_deg = SUIVI_RAPIDE_OSCILLATION_SERVO_DEG
+    c.etalonner_contournement = SUIVI_RAPIDE_ETALONNAGE
+    for cle, v in (("reprise:duree_s", SUIVI_RAPIDE_REPRISE_CONTOURNEMENT[0]),
+                   ("reprise:vitesse_max_mm_s", SUIVI_RAPIDE_REPRISE_CONTOURNEMENT[1])):
+        if cle not in explicites:
+            setattr(c.reprise, cle.partition(":")[2], v)
     c.acceleration_lacet_max_mm_s2 = SUIVI_RAPIDE_ACC_LACET_MM_S2
     c.deceleration_suivi_mm_s2 = SUIVI_RAPIDE_FREINAGE_MM_S2
     c.frequence_bille_hz = SUIVI_RAPIDE_FREQUENCE_BILLE_HZ

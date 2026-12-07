@@ -245,9 +245,11 @@ def test_reprise_courte_seulement_apres_un_rattrapage():
     c.reprise.demarrer(apres_rattrapage=True)
     assert c.reprise._t == conduire.SUIVI_RAPIDE_REPRISE_RATTRAPAGE[0]
     assert c.reprise.limiter_vitesse(500.0) == conduire.SUIVI_RAPIDE_REPRISE_RATTRAPAGE[1]
-    c.reprise.demarrer()                                            # après un contournement : validée le 2-3 déc.
-    assert c.reprise._t == c.reprise.duree_s == 3.0
-    assert c.reprise.limiter_vitesse(500.0) == c.reprise.vitesse_max_mm_s == 60.0
+    c.reprise.demarrer()                                            # après un contournement (8 déc. : 1 s à 80)
+    assert (c.reprise._t, c.reprise.limiter_vitesse(500.0)) == conduire.SUIVI_RAPIDE_REPRISE_CONTOURNEMENT
+    r = controleur("--suivi-reactif")                               # suivi réactif : validée les 2-3 déc.
+    r.reprise.demarrer()
+    assert (r.reprise._t, r.reprise.limiter_vitesse(500.0)) == (3.0, 60.0)
 
 
 @pytest.mark.parametrize("cote", [1, -1])
@@ -275,3 +277,21 @@ def test_virage_r120_en_boucle_fermee(cote):
         if x * cote > 420.0:
             break
     assert x * cote > 420.0 and abs(y - 520.0) < 60.0
+
+
+def test_etalonnage_du_contournement():
+    """Recul de 150 mm à l'odométrie, 135 mm mesurés à l'ultrason : facteur 0,9 donné au S ; servo droit à -2°."""
+    c = controleur(mode="contournement", *("--d-arret", "100", "--d-recul", "150"))
+    assert c.etalonner_contournement
+    c._bruts_avant = [130.0, 131.0, 129.0]
+    c._bruts_apres = [265.0, 266.0, 264.0]
+    c.odo.parcours = 150.0
+    c._braquage_lent = -2.0
+    c._etalonner_contournement()
+    assert c.facteur_odometrie == pytest.approx(0.9)
+    assert c.fluide.facteur_distance == pytest.approx(0.9) and c.fluide.trim_deg == -2.0
+    c._bruts_apres = [500.0, 500.0]                                    # mesure aberrante : bornée
+    c._etalonner_contournement()
+    assert c.facteur_odometrie == 1.25
+    assert not controleur("--suivi-reactif", mode="contournement").etalonner_contournement
+

@@ -44,6 +44,10 @@ class ContournementCourt:
         self.reprise_avant_fin_mm = 60.0   # la ligne vue à moins de ça de la fin : le suivi reprend tout de suite
         self.corriger_cap_depart = True    # S de sortie qui ramène le cap de départ à 0 (False = avant le 3 déc. au soir)
         self.reprise_au_retour = True      # ligne vue pendant le S de retour : le suivi reprend (False = avant le 3 déc. au soir)
+        # Étalonnage avant le S (Controleur.etalonner_contournement, 8 déc.) : distance réelle / distance de l'odométrie,
+        # et servo droit réel (deg, ajouté au braquage). 1 et 0 = sans étalonnage.
+        self.facteur_distance = 1.0
+        self.trim_deg = 0.0
         # ----- Interface commune avec ContournementFluide (lue par le Controleur)
         self.cote = 1
         self.termine = False
@@ -105,7 +109,7 @@ class ContournementCourt:
 
     def calculer(self, somme, n):
         """Retourne Vec2(angle servo, vitesse cible). Regarder `termine` ensuite."""
-        self._s += gd.sqrt((self._odo.x - self._px) ** 2 + (self._odo.y - self._py) ** 2)
+        self._s += gd.sqrt((self._odo.x - self._px) ** 2 + (self._odo.y - self._py) ** 2) * self.facteur_distance
         self._px = self._odo.x
         self._py = self._odo.y
         # Ligne vue pendant le S de retour : le suivi reprend tout de suite (3 déc. au soir : les sondes, 217 mm devant
@@ -117,7 +121,7 @@ class ContournementCourt:
             self.fin_sans_ligne = n == 0
             self.e_reprise = somme / n if n > 0 else self._cote_de_la_ligne() * constantes.ERREUR_MAX_MM
             return Vec2(90.0, self.vitesse_mm_s)
-        return Vec2(90.0 + self.cote * self.braquage_a(self._s), self.vitesse_mm_s)
+        return Vec2(90.0 + self.trim_deg + self.cote * self.braquage_a(self._s), self.vitesse_mm_s)
 
     def en_croisement(self):
         return False

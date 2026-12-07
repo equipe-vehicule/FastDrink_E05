@@ -214,21 +214,69 @@ class Resultat:
         self.servo_total_deg = 0.0      # somme des variations du servo commandé
         self.servo_pas_max_deg = 0.0
         self.trace = []
+        self.jeu_min_mm = float("inf")   # plus petite distance voiture-boîte (< 0 : contact)
 
     def vitesse_moy_mm_s(self):
         return self.avancement_mm / self.t_s if self.t_s > 0 else 0.0
 
 
+ESSIEU_ULTRASON_MM = 193.0       # reglages_robot.json (essieu_ultrason_mm, mesuré)
+DEMI_ANGLE_ULTRASON_DEG = 15.0   # reglages_robot.json (provisoire)
+AVANT_MM, ARRIERE_MM, DEMI_LARGEUR_MM = 223.0, 56.0, 70.5   # avant (ultrason + 30), arrière, largeur 141 : mesurés
+
+
+def _jeu_voiture_boite(x, y, cap, coins):
+    """Distance (mm) entre le rectangle de la voiture (essieu arrière en x, y) et la boîte ; < 0 si chevauchement."""
+    f = np.array([math.cos(cap), math.sin(cap)])
+    rr = np.array([-f[1], f[0]])
+    o = np.array([x, y])
+    voiture = [o + f * a + rr * b for a in (AVANT_MM, -ARRIERE_MM) for b in (-DEMI_LARGEUR_MM, DEMI_LARGEUR_MM)]
+    voiture = [voiture[0], voiture[1], voiture[3], voiture[2]]
+    return _distance_polygones(voiture, coins)
+
+
+def _distance_polygones(a, b):
+    """Distance entre deux polygones convexes (négative = enfoncement, par les axes séparateurs)."""
+    meilleur = -float("inf")
+    for poly in (a, b):
+        for i in range(len(poly)):
+            e = poly[(i + 1) % len(poly)] - poly[i]
+            n = np.array([-e[1], e[0]]) / math.hypot(*e)
+            pa = [float(np.dot(n, p)) for p in a]
+            pb = [float(np.dot(n, p)) for p in b]
+            sep = max(min(pb) - max(pa), min(pa) - max(pb))
+            meilleur = max(meilleur, sep)
+    if meilleur > 0.0:                                     # séparés : distance réelle entre segments
+        d = float("inf")
+        for p in a:
+            for i in range(len(b)):
+                d = min(d, _dist_point_segment(p, b[i], b[(i + 1) % len(b)]))
+        for p in b:
+            for i in range(len(a)):
+                d = min(d, _dist_point_segment(p, a[i], a[(i + 1) % len(a)]))
+        return d
+    return meilleur
+
+
+def _dist_point_segment(p, a, b):
+    ab = b - a
+    u = max(0.0, min(1.0, float(np.dot(p - a, ab)) / float(np.dot(ab, ab))))
+    return float(np.hypot(*(p - a - ab * u)))
+
+
 def simuler(piste, options=(), graine=0, frequence_hz=None, duree_max_s=240.0, bruit=0.04, defaut_gain=0.10,
             vitesse_servo=VITESSE_SERVO_DEG_S, erreur_vitesse=0.0, tracer=False, regler=None, tau_moteur=TAU_MOTEUR_S,
-            robuste=False):
-    """Un passage complet. options : arguments de conduire.py après le mode « ligne ». regler(controleur) : réglage
+            robuste=False, mode="ligne", boite=None, k_braquage=1.0, decalage_servo_deg=0.0):
+    """Un passage complet. mode : mode de conduire.py (ligne, contournement...). boite : obstacle centré sur la ligne
+    {"distance_mm": face avant à tant du début du ruban, "largeur_mm", "profondeur_mm"} : l'ultrason le voit, et
+    Resultat.jeu_min_mm donne la plus petite distance voiture-boîte (< 0 : contact). k_braquage : braquage réel des
+    roues / braquage du modèle (le contrôleur, lui, garde le modèle) ; decalage_servo_deg : servo droit réel décalé. options : arguments de conduire.py après le mode « ligne ». regler(controleur) : réglage
     supplémentaire (essais de code). robuste : robot différent du modèle du contrôleur selon la graine (servo, retard
     du moteur, erreur de vitesse, bruit des sondes ; voir ROBUSTESSE). Rend un Resultat."""
     if robuste:
         vitesse_servo, tau_moteur, erreur_vitesse, bruit = ROBUSTESSE[graine % len(ROBUSTESSE)]
     alea = np.random.default_rng(graine)
-    args = conduire.lire_arguments(["ligne", *options])
+    args = conduire.lire_arguments([mode, *options])
     c = conduire.controleur_robot(args)
     c.suivi.seuil_paire_entre_sondes = config.SEUIL_PAIRE_ENTRE_SONDES      # comme boucle.py
     c.suivi.position_analogique = config.POSITION_ANALOGIQUE
@@ -259,7 +307,17 @@ def simuler(piste, options=(), graine=0, frequence_hz=None, duree_max_s=240.0, b
     rc = RAYON_CUVETTE_M - RAYON_BILLE_M
     q_chute = RAYON_BORD_M * rc / RAYON_CUVETTE_M
     r = Resultat()
+    coins = None
+    if boite:
+        f0 = np.array([math.cos(piste.cap0), math.sin(piste.cap0)])
+        d0 = np.array(piste.depart) + f0 * boite["distance_mm"]
+        r0 = np.array([-f0[1], f0[0]])
+        lb, pb = boite["largeur_mm"] / 2.0, boite["profondeur_mm"]
+        coins = [d0 - r0 * lb, d0 + r0 * lb, d0 + r0 * lb + f0 * pb, d0 - r0 * lb + f0 * pb]
+        bords = np.array([coins[i] + (coins[(i + 1) % 4] - coins[i]) * u
+                          for i in range(4) for u in np.linspace(0.0, 1.0, 41)])
     t = 0.0
+    n_pas = 0
     prochain = 0.0
     avance_max = 0.0
     angle_prec = 90
@@ -277,7 +335,16 @@ def simuler(piste, options=(), graine=0, frequence_hz=None, duree_max_s=240.0, b
                 noirs.append(n * gains[k] + decal[k] + alea.normal(0.0, bruit))
             sondes = [1 if n >= 0.5 else 0 for n in noirs]
             c.suivi.noirceurs = noirs
-            commande, angle = c.calculer(sondes, -1.0, periode, True)
+            distance_cm = -1.0
+            if coins is not None and mode != "ligne":
+                sx, sy = x + ESSIEU_ULTRASON_MM * fx, y + ESSIEU_ULTRASON_MM * fy
+                dv = bords - [sx, sy]
+                dist = np.hypot(dv[:, 0], dv[:, 1])
+                dans = (dv[:, 0] * fx + dv[:, 1] * fy) >= dist * math.cos(math.radians(DEMI_ANGLE_ULTRASON_DEG))
+                if dans.any() and dist[dans].min() < 2000.0:
+                    d = float(dist[dans].min()) + alea.normal(0.0, 2.5)
+                    distance_cm = (robot.gain_ultrason * d + robot.biais_ultrason_mm) / 10.0   # lecture brute
+            commande, angle = c.calculer(sondes, distance_cm, periode, True)
             attente.append((t + RETARD_S, commande, angle))
             r.servo_total_deg += abs(angle - angle_prec)
             r.servo_pas_max_deg = max(r.servo_pas_max_deg, abs(angle - angle_prec))
@@ -306,7 +373,7 @@ def simuler(piste, options=(), graine=0, frequence_hz=None, duree_max_s=240.0, b
         servo += max(-vitesse_servo * PAS_S, min(vitesse_servo * PAS_S, servo_cmd - servo))
         v_cible = robot.vitesse_mm_s(cmd) * (1.0 + erreur_vitesse)
         v += (v_cible - v) * (1.0 - math.exp(-PAS_S / tau_moteur))
-        delta = math.radians((servo - 90.0) * k_roues)
+        delta = math.radians((servo - 90.0 + decalage_servo_deg) * k_roues * k_braquage)
         cap += v * math.tan(delta) / L * PAS_S
         x += v * math.cos(cap) * PAS_S
         y += v * math.sin(cap) * PAS_S
@@ -329,6 +396,9 @@ def simuler(piste, options=(), graine=0, frequence_hz=None, duree_max_s=240.0, b
                     r.bille_tombee = True
             v_prec = vv
         p_prec = p
+        n_pas += 1
+        if coins is not None and n_pas % 5 == 0:
+            r.jeu_min_mm = min(r.jeu_min_mm, _jeu_voiture_boite(x, y, cap, coins))
         t += PAS_S
     r.t_s = t
     r.avancement_mm = avance_max

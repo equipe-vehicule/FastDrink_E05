@@ -216,7 +216,9 @@ def test_boucle_fermee_depart_de_biais(cap0_deg):
 def test_s_corrige_le_cap_de_depart(cap0):
     k = controleur().fluide
     d = k.distance_min_mm(0.0, cap0)
-    assert 0.0 < d <= 200.0
+    # boîte réelle de 100 mm et jeu de 20 mm (8 déc.) : jusqu'à ~210 mm de biais ; l'épreuve laisse D_arret 100 +
+    # ultrason 30 + D_recul 150 = 280 mm
+    assert 0.0 < d <= 280.0
     assert k.choisir(d + 10.0, 1, 0.0, cap0)
     x, _, cap, _ = k._integrer(k._plan, k._x0, k._cap0)[-1]
     assert abs(x) < 5.0 and abs(math.degrees(cap)) < 1.0
@@ -239,6 +241,6 @@ def test_cote_du_contournement(option, cote, virage):
 
 
 def test_vitesse_recul():
-    assert controleur().recul.vitesse_recul_ligne_mm_s == 90.0
+    assert controleur().recul.vitesse_recul_ligne_mm_s == conduire.VITESSE_RECUL_MM_S
     assert controleur("--vitesse-recul", "60").recul.vitesse_recul_ligne_mm_s == 60.0
     assert controleur("--reglage", "recul:vitesse_recul_ligne_mm_s=70").recul.vitesse_recul_ligne_mm_s == 70.0

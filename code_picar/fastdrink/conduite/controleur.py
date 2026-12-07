@@ -134,6 +134,21 @@ class Controleur:
         self.vitesse_approche_obstacle_mm_s = 0.0
         self.distance_approche_obstacle_mm = 0.0   # plafond seulement à moins de ça + distance d'arrêt (0 = partout)
         self._obstacle_sur_chemin = False
+        # Robot seulement, contournement étalonné (8 déc. ; False = comme la simulation). Le contournement court est joué
+        # selon la distance de l'odométrie, tirée des commandes (pas d'encodeur) : banc hors ligne, robot 10 % plus lent
+        # que la table -> contact (-35 mm) ; servo droit décalé de 2° -> contact (-48 mm). Avant le S :
+        # - distance : pendant le recul, face à la boîte, l'ultrason mesure la distance réellement reculée (médiane des
+        #   lectures à l'arrêt avant et après) ; facteur = mesurée / odométrie, borné à [0,8 ; 1,25], donné au S ;
+        # - servo droit : braquage moyen lent pendant le suivi en ligne droite juste avant (constante 2 s), borné à
+        #   ±trim_max_deg, ajouté au S (si la ligne n'était pas en virage).
+        self.etalonner_contournement = False
+        self.trim_max_deg = 4.0
+        self.facteur_odometrie = 1.0          # journal : dernier facteur mesuré
+        self.trim_contournement_deg = 0.0     # journal : dernier décalage appliqué
+        self._dernier_brut_mm = -1.0
+        self._bruts_avant = []
+        self._bruts_apres = []
+        self._braquage_lent = 0.0
 
         # ----- Modules (leurs réglages s'écrivent par ex. controleur.suivi.kp = 2.0,
         # controleur.epreuve.distance_recul_mm = 150)
@@ -182,6 +197,7 @@ class Controleur:
         dt = gd.maxf(dt, 0.001)
         # Étape 10 : on suppose l'étalonnage de l'ultrason connu ; le robot réel utilisera la droite du 19 nov.
         distance_cm = self.robot.corriger_ultrason_cm(distance_cm)
+        self._dernier_brut_mm = distance_cm * 10.0 if (mesure_nouvelle and distance_cm >= 0.0) else -1.0
         ligne = SuiviLigne.lire(sondes)
         somme = ligne.x
         n = int(ligne.y)
@@ -307,6 +323,7 @@ class Controleur:
         if self._etat == Etat.SUIVI and gd.absf(self._v_mm_s) > self.SEUIL_MARCHE_MM_S:
             self._braquage_moyen = gd.lerpf(self._braquage_moyen, angle_servo - 90.0,
                                             gd.minf(1.0, dt / self.LISSAGE_BRAQUAGE_S))
+            self._braquage_lent = gd.lerpf(self._braquage_lent, angle_servo - 90.0, gd.minf(1.0, dt / 2.0))
         return (int(gd.roundf(cmd)), angle_servo)
 
     def _mettre_en_forme(self, cible, dt):
@@ -428,6 +445,8 @@ class Controleur:
 
     def _etat_decision(self, somme, n, d_mm):
         """Immobile devant l'obstacle : après la pause, choisit la manœuvre."""
+        if self._dernier_brut_mm >= 0.0:
+            self._bruts_avant.append(self._dernier_brut_mm)
         if d_mm < 0.0:
             self._evitement_hors_ligne = False
             self._changer_etat(Etat.SUIVI)         # l'obstacle a disparu
@@ -452,6 +471,8 @@ class Controleur:
             self._t_pause = 0.0
         if gd.absf(self._v_mm_s) < self.SEUIL_ARRET_MM_S:
             self._t_pause += dt
+            if self._dernier_brut_mm >= 0.0 and gd.absf(self.odo.v_estimee) < self.SEUIL_ARRET_MM_S:
+                self._bruts_apres.append(self._dernier_brut_mm)
         if self._t_pause >= self.epreuve.pause_avant_contournement_s:
             d_devant = d_mm if d_mm >= 0.0 else (self.epreuve.distance_arret_mm + self.robot.ultrason_avant_mm
                                                   + self.odo.parcours)
@@ -525,6 +546,8 @@ class Controleur:
         """Contournement depuis l'arrêt, d_mm devant l'ultrason : fluide si la trajectoire prévue passe sans toucher
         l'obstacle (ContournementFluide.choisir), sinon par phases."""
         pose = self._pose_par_rapport_a_la_ligne()
+        if self.etalonner_contournement:
+            self._etalonner_contournement()
         if self.contournement_fluide and self.fluide.choisir(d_mm, self._cote_contournement(), pose.x, pose.y):
             self._demarrer_fluide(d_mm)
             return
@@ -541,6 +564,17 @@ class Controleur:
             return
         self.contournement.chemin_entrant = self.memoire.vers_repere_manoeuvre()
         self._changer_etat(Etat.CONTOURNEMENT)
+
+    def _etalonner_contournement(self):
+        """Facteur de distance et décalage du servo donnés au contournement court (voir etalonner_contournement)."""
+        self.facteur_odometrie = 1.0
+        if len(self._bruts_avant) >= 2 and len(self._bruts_apres) >= 2 and self.odo.parcours > 50.0:
+            mesure = _mediane(self._bruts_apres) - _mediane(self._bruts_avant)
+            self.facteur_odometrie = gd.clampf(mesure / self.odo.parcours, 0.8, 1.25)
+        self.trim_contournement_deg = gd.clampf(self._braquage_lent, -self.trim_max_deg, self.trim_max_deg)
+        if hasattr(self.fluide, "facteur_distance"):
+            self.fluide.facteur_distance = self.facteur_odometrie
+            self.fluide.trim_deg = self.trim_contournement_deg
 
     def _cote_contournement(self):
         """Côté du contournement fluide : celui par défaut, ou l'intérieur du virage si la voiture braquait (ligne qui
@@ -587,6 +621,9 @@ class Controleur:
         self._changer_etat(Etat.RECUL_LIGNE)
 
     def _changer_etat(self, e):
+        if e == Etat.DECISION and e != self._etat:
+            self._bruts_avant = []
+            self._bruts_apres = []
         if e != self._etat and self._etat in self.ETATS_HORS_LIGNE:
             self._sens_a_surveiller_mm = self.surveillance_contresens_mm   # seules ces manœuvres peuvent retourner la voiture
         if e == Etat.SUIVI and self._etat in self.ETATS_MANOEUVRE:
@@ -698,3 +735,9 @@ class Controleur:
         self._evitement_hors_ligne = False
         self.memoire.obstacle_hors_ligne = Vec2(gd.INF, gd.INF)
         self._changer_etat(Etat.SUIVI)
+
+
+def _mediane(valeurs):
+    v = sorted(valeurs)
+    n = len(v)
+    return v[n // 2] if n % 2 else (v[n // 2 - 1] + v[n // 2]) / 2.0

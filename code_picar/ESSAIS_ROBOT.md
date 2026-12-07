@@ -1631,6 +1631,29 @@ voit pas, la bille entre en résonance (0,57), puis le 2e virage est abordé à 
 220330 à 17,3 s ; bille 0,24 en moyenne dans les 1,5 s qui suivent un déclenchement contre 0,11 ailleurs. L'ondulation
 normale (±10 mm, ~2 s par aller-retour, servo 77-101°) ne déclenche pas. Banc : bille 0,35-0,41, temps +0,3 à 2 %.
 
+**Contournement (8 déc. ; journaux `contournement_20261207_224925`, `225317`, `230012`)** : le robot touchait la boîte.
+Le S s'écartait de 133 à 138 mm (essieu), calculé pour une boîte de 80 mm (défaut du contournement court) avec 10 mm
+de jeu, alors que la boîte réelle mesure **100 × 150 × 50 mm** (largeur, hauteur, profondeur) : 10 à 20 mm de marge
+selon l'odométrie seule. Banc hors ligne (`analyse/banc_suivi.py`, boîte et ultrason ajoutés, distance voiture-boîte
+mesurée) avec 27 robots imparfaits (braquage réel 0,88 à 1,05 du modèle, servo droit décalé de ±2°, vitesse ±10 %) :
+le S est joué selon l'odométrie tirée des commandes ; un robot 10 % plus lent que la table touche (-35 mm), un servo
+décalé de 2° vers la boîte aussi (-48 mm). **Corrigé** :
+- étalonnage avant le S : distance réellement reculée mesurée à l'ultrason (face à la boîte, à l'arrêt avant et après
+  le recul) / distance de l'odométrie -> facteur appliqué au S ; servo droit réel tiré du braquage moyen du suivi en
+  ligne droite juste avant -> ajouté au S (`Controleur.etalonner_contournement`) ;
+- boîte prévue de 100 × 50 mm, jeu de 25 mm (10 avant) ;
+- recul à 110 mm/s (90 avant), reprise après la boîte 1 s à 80 mm/s (3 s à 60 avant).
+Vitesse du S gardée à 110 mm/s : plus vite, les rampes de braquage s'allongent et le S ne tient plus après 150 mm de
+recul (repli sur le contournement par phases, +4 s), ou bien, rampes raccourcies, bille à 0,46-0,81 sur le banc. Bille
+réelle pendant le contournement (journaux rejoués) : 0,25-0,28, les pics viennent du suivi avant la boîte.
+
+| Banc (27 robots imparfaits, piste droite de 2 m, boîte à 1,1 m) | Contacts | Distance min à la boîte | Temps | Bille |
+|---|---|---|---|---|
+| Avant (7 déc. : 80 mm, jeu 10, sans étalonnage) | 12 | -53 mm | 25,6 s | 0,45 |
+| Défaut 8 déc. | 0 | 2 mm (médiane 25) | 22,0 s | 0,38 |
+| `--vitesse-max 230` | 0 | 8 mm (médiane 32) | 21,4 s | 0,43 |
+| `--vitesse-max 230 --vitesse-contour 130` | 0 | 8 mm | 20,7 s | 0,47 |
+
 **À faire sur le robot (dans cet ordre, 3 essais chacun, noter bille, temps, rattrapages)** :
 
 1. `python3 verifier_materiel.py etalonner`, puis piste avec virages : `python3 conduire.py ligne` (suivi rapide) et

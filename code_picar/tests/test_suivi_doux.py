@@ -30,7 +30,11 @@ def test_reglages_par_defaut_et_retour_a_l_ancien():
     c = controleur()
     assert c.suivi.seuil_noirceur_seule == conduire.SUIVI_DOUX_SEUIL_NOIRCEUR
     assert c.suivi.cote_perte_brut
-    assert c.suivi.zone_morte_mm == conduire.SUIVI_DOUX_ZONE_MORTE_MM
+    assert c.suivi.zone_morte_mm == conduire.SUIVI_REACTIF_ZONE_MORTE_MM          # suivi réactif (7 déc.)
+    assert c.suivi.seuil_maintien_virage_mm == conduire.SUIVI_REACTIF_SEUIL_MAINTIEN_MM
+    lent = controleur("--suivi-lent")                                            # suivi doux du 3 déc.
+    assert lent.suivi.zone_morte_mm == conduire.SUIVI_DOUX_ZONE_MORTE_MM
+    assert lent.suivi.seuil_maintien_virage_mm == conduire.SEUIL_MAINTIEN_VIRAGE_MM
     assert c.braquage_max_suivi_deg_s == conduire.SUIVI_DOUX_SERVO_DEG_S
     assert c.suivi.kd == conduire.SUIVI_DOUX_KD
     a = controleur("--suivi-ancien")

@@ -1496,6 +1496,54 @@ python3 conduire.py contournement --d-arret 100 --vitesse-contour 150 --transiti
 À regarder : zigzags et freinages après le S ; bille aux 2e et 3e virages du S ; virages serrés de la piste toujours
 pris sans rattrapage ; robot assez centré pour l'arrêt devant l'obstacle.
 
+## Suivi réactif (7 déc.)
+
+Demande de Mehdi : le robot met du temps à se recentrer sur la ligne et ralentit à chaque correction. Le
+contournement n'est pas touché.
+
+Constat (journaux `contournement_20261207_185608` et `185714`, état SUIVI seulement ; la fin de 185714, robot figé
+après le contournement, est écartée) :
+
+- angle du servo à 90° pendant 68 % du suivi : rien n'est corrigé tant que seule la sonde centrale voit la ligne ;
+  la correction (13 à 18° d'un coup) part quand une sonde latérale s'allume, donc à 12 à 19 mm d'écart ; la ligne
+  revient au centre en 0,5 à 0,8 s, puis une nouvelle correction arrive 2,5 à 3 s plus tard ;
+- à chaque correction, commande de 26 à 18 (60 mm/s) dès 12 mm d'écart, gardée 0,8 s après le retour puis environ
+  0,6 s pour remonter : environ 1,5 s lente par correction, **50 % du temps lent** dans 185608 ;
+- en courbe, l'angle retombe à 90° entre deux corrections (terme I vidé dans la zone morte) : 4 corrections de 0,5 à
+  1,3 s ;
+- la limite du servo (60°/s) ralentit seulement la montée en courbe (26° en 0,36 s) : pas la cause principale.
+
+Changements (accord de Mehdi) :
+
+| Changement | Valeur | Source | Retour à l'ancien |
+|---|---|---|---|
+| Zone morte du suivi | 4 mm au lieu de 8 | HYPOTHÈSE : bruit de la position sur les passages centrés ~ ±3 à 5 mm (valeurs brutes, étalonnage inconnu) | `--suivi-lent` |
+| Seuil du maintien de vitesse en virage | 19 mm au lieu de 12 | valeur par défaut de `SuiviLigne` (simulation) : 60 mm/s seulement quand la ligne est sous une sonde latérale | `--suivi-lent` |
+
+Code : `conduire.py` (`SUIVI_REACTIF`, `SUIVI_REACTIF_ZONE_MORTE_MM`, `SUIVI_REACTIF_SEUIL_MAINTIEN_MM`, option
+`--suivi-lent`). `--suivi-ancien` garde son sens (suivi d'avant le 3 déc. au soir).
+
+Rappel de l'historique : la zone morte était à 4 mm avant d'être portée à 8 mm le 3 déc. au soir (suivi jugé trop
+nerveux), et le seuil de maintien était à 19 mm avant d'être abaissé à 12 mm le 3 déc. au matin (journal
+`ligne_20261203_055358` : entrée de virage à ~15 mm, vitesse en yo-yo, bille tombée). Depuis, le filtre, la limite du
+servo à 60°/s et kd réduit ont été ajoutés ; le risque de revoir ces deux défauts reste à vérifier.
+
+Vérification sur PC : 921 tests réussis, dont `test_virage_r120_passe_sans_saut_du_servo` ; le test des réglages
+vérifie aussi `--suivi-lent`. **Limite** : le modèle du PC n'a ni retard du servo ni jeu ; la réactivité réelle et la
+bille sont à vérifier sur le robot.
+
+Essais sur le robot (étalonnage d'abord) :
+
+```
+python3 conduire.py ligne
+python3 conduire.py ligne --suivi-lent
+python3 conduire.py contournement --d-arret 100
+```
+
+À regarder : temps de recentrage et ralentissements en ligne droite (moins de freinages) ; zigzags en ligne droite
+(la zone morte plus petite peut les ramener) ; vitesse en yo-yo et bille à l'entrée des virages (seuil à 19 mm) ;
+virages serrés pris sans rattrapage.
+
 ## Quoi rapporter après chaque essai
 
 - La commande exacte, la ligne « Fin : … » (ou le message d'erreur) et le fichier `journaux/<mode>_<date>.csv`.

@@ -198,6 +198,15 @@ SUIVI_DOUX_ZONE_MORTE_MM = 8.0       # écart ignoré : alignement « pas au mil
 SUIVI_DOUX_INTEGRALE_ZONE_MORTE = True
 SUIVI_DOUX_SERVO_DEG_S = 60.0        # comme la reprise douce (reprise:braquage_max_deg_s) ; 3,6° par pas
 SUIVI_DOUX_KD = 0.04                 # moitié de reglages_algorithmes.json (0,08) : la dérivée amplifiait le bruit
+# Suivi réactif (7 déc., demande de Mehdi : le robot met du temps à se recentrer et ralentit à chaque correction).
+# Journaux contournement_20261207_185608 et 185714 (SUIVI) : angle à 90° pendant 68 % du suivi, correction seulement
+# quand une sonde latérale s'allume (écart 12 à 19 mm), puis commande à 18 (60 mm/s) ~1,5 s par correction : lent 50 %
+# du temps. --suivi-lent revient aux valeurs du 3 déc. (zone morte 8 mm, seuil de maintien 12 mm).
+SUIVI_REACTIF = True
+# HYPOTHÈSE : bruit de la position estimée sur les passages centrés ~ ±3 à 5 mm (valeurs brutes, étalonnage inconnu).
+SUIVI_REACTIF_ZONE_MORTE_MM = 4.0
+# 19 mm = valeur par défaut de SuiviLigne (simulation) : ralentir seulement quand la ligne est sous une sonde latérale.
+SUIVI_REACTIF_SEUIL_MAINTIEN_MM = 19.0
 COMMANDE_ROUES_LEVEES = 30     # commande basse, comme VITESSE_DEFAUT de mesures/commun.py (choix de prudence)
 
 
@@ -251,6 +260,8 @@ def lire_arguments(argv=None):
     ap.add_argument("--suivi-ancien", action="store_true",
                     help="suivi d'avant le 3 déc. au soir (sans fausses pertes corrigées, filtre, zone morte ni "
                          "limite de vitesse du servo ; kd du JSON)")
+    ap.add_argument("--suivi-lent", action="store_true",
+                    help="suivi doux du 3 déc. (zone morte 8 mm, maintien de vitesse dès 12 mm d'écart)")
     ap.add_argument("--sans-seuil-maintien", action="store_true",
                     help="maintien de vitesse en virage déclenché à 19 mm d'écart (avant le 3 déc. au matin)")
     ap.add_argument("--sans-verrou-arret", action="store_true",
@@ -321,6 +332,10 @@ def controleur_robot(args):
         c.suivi.seuil_maintien_virage_mm = SEUIL_MAINTIEN_VIRAGE_MM
     if SUIVI_DOUX and not args.suivi_ancien:
         regler_suivi_doux(c, args)
+        if SUIVI_REACTIF and not args.suivi_lent:
+            c.suivi.zone_morte_mm = SUIVI_REACTIF_ZONE_MORTE_MM
+            if not args.sans_seuil_maintien:
+                c.suivi.seuil_maintien_virage_mm = SUIVI_REACTIF_SEUIL_MAINTIEN_MM
     if not args.sans_croisement:
         c.fluide.croisement_deg = CROISEMENT_DEG
         c.fluide.croisement_max_mm = CROISEMENT_MAX_MM

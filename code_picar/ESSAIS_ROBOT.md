@@ -1647,6 +1647,37 @@ La dernière revient au plancher d'avant (commit a11750e), pour comparer.
 
 **Essais** : `python3 conduire.py ligne --vitesse-max 130`, deux ou trois passages sans bille, puis avec la bille.
 
+## Virages plus rapides et rattrapage selon l'angle tourné (7 déc., soir)
+
+**Constat** (journaux `ligne_20261207_214806` à `220906`, 2 essais par réglage, sans bille) :
+
+| Réglage | Durée | Ligne perdue par virage | Angle tourné sans ligne |
+|---|---|---|---|
+| `--vitesse-max 130`, `rattrapage:apres_s=6.5` | 40,6 s | 4,2 à 5,1 s | 68 à 83° |
+| idem + `suivi:vitesse_virage_mm_s=90`, `apres_s=4.5` | 35,7 et 37,9 s | 2,7 à 3,7 s | 67 à 92° |
+| `--vitesse-max 150`, `apres_s=6.5` | 40,1 et 40,2 s | 5,7 à 6,2 s | 93 à 100° |
+
+- Lignes droites stables à 130 et à 150 mm/s (servo à ± 1 à 2° du centre, sonde du milieu sur la ligne).
+- À 90 mm/s en virage, oscillation de 4 à 8 s à la sortie (Mehdi : « il part trop loin ») : cette vitesse vaut aussi pour la reprise.
+- À 150 mm/s, le robot braque plus tard ; une perte de 6,2 s pour une limite de rattrapage de 6,5 s.
+
+**Changements** (accord de Mehdi) :
+1. `SuiviLigne.vitesse_perdue_mm_s` : 90 mm/s seulement tant qu'aucune sonde ne voit la ligne, puis vitesse de virage (60). `conduire.py` : `SUIVI_VITESSE_PERDUE_MM_S = 90` (HYPOTHÈSE), `--vitesse-perdue 0` revient à l'ancien.
+2. `Rattrapage.apres_cap_deg` : rattrapage après 140° tournés sans ligne (odométrie, HYPOTHÈSE : marge de 40° sur 100°), avec un filet de 8,5 s (`RATTRAPAGE_FILET_S`, sous `retrouver:apres_s` = 9 s). `--rattrapage-cap 0` revient au temps seul (4,5 s).
+
+La simulation et `reglages_algorithmes.json` ne changent pas (0 = comportement d'avant).
+
+**Vérification sur PC** : 927 tests passent, dont `test_vitesse_ligne_perdue_puis_vitesse_de_virage_en_sortie` et `test_rattrapage_selon_l_angle_tourne_sans_ligne`.
+
+**Risques** : bille non vérifiée à 90 mm/s braqué à fond ; l'odométrie estime le cap sans le mesurer.
+
+**Essais** (sans bille, puis avec) :
+
+```
+python3 conduire.py ligne --vitesse-max 130
+python3 conduire.py ligne --vitesse-max 150
+```
+
 ## Quoi rapporter après chaque essai
 
 - La commande exacte, la ligne « Fin : … » (ou le message d'erreur) et le fichier `journaux/<mode>_<date>.csv`.

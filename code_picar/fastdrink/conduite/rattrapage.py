@@ -72,6 +72,12 @@ class Rattrapage:
         # Robot seulement (boucle.py, 3 déc.) : la pause avant la marche arrière compte une fois arrêté. False = comme la
         # simulation (rattrapage.gd), où elle compte depuis le début de la manœuvre (tests de rejeu).
         self.pause_a_l_arret = False
+        # Robot seulement (conduire.py, 7 déc.) : rattrapage déclenché aussi quand la voiture a tourné ça (deg, odométrie)
+        # sans revoir la ligne ; apres_s reste un filet de sécurité. 0 = temps seul, comme la simulation (rattrapage.gd).
+        # Pourquoi : la durée d'une perte en virage dépend de la vitesse (4,2 à 6,2 s à 60 mm/s, 2,7 à 3,7 s à 90), pas
+        # l'angle tourné (67 à 100 deg ; journaux ligne_20261207_214806 à 220906).
+        self.apres_cap_deg = 0.0
+        self._cap_vue = 0.0                  # cap (rad, odométrie) au dernier pas où la ligne était vue
         # Surveillance de la ligne pendant le suivi
         self._ligne_suivie = False           # la ligne a été vue depuis le dernier passage en suivi
         self._t_ligne_vue = 0.0
@@ -91,6 +97,7 @@ class Rattrapage:
             self._ligne_suivie = True
             self._t_ligne_vue += dt
             self._duree_derniere_vue = self._t_ligne_vue
+            self._cap_vue = self._odo.cap
             if self._t_ligne_vue >= self.ligne_retrouvee_s:
                 self._tentatives = 0
         else:
@@ -104,7 +111,8 @@ class Rattrapage:
         """Que faire de la ligne perdue : rien (pas encore), rattraper en marche arrière, ou s'arrêter :
         FIN_LIGNE (bout de ruban : arrêt normal,
         HYPOTHÈSE) ou ARRETER (tentatives épuisées : échec)."""
-        if not (self.actif and self.ligne_perdue() and self._suivi.temps_sans_ligne() >= self.apres_s):
+        if not (self.actif and self.ligne_perdue() and (self._suivi.temps_sans_ligne() >= self.apres_s
+                                                         or self._tourne_sans_ligne())):
             return Rattrapage.Reaction.AUCUNE
         fin_de_ligne = (gd.absf(self._suivi.position_avant_perte()) <= self.fin_ligne_ecart_mm
                         and self._duree_derniere_vue >= self.fin_ligne_vue_s)
@@ -113,6 +121,11 @@ class Rattrapage:
         if self.arret_si_introuvable:
             return Rattrapage.Reaction.FIN_LIGNE if fin_de_ligne else Rattrapage.Reaction.ARRETER
         return Rattrapage.Reaction.AUCUNE
+
+    def _tourne_sans_ligne(self):
+        """Vrai si apres_cap_deg > 0 et que la voiture a tourné au moins ça depuis la dernière ligne vue."""
+        return (self.apres_cap_deg > 0.0
+                and gd.absf(self._odo.cap - self._cap_vue) >= gd.deg_to_rad(self.apres_cap_deg))
 
     # ----- Manœuvre
 

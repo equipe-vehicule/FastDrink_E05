@@ -167,6 +167,11 @@ class SuiviLigne:
         self.stanley_v_min_mm_s = 0.0      # évite la division par une vitesse nulle au départ
         self.stanley_servo_par_roue = 1.0  # degrés de servo par degré de roue (45 / angle_roues_max_deg)
         self.vitesse_mesuree_mm_s = 0.0
+        # Robot seulement (conduire.py, 7 déc.) : vitesse quand aucune sonde ne voit la ligne (virage plus serré que la
+        # voiture, braquage à fond). 0 = vitesse_virage_mm_s, comme la simulation. Séparée de vitesse_virage_mm_s, qui
+        # vaut aussi pour la sortie du virage : à 90 mm/s partout, virage 1,3 s plus court mais oscillation de 4 à 8 s
+        # en sortie (journaux ligne_20261207_220552, 220645).
+        self.vitesse_perdue_mm_s = 0.0
         self._glissement_mm_s = 0.0
         self._erreur_filtree_prec = 0.0
         self._stanley_suivi = False         # vrai si l'écart filtré précédent est valable (ligne vue au pas d'avant)
@@ -278,7 +283,9 @@ class SuiviLigne:
         else:
             self._t_hors_virage += dt
         if self.maintien_virage_s > 0.0 and self._t_hors_virage < self.maintien_virage_s:
-            sortie = Vec2(sortie.x, gd.minf(sortie.y, self.vitesse_virage_mm_s))
+            plafond = (self._vitesse_perdue() if self.ligne == SuiviLigne.Ligne.PERDUE
+                       else self.vitesse_virage_mm_s)
+            sortie = Vec2(sortie.x, gd.minf(sortie.y, plafond))
         self._derniere_sortie = sortie
         self._t_aligne = (self._t_aligne + dt
                           if self.ligne == SuiviLigne.Ligne.VUE and gd.absf(self._erreur) <= 19.0 else 0.0)
@@ -360,6 +367,9 @@ class SuiviLigne:
             return gd.NAN
         return e
 
+    def _vitesse_perdue(self):
+        return self.vitesse_perdue_mm_s if self.vitesse_perdue_mm_s > 0.0 else self.vitesse_virage_mm_s
+
     def _reprise_franche(self):
         """Vrai si la ligne a été perdue pendant le suivi et que les positions estimées sont refusées."""
         return (not self.estimation_apres_perte and self._perdue_en_suivi
@@ -438,6 +448,7 @@ class SuiviLigne:
             cible = gd.lerpf(self.vitesse_max_mm_s, self.vitesse_virage_mm_s, ratio)
         else:
             # Ligne perdue : braquage maximal du dernier côté vu, vitesse réduite
+            cible = self._vitesse_perdue()
             self.geler()
             self._stanley_suivi = False
             self._ligne_visible_avant = False

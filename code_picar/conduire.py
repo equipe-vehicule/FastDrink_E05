@@ -79,6 +79,7 @@ REGLAGES_ROBOT = {
     # 4,5 s : aucun, bille stable (journaux ligne_20261203_063855, 064007, 064059 ; 2,2 à 4,8 s sans ligne au 2e
     # virage, marge faible). HYPOTHÈSE : sur une autre piste, rouler longtemps sans ligne pourrait faire croiser un
     # autre bout de ruban. Contournement vérifié (contournement_20261203_064757, 065154, 065304). Décision de Mehdi.
+    # 7 déc. : remplacé par RATTRAPAGE_FILET_S quand le rattrapage se fait selon l'angle tourné (RATTRAPAGE_APRES_CAP_DEG).
     "rattrapage:apres_s": 4.5,
     # Sortie de virage plus douce (3 déc., journaux ligne_20261203_052826 à 055358) : vitesse plafonnée à 60 au lieu
     # de 100 mm/s pendant la reprise douce (vaut aussi après le contournement), vitesse de virage gardée 0,8 s
@@ -226,6 +227,19 @@ SUIVI_STANLEY_V_MIN_MM_S = 130.0
 # (sondes 00000), servo de 133 à 43°, voiture sortie du virage. Une fois la ligne perdue, seule une sonde allumée la
 # rend. --reprise-estimee revient à l'ancien comportement.
 REPRISE_FRANCHE = True
+# Virages plus rapides sans oscillation en sortie (7 déc., soir, accord de Mehdi). Journaux ligne_20261207_214806 à
+# 220906 : dans les virages R120, la ligne est perdue 4,2 à 6,2 s à 60 mm/s (braquage à fond, 67 à 100° tournés). Avec
+# suivi:vitesse_virage_mm_s=90 : perte 2,7 à 3,7 s, mais oscillation de 4 à 8 s à la sortie (220552, 220645), car cette
+# vitesse vaut aussi pour la reprise. HYPOTHÈSE : 90 mm/s seulement tant qu'aucune sonde ne voit la ligne, puis
+# vitesse de virage (60). Bille non vérifiée. --vitesse-perdue 0 revient à vitesse_virage_mm_s.
+SUIVI_VITESSE_PERDUE_MM_S = 90.0
+# Rattrapage selon l'angle tourné sans ligne (odométrie) au lieu du temps seul (7 déc., soir, accord de Mehdi) : la
+# durée d'une perte dépend de la vitesse, l'angle non (67 à 100° pour 4,2 à 6,2 s, mêmes journaux ; à 150 mm/s en
+# ligne droite, 6,2 s pour une limite de 6,5 s). HYPOTHÈSE : 140°, marge de 40° sur le plus grand angle observé.
+# rattrapage:apres_s devient un filet de sécurité (RATTRAPAGE_FILET_S, sous retrouver:apres_s = 9 s).
+# --rattrapage-cap 0 revient au temps seul.
+RATTRAPAGE_APRES_CAP_DEG = 140.0
+RATTRAPAGE_FILET_S = 8.5
 COMMANDE_ROUES_LEVEES = 30     # commande basse, comme VITESSE_DEFAUT de mesures/commun.py (choix de prudence)
 
 
@@ -283,6 +297,12 @@ def lire_arguments(argv=None):
                     help="suivi doux du 3 déc. (zone morte 8 mm, maintien de vitesse dès 12 mm d'écart)")
     ap.add_argument("--sans-stanley", action="store_true",
                     help="PID réactif du 7 déc. après-midi (commit 19e3d85) au lieu de la loi de Stanley")
+    ap.add_argument("--vitesse-perdue", type=float, default=None,
+                    help="vitesse (mm/s) quand aucune sonde ne voit la ligne (défaut SUIVI_VITESSE_PERDUE_MM_S ; "
+                         "0 = vitesse de virage)")
+    ap.add_argument("--rattrapage-cap", type=float, default=None,
+                    help="rattrapage après ça de degrés tournés sans ligne (défaut RATTRAPAGE_APRES_CAP_DEG ; "
+                         "0 = après rattrapage:apres_s seulement)")
     ap.add_argument("--reprise-estimee", action="store_true",
                     help="après une perte, accepter la ligne estimée par les valeurs brutes (avant le 7 déc. au soir)")
     ap.add_argument("--stanley-k", type=float, default=None,
@@ -360,6 +380,10 @@ def controleur_robot(args):
         c.contournement.cote_par_defaut = 1 if args.cote == "droite" else -1
     if not args.sans_seuil_maintien:
         c.suivi.seuil_maintien_virage_mm = SEUIL_MAINTIEN_VIRAGE_MM
+    c.suivi.vitesse_perdue_mm_s = SUIVI_VITESSE_PERDUE_MM_S if args.vitesse_perdue is None else args.vitesse_perdue
+    c.rattrapage.apres_cap_deg = RATTRAPAGE_APRES_CAP_DEG if args.rattrapage_cap is None else args.rattrapage_cap
+    if c.rattrapage.apres_cap_deg > 0.0 and not any(r.startswith("rattrapage:apres_s=") for r in args.reglage):
+        c.rattrapage.apres_s = RATTRAPAGE_FILET_S
     if SUIVI_DOUX and not args.suivi_ancien:
         regler_suivi_doux(c, args)
         c.suivi.estimation_apres_perte = not (REPRISE_FRANCHE and not args.reprise_estimee)

@@ -234,3 +234,43 @@ def test_reprise_franche_garde_le_braquage_apres_une_perte():
             assert c.suivi.nom_ligne() == "VUE"
         else:
             assert angle < 90
+
+
+def perdre_a_droite(c):
+    """Ligne qui sort par la droite (virage à droite), puis aucune sonde."""
+    pas(c, [0, 0, 1, 0, 0], CENTRE, 5)
+    pas(c, [0, 0, 0, 1, 0], [0.0, 0.0, 0.1, 1.0, 0.1], 3)
+    pas(c, [0, 0, 0, 0, 1], [0.0, 0.0, 0.0, 0.1, 1.0], 3)
+    pas(c, [0, 0, 0, 0, 0], [0.0] * 5, 10)
+
+
+def test_vitesse_ligne_perdue_puis_vitesse_de_virage_en_sortie():
+    """Journaux ligne_20261207_220552, 220645 : 90 mm/s partout en virage = oscillation à la sortie."""
+    c = controleur()
+    perdre_a_droite(c)
+    assert c.suivi.nom_ligne() == "PERDUE"
+    assert c.suivi._derniere_sortie.y == conduire.SUIVI_VITESSE_PERDUE_MM_S
+    pas(c, [0, 0, 0, 1, 0], [0.0, 0.0, 0.1, 1.0, 0.1])                 # ligne revue, décentrée
+    assert c.suivi._derniere_sortie.y <= c.suivi.vitesse_virage_mm_s < conduire.SUIVI_VITESSE_PERDUE_MM_S
+    a = controleur("--vitesse-perdue", "0")                             # comportement d'avant
+    perdre_a_droite(a)
+    assert a.suivi._derniere_sortie.y == a.suivi.vitesse_virage_mm_s
+
+
+def test_rattrapage_selon_l_angle_tourne_sans_ligne():
+    """Journaux ligne_20261207_214806 à 220906 : 67 à 100° tournés sans ligne en virage, retrouvée sans rattrapage."""
+    c = controleur()
+    assert c.rattrapage.apres_cap_deg == conduire.RATTRAPAGE_APRES_CAP_DEG
+    assert c.rattrapage.apres_s == conduire.RATTRAPAGE_FILET_S
+    perdre_a_droite(c)
+    cap_vue = c.rattrapage._cap_vue
+    aucune = c.rattrapage.reaction()
+    c.odo.cap = cap_vue + math.radians(100.0)                           # virage normal : rien
+    assert c.rattrapage.reaction() == aucune
+    c.odo.cap = cap_vue + math.radians(141.0)                           # trop tourné : rattrapage
+    assert c.rattrapage.reaction() == c.rattrapage.Reaction.RATTRAPER
+    a = controleur("--rattrapage-cap", "0")                             # temps seul, comme avant
+    assert a.rattrapage.apres_s == 4.5
+    perdre_a_droite(a)
+    a.odo.cap = a.rattrapage._cap_vue + math.radians(141.0)
+    assert a.rattrapage.reaction() == aucune

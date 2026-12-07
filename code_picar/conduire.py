@@ -216,8 +216,11 @@ SUIVI_STANLEY_GAIN_CAP = 1.0         # loi de Stanley d'origine (Hoffmann et al.
 # HYPOTHÈSE : ~3 pas de boucle (16,6 Hz). Essai PC (droite, écart initial 10 mm, cap 8°, bruit 1,5 mm, retard 1-2
 # pas) : 0,1 s → ±2-3° de servo sur le bruit ; 0,2 s → ±1,5° et écart ≤ 3 mm ; 0,3 s → écart plus grand.
 SUIVI_STANLEY_TAU_CAP_S = 0.2
-# HYPOTHÈSE : sous ~60 mm/s (commande 18, ESSAIS_ROBOT.md), l'odométrie n'est pas assez sûre pour diviser par v.
-SUIVI_STANLEY_V_MIN_MM_S = 60.0
+# Plancher de v dans la loi (7 déc., soir, accord de Mehdi). Journaux ligne_20261207_202835 et 202943 : à la reprise
+# de la ligne après un virage de ~120 mm (commande 18, ~60 mm/s), Stanley braquait ~2,2 fois plus fort qu'à 130 mm/s
+# et le servo (60°/s) balançait de ±25° pendant ~3 s. HYPOTHÈSE : 130 mm/s, vitesse où la ligne droite est bonne ;
+# en dessous, la loi ne réagit pas plus fort qu'en ligne droite. Avant : 60 mm/s.
+SUIVI_STANLEY_V_MIN_MM_S = 130.0
 COMMANDE_ROUES_LEVEES = 30     # commande basse, comme VITESSE_DEFAUT de mesures/commun.py (choix de prudence)
 
 
@@ -279,6 +282,9 @@ def lire_arguments(argv=None):
                     help="gain de Stanley sur l'écart, 1/s (défaut SUIVI_STANLEY_K_S) ; plus grand = recentre plus vite")
     ap.add_argument("--stanley-tau", type=float, default=None,
                     help="filtre du cap estimé, s (défaut SUIVI_STANLEY_TAU_CAP_S) ; plus grand = moins nerveux")
+    ap.add_argument("--stanley-v-min", type=float, default=None,
+                    help="vitesse minimale dans la loi de Stanley, mm/s (défaut SUIVI_STANLEY_V_MIN_MM_S) ; plus "
+                         "grand = reprise de la ligne plus douce au ralenti")
     ap.add_argument("--sans-seuil-maintien", action="store_true",
                     help="maintien de vitesse en virage déclenché à 19 mm d'écart (avant le 3 déc. au matin)")
     ap.add_argument("--sans-verrou-arret", action="store_true",
@@ -390,7 +396,7 @@ def regler_stanley(c, args):
     s.stanley_k_s = SUIVI_STANLEY_K_S if args.stanley_k is None else args.stanley_k
     s.stanley_tau_cap_s = SUIVI_STANLEY_TAU_CAP_S if args.stanley_tau is None else args.stanley_tau
     s.stanley_gain_cap = SUIVI_STANLEY_GAIN_CAP
-    s.stanley_v_min_mm_s = SUIVI_STANLEY_V_MIN_MM_S
+    s.stanley_v_min_mm_s = SUIVI_STANLEY_V_MIN_MM_S if args.stanley_v_min is None else args.stanley_v_min
 
 
 def regler_suivi_doux(c, args):

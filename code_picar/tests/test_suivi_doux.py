@@ -201,6 +201,17 @@ def test_stanley_se_recentre_sans_zigzag_sur_une_droite(retard):
         precedent = angle
         if t > 3.0:
             ecarts.append(abs(o.x_global + r.distance_sondes_mm * math.sin(o.cap_global)))
-            assert abs(angle - 90) <= 6
+            assert abs(angle - 90) <= 10          # bruit de 1,5 mm : ±2 à 7° selon le tirage (10 graines, 7 déc.)
         t += dt
-    assert max(ecarts) < 5.0 and c.etat_court() == "SUIVI"
+    assert max(ecarts) < 8.0 and c.etat_court() == "SUIVI"
+
+
+def test_stanley_ne_braque_pas_plus_fort_au_ralenti():
+    """Journaux 202835 et 202943 : à ~60 mm/s, après un virage, Stanley braquait ~2,2 fois plus qu'à 130 mm/s et le
+    servo balançait. Sous le plancher (SUIVI_STANLEY_V_MIN_MM_S), la réponse à un écart est celle du plancher."""
+    reponses = []
+    for v in (60.0, conduire.SUIVI_STANLEY_V_MIN_MM_S):
+        s = controleur().suivi
+        s.vitesse_mesuree_mm_s = v
+        reponses.append(s._braquage_stanley(10.0, 0.06))
+    assert reponses[0] == pytest.approx(reponses[1]) and reponses[0] > 0.0

@@ -1588,6 +1588,36 @@ python3 conduire.py ligne --vitesse-max 130 --sans-stanley
 
 La dernière commande revient au suivi réactif de l'après-midi (commit 19e3d85), pour comparer.
 
+## Stanley : reprise de la ligne après un virage (7 déc., soir)
+
+**Constat** (journaux `ligne_20261207_202835` et `202943`, 130 mm/s, sans bille, virages d'environ 120 mm selon
+Mehdi) : la ligne droite est nettement plus calme (servo entre 83 et 95°, commande 29-30). Dans les virages, le robot
+perd la ligne pendant 2 à 4 s et garde le braquage maximal du côté où elle est partie, ce qui est voulu : son rayon
+minimal mesuré (environ 210 mm) est plus grand que 120 mm. Les journaux d'avant Stanley (195742, 195956) montraient la
+même chose. À la reprise de la ligne, la voiture roule lentement (commande 18, environ 60 mm/s) et le servo balance
+de 64 à 116° pendant environ 3 s.
+
+**Cause** : la loi atan(k × écart / v) braque plus fort quand v baisse. À 60 mm/s, elle braquait environ 2,2 fois
+plus fort qu'à 130 mm/s, et le servo, limité à 60°/s, arrivait toujours en retard.
+
+**Changement** : v dans la loi vaut au moins 130 mm/s (`SUIVI_STANLEY_V_MIN_MM_S`, HYPOTHÈSE : la vitesse où la ligne
+droite est bonne ; avant : 60 mm/s). Au ralenti, la loi ne réagit donc pas plus fort qu'en ligne droite. Option
+d'essai : `--stanley-v-min`.
+
+**Vérification PC** : 924 tests passent, dont le virage de rayon 120 mm et un test du plancher. Sur la droite
+simulée (10 tirages du bruit), l'écart maximal moyen passe de 4,4 à 6,0 mm, et le pire cas reste le même (7,5 mm). La
+vitesse baisse un peu quand la voiture s'écarte de la ligne, ce qui réduisait la réaction avec l'ancien plancher.
+
+**Commandes** :
+
+```
+python3 conduire.py ligne --vitesse-max 130
+python3 conduire.py ligne --vitesse-max 130 --stanley-v-min 100
+python3 conduire.py ligne --vitesse-max 130 --stanley-v-min 60
+```
+
+La dernière revient au plancher d'avant (commit a11750e), pour comparer.
+
 ## Quoi rapporter après chaque essai
 
 - La commande exacte, la ligne « Fin : … » (ou le message d'erreur) et le fichier `journaux/<mode>_<date>.csv`.

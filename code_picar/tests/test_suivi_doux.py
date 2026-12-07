@@ -108,7 +108,7 @@ def test_zone_morte_ignore_un_petit_ecart():
 
 
 def test_servo_limite_en_suivi():
-    c = controleur()
+    c = controleur("--servo-bord", "0")       # ligne sur la sonde 0 : sinon la limite du bord (test plus bas)
     pas(c, [0, 0, 1, 0, 0], CENTRE, 5)
     angles = [pas(c, [1, 0, 0, 0, 0], [1.0, 0.1, 0.0, 0.0, 0.0]) for _ in range(10)]
     pas_max = conduire.SUIVI_DOUX_SERVO_DEG_S * 0.06 + 1.0           # +1 : arrondi à l'entier
@@ -274,3 +274,17 @@ def test_rattrapage_selon_l_angle_tourne_sans_ligne():
     perdre_a_droite(a)
     a.odo.cap = a.rattrapage._cap_vue + math.radians(141.0)
     assert a.rattrapage.reaction() == aucune
+
+
+def test_servo_plus_rapide_quand_la_ligne_arrive_au_bord():
+    """Ligne centrée, puis sur la sonde 4 : le servo braque à 180°/s (10,8° par pas) au lieu de 60°/s (3,6°)."""
+    for options, pas_max in (((), 10.8), (("--servo-bord", "0"), 3.6)):
+        c = controleur(*options)
+        a0 = pas(c, [0, 0, 1, 0, 0], CENTRE, 20)
+        a1 = pas(c, [0, 0, 0, 0, 1], [0.0, 0.0, 0.0, 0.1, 1.0])
+        assert abs(a1 - a0) == pytest.approx(pas_max, abs=1.01), options
+    # au centre, la limite reste 60°/s
+    c = controleur()
+    a0 = pas(c, [0, 0, 1, 0, 0], CENTRE, 20)
+    a1 = pas(c, [0, 0, 0, 1, 0], [0.0, 0.0, 0.1, 1.0, 0.1])
+    assert abs(a1 - a0) <= 3.6 + 1.01

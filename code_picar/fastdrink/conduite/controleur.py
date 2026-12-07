@@ -111,6 +111,11 @@ class Controleur:
         # maximale de rotation du servo (deg/s) en SUIVI, hors reprise douce. Journaux contournement_20261203_214121 à
         # 214800 : sauts du servo jusqu'à 80° en un pas (0,06 s), bille secouée avant et après le contournement.
         self.braquage_max_suivi_deg_s = 0.0
+        # Robot seulement (7 déc., soir, accord de Mehdi ; 0 = désactivé) : vitesse maximale du servo (deg/s) en SUIVI
+        # quand la ligne arrive au bord (sonde 0 ou 4 allumée) ou est perdue. Journal ligne_20261207_222416 (150 mm/s) :
+        # à 60°/s, la ligne est perdue avec le servo à 112° ; le braquage à fond (135°) arrive 0,36 s plus tard.
+        self.braquage_max_bord_deg_s = 0.0
+        self._ligne_au_bord = False
 
         # ----- Modules (leurs réglages s'écrivent par ex. controleur.suivi.kp = 2.0,
         # controleur.epreuve.distance_recul_mm = 150)
@@ -169,6 +174,7 @@ class Controleur:
         self.distance_filtree_mm = d_mm
         self._verifier_duree_manoeuvre()
         r = self._commande_selon_etat(sondes, somme, n, d_mm, distance_cm, dt)
+        self._ligne_au_bord = sondes[0] == 1 or sondes[4] == 1 or self.suivi.ligne == SuiviLigne.Ligne.PERDUE
         return self._appliquer(r.x, r.y, somme, n, d_mm, dt)
 
     def _verifier_duree_manoeuvre(self):
@@ -250,7 +256,10 @@ class Controleur:
             cible = self.reprise.limiter_vitesse(cible)
             angle = self.reprise.limiter_angle(angle, dt)
         elif self._etat == Etat.SUIVI and self.braquage_max_suivi_deg_s > 0.0:
-            angle = self.reprise.limiter_angle(angle, dt, self.braquage_max_suivi_deg_s)
+            v_servo = self.braquage_max_suivi_deg_s
+            if self.braquage_max_bord_deg_s > 0.0 and self._ligne_au_bord:
+                v_servo = self.braquage_max_bord_deg_s
+            angle = self.reprise.limiter_angle(angle, dt, v_servo)
         self.reprise.memoriser_angle(angle)
         acceleration = self.robot.deceleration_freinage_mm_s2
         # Changement de sens (cible * _v_mm_s < 0) : décélération de freinage, choix volontaire

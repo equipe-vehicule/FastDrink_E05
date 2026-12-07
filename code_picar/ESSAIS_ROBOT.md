@@ -1678,6 +1678,35 @@ python3 conduire.py ligne --vitesse-max 130
 python3 conduire.py ligne --vitesse-max 150
 ```
 
+## Braquer plus vite quand la ligne arrive au bord (7 déc., soir)
+
+**Résultats des essais précédents** (journaux ligne_20261207_222316, 222416, 222516) : 130 mm/s environ 37,5 s, 150 mm/s
+environ 35,5 s, aucun rattrapage. À 150 mm/s (222416), l'entrée du virage est en retard : la ligne quitte le centre à
+8,20 s et est perdue à 8,57 s avec le servo à 112° seulement ; le braquage à fond (135°) n'arrive qu'à 8,93 s. Le servo
+monte de 3,6° par pas, soit la limite de 60°/s du suivi doux. À 130 mm/s (222316), le braquage à fond arrive avant la
+perte, et la perte ne dure que 1,2 s.
+
+**Changement** (robot seulement, `conduire.py` et `controleur.py`) : en SUIVI, le servo peut tourner à
+`SUIVI_SERVO_BORD_DEG_S = 180°/s` (10,8° par pas, HYPOTHÈSE) quand la sonde 0 ou 4 est allumée ou que la ligne est
+perdue ; il reste à 60°/s au centre (lignes droites calmes). `--servo-bord 0` revient à 60°/s partout. La simulation
+n'est pas touchée (valeur 0 par défaut).
+
+**Risque** : le 3 déc., un freinage et un braquage à fond en même temps vers 140 mm/s ont fait tomber la bille 1 fois
+sur 4. À vérifier avec la bille.
+
+**Vérification sur PC** : 928 tests passent (nouveau test : 10,8° par pas au bord, 3,6° au centre et avec
+`--servo-bord 0`).
+
+**Essais sur le robot** (après `git pull` et `git log -1 --oneline`) :
+
+```
+python3 conduire.py ligne --vitesse-max 150
+python3 conduire.py ligne --vitesse-max 150 --servo-bord 0
+```
+
+Deux essais sans bille pour chaque commande, puis la première avec la bille. Noter : entrée du virage (part-il trop
+loin ?), durée de la perte, oscillation à la sortie, bille.
+
 ## Quoi rapporter après chaque essai
 
 - La commande exacte, la ligne « Fin : … » (ou le message d'erreur) et le fichier `journaux/<mode>_<date>.csv`.

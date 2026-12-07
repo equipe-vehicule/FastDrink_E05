@@ -198,6 +198,11 @@ SUIVI_DOUX_ZONE_MORTE_MM = 8.0       # écart ignoré : alignement « pas au mil
 # morte. --suivi-ancien l'enlève aussi.
 SUIVI_DOUX_INTEGRALE_ZONE_MORTE = True
 SUIVI_DOUX_SERVO_DEG_S = 60.0        # comme la reprise douce (reprise:braquage_max_deg_s) ; 3,6° par pas
+# Servo plus rapide quand la ligne arrive au bord (7 déc., soir, accord de Mehdi). Journal ligne_20261207_222416
+# (150 mm/s) : à 60°/s (3,6° par pas), la ligne est perdue à l'entrée du virage avec le servo à 112°, et le braquage
+# à fond n'arrive que 0,36 s plus tard (~50 mm). HYPOTHÈSE : 180°/s (10,8° par pas) quand la sonde 0 ou 4 est allumée
+# ou que la ligne est perdue ; 60°/s au centre. Bille non vérifiée. --servo-bord 0 revient à 60°/s partout.
+SUIVI_SERVO_BORD_DEG_S = 180.0
 SUIVI_DOUX_KD = 0.04                 # moitié de reglages_algorithmes.json (0,08) : la dérivée amplifiait le bruit
 # Suivi réactif (7 déc., demande de Mehdi : le robot met du temps à se recentrer et ralentit à chaque correction).
 # Journaux contournement_20261207_185608 et 185714 (SUIVI) : angle à 90° pendant 68 % du suivi, correction seulement
@@ -300,6 +305,9 @@ def lire_arguments(argv=None):
     ap.add_argument("--vitesse-perdue", type=float, default=None,
                     help="vitesse (mm/s) quand aucune sonde ne voit la ligne (défaut SUIVI_VITESSE_PERDUE_MM_S ; "
                          "0 = vitesse de virage)")
+    ap.add_argument("--servo-bord", type=float, default=None,
+                    help="vitesse du servo (deg/s) quand la ligne est au bord ou perdue (défaut "
+                         "SUIVI_SERVO_BORD_DEG_S ; 0 = même vitesse qu'au centre)")
     ap.add_argument("--rattrapage-cap", type=float, default=None,
                     help="rattrapage après ça de degrés tournés sans ligne (défaut RATTRAPAGE_APRES_CAP_DEG ; "
                          "0 = après rattrapage:apres_s seulement)")
@@ -439,6 +447,7 @@ def regler_suivi_doux(c, args):
     c.suivi.zone_morte_mm = SUIVI_DOUX_ZONE_MORTE_MM
     c.suivi.integrale_zone_morte = SUIVI_DOUX_INTEGRALE_ZONE_MORTE
     c.braquage_max_suivi_deg_s = SUIVI_DOUX_SERVO_DEG_S
+    c.braquage_max_bord_deg_s = SUIVI_SERVO_BORD_DEG_S if args.servo_bord is None else args.servo_bord
     if not any(r.startswith("suivi:kd=") for r in args.reglage):
         c.suivi.kd = SUIVI_DOUX_KD
 

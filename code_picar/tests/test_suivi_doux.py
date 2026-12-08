@@ -625,8 +625,18 @@ def test_fichier_reglages_essai_du_depot_est_valide():
     c = conduire.controleur_robot(args)
     assert c.sortie_duree_s == 0.0 and not c.entree_tot
     assert c.suivi.stanley_k_s == 2 and c.suivi.stanley_tau_cap_s == 0.1
-    assert c.entree_deux_temps_s == 0.0 and args.vitesse_max == 180
-    assert c.suivi.vitesse_virage_mm_s == 90 and args.vitesse_perdue == 150
+    assert c.entree_deux_temps_s == 0.0 and args.vitesse_max == 220
+    assert c.suivi.vitesse_virage_mm_s == 90 and args.vitesse_perdue == 130
+    assert c.robot.acceleration_montee_mm_s2 == 400 and c.robot.deceleration_freinage_mm_s2 == 150
+
+
+def test_reglage_stable_2c8d793_est_valide():
+    """Copie figée du réglage 2c8d793 (meilleurs essais sur le robot) : lisible et identique à ce commit."""
+    args = conduire.lire_arguments(["ligne", "--fichier", conduire.os.path.join(
+        conduire.os.path.dirname(conduire.__file__), "reglages_essai_stable_2c8d793.json")])
+    c = conduire.controleur_robot(args)
+    assert args.vitesse_max == 180 and args.vitesse_perdue == 150 and c.suivi.vitesse_virage_mm_s == 90
+    assert c.robot.acceleration_montee_mm_s2 == 100 and c.robot.deceleration_freinage_mm_s2 == 110
 
 
 def test_reglage_stable_du_8_dec_est_valide():

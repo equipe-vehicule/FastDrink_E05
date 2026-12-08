@@ -2047,6 +2047,54 @@ Avec `stanley-tau` plus court, le cap par rapport à la ligne est estimé plus t
 
 **À faire sur le Pi** : `git pull`, `git log -1 --oneline`, puis 3 passages de `python3 conduire.py ligne`.
 
+## Étape : combinaison vitesse et freinage (8 déc., après 2c8d793)
+
+**Résultat de 2c8d793** (vitesse de virage 90, vitesse perdue 150) : meilleurs essais jusqu'ici en stabilité et en vitesse (rapport de Mehdi). Copie figée : `reglages_essai_stable_2c8d793.json`.
+
+**Recherche au banc recalé** (même banc que l'étape précédente) :
+1. **Un paramètre à la fois** (10 graines). Sans effet en suivi Stanley : kp, kd, servo-bord, garde-zigzag.
+2. **144 combinaisons** de six paramètres (6 graines) : montée, vitesse max, freinage, budget servo, servo-centre, vitesse de virage.
+3. **Confirmation** des meilleures sur 40 graines.
+
+**Note :** la montée en vitesse utilisée par le robot est 100 mm/s² (`conduire.py`), et non les 240 de `reglages_algorithmes.json`.
+
+| 40 graines | Temps banc | Bille moy./max | Stabilisation après les virages | Écart au ruban en virage |
+|---|---|---|---|---|
+| 2c8d793 | 29,1 s | 0,33 / 0,41 | 1,43 s | 87 mm |
+| **Appliqué** | **25,5 s** | **0,33 / 0,41** | **0,97 s** | **112 mm** |
+| Variante perdue 140 (montée 240 pour la comparaison) | 25,0 s | 0,36 / 0,46 | 0,93 s | 111 mm |
+
+**Rejeté au banc** :
+- **Vitesse max 230 à 240** : bille jusqu'à 0,42–0,61.
+- **Vitesse de virage 100 ou plus** : bille au-dessus du seuil.
+- **servo-centre 40** : bille calme, mais la voiture oscille longtemps après le virage (stabilisation 2,5 s).
+
+**Réglage appliqué** (`reglages_essai.json`) :
+
+| Paramètre | Avant | Après |
+|---|---|---|
+| `vitesse-max` | 180 | 220 |
+| `vitesse-perdue` | 150 | 130 |
+| `robot:deceleration_freinage_mm_s2` | 110 | 150 |
+| `robot:acceleration_montee_mm_s2` | 100 | 400 |
+| `servo-budget` | 250 | 200 |
+
+Vitesse de virage, Stanley et entrée de virage inchangés. Aucun changement de code.
+
+**Attendu sur le robot** (HYPOTHÈSES du banc) :
+- environ 3,5 s de moins ;
+- bille aussi calme qu'avec 2c8d793 ;
+- reprise de vitesse plus rapide après le virage.
+
+**Risques** :
+- **Virage pris plus tard** (écart au ruban +25 mm). Si c'est le cas : `vitesse-max` 210.
+- **Dépassement en sortie** : toujours pas reproduit par le banc.
+
+**À faire sur le Pi** :
+1. `git pull`, puis `git log -1 --oneline`.
+2. 3 passages de `python3 conduire.py ligne`.
+3. Si la bille tombe : `python3 conduire.py ligne --fichier reglages_essai_stable_2c8d793.json`.
+
 ## Quoi rapporter après chaque essai
 
 - La commande exacte, la ligne « Fin : … » (ou le message d'erreur) et le fichier `journaux/<mode>_<date>.csv`.

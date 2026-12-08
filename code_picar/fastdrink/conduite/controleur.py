@@ -111,9 +111,6 @@ class Controleur:
         # maximale de rotation du servo (deg/s) en SUIVI, hors reprise douce. Journaux contournement_20261203_214121 à
         # 214800 : sauts du servo jusqu'à 80° en un pas (0,06 s), bille secouée avant et après le contournement.
         self.braquage_max_suivi_deg_s = 0.0
-        # Robot seulement (8 déc., Hugo) : plan de course appris (PlanCourse, conduire.py --plan) ; None = sans plan.
-        self.plan = None
-        self._ligne_avant_plan = None
 
         # ----- Modules (leurs réglages s'écrivent par ex. controleur.suivi.kp = 2.0,
         # controleur.epreuve.distance_recul_mm = 150)
@@ -268,8 +265,6 @@ class Controleur:
         v_odo = self.odo.estimer_vitesse(self.robot.vitesse_odometrie_mm_s(cmd), dt)   # retard du moteur
         self.odo.integrer_global(v_odo, dt)    # toujours : position globale (sens de marche)
         self._avance_mm += v_odo * dt
-        if self.plan is not None:
-            self.plan.avancer(v_odo * dt)
         a_contresens = self._surveiller_sens(somme, n, dt)
         if n > 0 and not a_contresens and (self._etat == Etat.SUIVI or self._ligne_de_sortie_visible()):
             self.memoire.memoriser(somme / n)
@@ -316,8 +311,6 @@ class Controleur:
     def _etat_suivi(self, sondes, d_mm, dt):
         """Suivi de ligne, avec arrêt (ou contournement) devant un obstacle situé sur le chemin."""
         r = self.suivi.calculer(sondes, dt)
-        if self.plan is not None:
-            r = self._suivre_plan(r)
         if (self.suivi.ligne == constantes.Ligne.PERDUE and self.suivi.temps_sans_ligne() > self.retrouver.apres_s
                 and self.memoire.ligne):
             self._lancer_retrouver()
@@ -344,15 +337,6 @@ class Controleur:
             self._changer_etat(Etat.ARRET)         # bout de ruban : arrêt normal
             return Vec2(90.0, 0.0)
         return self._approche_obstacle(r.x, r.y, d_mm, dt)
-
-    def _suivre_plan(self, r):
-        """Plan de course : recalage à la perte de ligne dans un virage attendu, puis plafond de vitesse."""
-        ligne = self.suivi.ligne
-        if (ligne == constantes.Ligne.PERDUE and self._ligne_avant_plan is not None
-                and self._ligne_avant_plan != constantes.Ligne.PERDUE):
-            self.plan.ligne_perdue(1 if r.x > 90.0 else -1)
-        self._ligne_avant_plan = ligne
-        return Vec2(r.x, gd.minf(r.y, self.plan.vitesse_max()))
 
     def _approche_obstacle(self, angle, cible, d_mm, dt):
         """Suite du suivi : obstacle sur le chemin -> freinage jusqu'à l'arrêt à ReglagesEpreuve.distance_arret_mm,
@@ -542,11 +526,6 @@ class Controleur:
         self._changer_etat(Etat.RECUL_LIGNE)
 
     def _changer_etat(self, e):
-        if self.plan is not None and self._etat == Etat.SUIVI and e in (Etat.DECISION, Etat.CONTOURNEMENT,
-                                                                          Etat.CONTOURNEMENT_FLUIDE, Etat.RECUL_OBSTACLE):
-            self.plan.obstacle()
-        if e == Etat.SUIVI:
-            self._ligne_avant_plan = None
         if e != self._etat and self._etat in self.ETATS_HORS_LIGNE:
             self._sens_a_surveiller_mm = self.surveillance_contresens_mm   # seules ces manœuvres peuvent retourner la voiture
         if e == Etat.SUIVI and self._etat in self.ETATS_MANOEUVRE:

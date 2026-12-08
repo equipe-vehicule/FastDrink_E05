@@ -1905,6 +1905,51 @@ python3 conduire.py ligne --vitesse-max 200 --reglage robot:deceleration_freinag
 - le temps total ;
 - les noms des journaux.
 
+## Étape : entrée corrigée, vitesses rapprochées, sortie adoucie, fichier de réglages (8 déc.)
+
+**Constat** (journaux `ligne_20261208_014843` et `015002`, avec l'accord de Mehdi sur les 4 changements) :
+
+- **014843 (défaut)** : au 1er virage, une ligne « ESTIME » à 7,72 s a terminé le 1er temps du braquage d'entrée. Le braquage en deux temps n'a donc pas vraiment joué. Total 33,9 s ; le 1er virage dure ≈ 6 s (7,6 à 14,1 s).
+- **015002 (`--entree-fraction 0.65`)** : la bille est tombée, alors que le rejeu hors ligne la donnait acceptable. Le rejeu ne suffit pas pour la bille : on revient à 0,5.
+- **Sortie** : quand la ligne revient, le PID contre-braque jusqu'à ≈ 53°, la voiture dépasse la ligne puis revient, à 60 mm/s pendant ≈ 2,5 s.
+
+**Changements** (code du robot seulement, la simulation et le contournement ne changent pas) :
+
+1. **Bogue de l'entrée** : une ligne ESTIME ne termine plus le 1er temps. Seul le retour de la ligne sur s1, s2 ou s3 (sans s0 ni s4) le termine, ou la fin des 0,515 s. Option `entree-tot` (désactivée) : déclencher dès que la ligne est sur s1 ou s3 sans s2 ; le 1er temps finit alors au retour sur s2.
+2. **Vitesses rapprochées** (HYPOTHÈSES) : virage 60 → 90 mm/s (comme la ligne perdue), ligne droite 140 mm/s. Attention : le 7 déc., `suivi:vitesse_virage_mm_s=90` seul donnait une oscillation de 4 à 8 s en sortie (220552, 220645) ; le changement 3 vise ce problème.
+3. **Sortie adoucie** (HYPOTHÈSES) : pendant 1 s après le retour de la ligne (après une ligne perdue), le contre-braquage est limité à 25° autour de 90 (servo entre 65 et 115 du côté opposé au virage). Le côté du virage reste libre.
+4. **Fichier `code_picar/reglages_essai.json`** : tous les réglages du suivi (vitesses, freinage, deux temps, fraction, sortie, servo). Il est lu par défaut.
+
+**Modifier un réglage sur le Pi** :
+
+```
+cd code_picar
+nano reglages_essai.json
+```
+
+Changer le nombre, Ctrl+O, Entrée, Ctrl+X. Les clés commençant par « _ » sont des explications. `true` active une option ; `false` ou `null` garde la valeur par défaut de `conduire.py`. Le programme affiche « Réglages lus dans … » au départ.
+
+Une option tapée passe avant le fichier (ex. `--sortie-max 30`). `--sans-fichier` ignore le fichier.
+
+**Essai à faire** (vérifier d'abord `git log -1 --oneline` sur le Pi) :
+
+```
+python3 conduire.py ligne
+```
+
+Plus besoin de `--vitesse-max 200` ni de `--reglage robot:deceleration_freinage_mm_s2=110` : ils sont dans le fichier (vitesse max 140).
+
+**Comparaisons** (une à la fois, dans le fichier ou en option) :
+
+- `--entree-tot` : braquage d'entrée plus tôt ;
+- `--sortie-duree 0` : sans la limite de sortie ;
+- `--sortie-max 15` ou `35` : limite plus ou moins forte ;
+- `--vitesse-max 160` si la bille tient.
+
+Tests : 950 réussis.
+
+**À rapporter** : la bille tombe ou non, la voiture dépasse la ligne en sortie ou non, le temps total, les noms des journaux.
+
 ## Quoi rapporter après chaque essai
 
 - La commande exacte, la ligne « Fin : … » (ou le message d'erreur) et le fichier `journaux/<mode>_<date>.csv`.

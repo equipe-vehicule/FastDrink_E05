@@ -10,6 +10,7 @@ import argparse
 import math
 import csv
 import datetime
+import json
 import os
 import sys
 
@@ -283,6 +284,16 @@ SUIVI_VITESSE_PERDUE_MM_S = 90.0
 # sort plus loin du virage). HYPOTHÈSE : même vitesse que la ligne perdue (celle du virage qui suit). --entree-vitesse 0
 # la désactive.
 ENTREE_VITESSE_MM_S = SUIVI_VITESSE_PERDUE_MM_S
+# Déclenchement plus tôt du braquage d'entrée sur s1/s3 sans s2 (8 déc., accord de Mehdi). Désactivé par défaut ;
+# --entree-tot ou reglages_essai.json pour l'essayer.
+# Sortie de virage (8 déc., accord de Mehdi ; journaux 014843 et 015002 : la voiture contre-braque à ~53, dépasse la
+# ligne puis revient). HYPOTHÈSES : pendant 1 s après le retour de la ligne, contre-braquage limité à 25° de 90.
+# --sortie-duree 0 la désactive.
+SORTIE_DUREE_S = 1.0
+SORTIE_MAX_DEG = 25.0
+# Fichier de réglages d'essai (8 déc., demande de Mehdi : changer les réglages sur le Pi avec nano, sans longues
+# commandes). Lu par défaut ; les options de la ligne de commande passent avant lui. --sans-fichier l'ignore.
+FICHIER_REGLAGES = os.path.join(os.path.dirname(os.path.abspath(__file__)), "reglages_essai.json")
 # Rattrapage selon l'angle tourné sans ligne (odométrie) au lieu du temps seul (7 déc., soir, accord de Mehdi) : la
 # durée d'une perte dépend de la vitesse, l'angle non (67 à 100° pour 4,2 à 6,2 s, mêmes journaux ; à 150 mm/s en
 # ligne droite, 6,2 s pour une limite de 6,5 s). HYPOTHÈSE : 140°, marge de 40° sur le plus grand angle observé.
@@ -374,6 +385,15 @@ def lire_arguments(argv=None):
     ap.add_argument("--entree-vitesse", type=float, default=None,
                     help="vitesse (mm/s) pendant le 1er temps du braquage d'entrée (défaut ENTREE_VITESSE_MM_S ; "
                          "0 = pas de freinage)")
+    ap.add_argument("--entree-tot", action="store_true",
+                    help="braquage d'entrée déclenché dès s1 ou s3 sans s2 (fin au retour sur s2)")
+    ap.add_argument("--sortie-duree", type=float, default=None,
+                    help="durée (s) de la limite du contre-braquage après le retour de la ligne (défaut "
+                         "SORTIE_DUREE_S ; 0 = désactivée)")
+    ap.add_argument("--sortie-max", type=float, default=None,
+                    help="contre-braquage maximal (deg autour de 90) en sortie de virage (défaut SORTIE_MAX_DEG)")
+    ap.add_argument("--servo-centre", type=float, default=None,
+                    help="vitesse du servo (deg/s) quand la ligne est au centre (défaut SUIVI_DOUX_SERVO_DEG_S)")
     ap.add_argument("--servo-bord", type=float, default=None,
                     help="vitesse du servo (deg/s) quand la ligne est au bord ou perdue (défaut "
                          "SUIVI_SERVO_BORD_DEG_S ; 0 = même vitesse qu'au centre)")
@@ -418,7 +438,37 @@ def lire_arguments(argv=None):
     ap.add_argument("--sans-reprise-retour", action="store_true",
                     help="contournement court : S de retour fini même si la ligne est vue (avant le 3 déc. au soir)")
     ap.add_argument("--sans-attente", action="store_true", help="ne pas attendre Entrée avant de partir")
-    return ap.parse_args(argv)
+    ap.add_argument("--fichier", default=FICHIER_REGLAGES,
+                    help="fichier de réglages d'essai (défaut : reglages_essai.json à côté de conduire.py)")
+    ap.add_argument("--sans-fichier", action="store_true", help="ignorer le fichier de réglages d'essai")
+    argv = sys.argv[1:] if argv is None else list(argv)
+    args = ap.parse_args(argv)
+    if args.sans_fichier or not args.fichier or not os.path.exists(args.fichier):
+        return args
+    # Les valeurs du fichier sont mises avant celles de la ligne de commande : argparse garde la dernière.
+    args = ap.parse_args(options_du_fichier(args.fichier) + argv)
+    print("Réglages lus dans %s" % args.fichier)
+    return args
+
+
+def options_du_fichier(chemin):
+    """Traduit reglages_essai.json en options : "vitesse-max": 140 -> --vitesse-max 140 ; true -> --option ;
+    false ou null -> rien ; "reglages": [...] -> --reglage ... ; les clés commençant par « _ » sont des
+    commentaires."""
+    with open(chemin, encoding="utf-8") as f:
+        donnees = json.load(f)
+    options = []
+    for cle, valeur in donnees.items():
+        if cle.startswith("_") or valeur is None or valeur is False:
+            continue
+        if cle == "reglages":
+            for r in valeur:
+                options += ["--reglage", str(r)]
+        elif valeur is True:
+            options.append("--" + cle)
+        else:
+            options += ["--" + cle, str(valeur)]
+    return options
 
 
 def reglages_essai(args):
@@ -518,7 +568,7 @@ def regler_suivi_doux(c, args):
     c.suivi.constante_erreur_s = SUIVI_DOUX_TAU_ERREUR_S
     c.suivi.zone_morte_mm = SUIVI_DOUX_ZONE_MORTE_MM
     c.suivi.integrale_zone_morte = SUIVI_DOUX_INTEGRALE_ZONE_MORTE
-    c.braquage_max_suivi_deg_s = SUIVI_DOUX_SERVO_DEG_S
+    c.braquage_max_suivi_deg_s = SUIVI_DOUX_SERVO_DEG_S if args.servo_centre is None else args.servo_centre
     c.braquage_max_bord_deg_s = SUIVI_SERVO_BORD_DEG_S if args.servo_bord is None else args.servo_bord
     c.acceleration_lacet_max_mm_s2 = SUIVI_SERVO_BUDGET_MM_S2 if args.servo_budget is None else args.servo_budget
     c.garde_vitesse_mm_s = GARDE_VITESSE_MM_S if args.garde_zigzag is None else args.garde_zigzag
@@ -528,6 +578,9 @@ def regler_suivi_doux(c, args):
     c.entree_rearmement_s = ENTREE_REARMEMENT_S
     c.entree_fraction = ENTREE_FRACTION if args.entree_fraction is None else args.entree_fraction
     c.entree_vitesse_mm_s = ENTREE_VITESSE_MM_S if args.entree_vitesse is None else args.entree_vitesse
+    c.entree_tot = args.entree_tot
+    c.sortie_duree_s = SORTIE_DUREE_S if args.sortie_duree is None else args.sortie_duree
+    c.sortie_max_deg = SORTIE_MAX_DEG if args.sortie_max is None else args.sortie_max
     if not any(r.startswith("suivi:kd=") for r in args.reglage):
         c.suivi.kd = SUIVI_DOUX_KD
 

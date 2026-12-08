@@ -15,6 +15,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 import conduire  # noqa: E402
 from fastdrink import config  # noqa: E402
 from fastdrink.conduite.reglages import ReglagesRobot  # noqa: E402
+from fastdrink.conduite.suivi_ligne import SuiviLigne  # noqa: E402
 
 DEMI_BANDE_MM = 9.0          # ruban de 18 mm (guide, section 1)
 
@@ -444,9 +445,11 @@ def test_budget_du_servo_ne_fait_que_ralentir():
     assert c.vitesse_servo_suivi() == pytest.approx(conduire.SUIVI_DOUX_SERVO_DEG_S)
 
 
-def _entree(c, bord, angle, dt=0.06):
-    """Un pas du braquage en deux temps, en SUIVI hors reprise ; mémorise l'angle comme le contrôleur."""
+def _entree(c, bord, angle, dt=0.06, revenue=None):
+    """Un pas du braquage en deux temps, en SUIVI hors reprise ; mémorise l'angle comme le contrôleur.
+    revenue : ligne revue sur s1-s3 (par défaut : l'inverse de bord)."""
     c._ligne_au_bord = bord
+    c._ligne_revenue = (not bord) if revenue is None else revenue
     a = c._entree_en_deux_temps(angle, True, dt)
     c.reprise.memoriser_angle(a)
     return a
@@ -552,3 +555,72 @@ def test_entree_fraction_reglable():
         _entree(c, False, 90.0)
     assert _entree(c, True, 135.0) == pytest.approx(119.25)
     assert controleur().entree_fraction == 0.5
+
+
+def test_entree_une_ligne_estimee_ne_termine_pas_le_premier_temps():
+    """Journal 014843 (8 déc.) : un ESTIME (aucune sonde) à 7,72 s annulait le 1er temps. Seule la ligne
+    revue sur s1-s3 le termine."""
+    c = controleur()
+    c.entree_deux_temps_s = 0.515
+    c.entree_rearmement_s = 0.0
+    c.entree_fraction = 0.5
+    assert _entree(c, True, 50.0) == pytest.approx(70.0)
+    assert _entree(c, False, 50.0, revenue=False) == pytest.approx(70.0)   # ESTIME : toujours au 1er temps
+    assert _entree(c, False, 50.0, revenue=True) == pytest.approx(50.0)    # ligne revue : 2e temps
+
+
+def test_noter_bords_selon_les_sondes():
+    c = controleur()
+    c.suivi.ligne = SuiviLigne.Ligne.VUE
+    c._noter_bords([0, 0, 0, 1, 0])
+    assert not c._ligne_au_bord and c._ligne_revenue
+    c._noter_bords([0, 0, 0, 1, 1])
+    assert c._ligne_au_bord and not c._ligne_revenue
+    c.entree_tot = True                       # option : s3 sans s2 déclenche, seul s2 termine
+    c._noter_bords([0, 0, 0, 1, 0])
+    assert c._ligne_au_bord and not c._ligne_revenue
+    c._noter_bords([0, 0, 1, 1, 0])
+    assert not c._ligne_au_bord and c._ligne_revenue
+
+
+def test_sortie_de_virage_limite_le_contre_braquage():
+    """Après une ligne perdue en virage à gauche (angle > 90), le contre-braquage (< 90) est limité à 90 - 25
+    pendant 1 s ; le côté du virage reste libre ; ensuite plus de limite."""
+    c = controleur()
+    c.sortie_duree_s = 1.0
+    c.sortie_max_deg = 25.0
+    c.suivi.ligne = SuiviLigne.Ligne.PERDUE
+    assert c._limiter_sortie(135.0, True, 0.06) == 135.0
+    c.suivi.ligne = SuiviLigne.Ligne.VUE
+    assert c._limiter_sortie(53.0, True, 0.06) == pytest.approx(65.0)
+    assert c._limiter_sortie(120.0, True, 0.06) == 120.0
+    for _ in range(20):
+        c._limiter_sortie(90.0, True, 0.06)
+    assert c._limiter_sortie(53.0, True, 0.06) == 53.0
+    c.suivi.ligne = SuiviLigne.Ligne.PERDUE      # virage à droite
+    c._limiter_sortie(45.0, True, 0.06)
+    c.suivi.ligne = SuiviLigne.Ligne.VUE
+    assert c._limiter_sortie(130.0, True, 0.06) == pytest.approx(115.0)
+    assert c._limiter_sortie(130.0, False, 0.06) == 130.0       # hors SUIVI : rien
+
+
+def test_fichier_de_reglages_et_priorite_de_la_ligne_de_commande(tmp_path):
+    """reglages_essai.json est lu ; une option tapée passe avant lui."""
+    f = tmp_path / "r.json"
+    f.write_text('{"_note": "x", "vitesse-max": 140, "entree-tot": true, "sortie-max": 20, "servo-centre": 50,'
+                 ' "reglages": ["suivi:vitesse_virage_mm_s=90"], "entree-vitesse": null}', encoding="utf-8")
+    args = conduire.lire_arguments(["ligne", "--fichier", str(f), "--sortie-max", "30"])
+    assert args.vitesse_max == 140 and args.entree_tot and args.sortie_max == 30 and args.entree_vitesse is None
+    c = conduire.controleur_robot(args)
+    assert c.suivi.vitesse_virage_mm_s == 90 and c.entree_tot and c.sortie_max_deg == 30
+    assert c.braquage_max_suivi_deg_s == 50
+    args = conduire.lire_arguments(["ligne", "--fichier", str(f), "--reglage", "suivi:vitesse_virage_mm_s=70"])
+    assert conduire.controleur_robot(args).suivi.vitesse_virage_mm_s == 70
+    assert conduire.lire_arguments(["ligne", "--fichier", str(f), "--sans-fichier"]).vitesse_max is None
+
+
+def test_fichier_reglages_essai_du_depot_est_valide():
+    args = conduire.lire_arguments(["ligne", "--fichier", conduire.os.path.join(
+        conduire.os.path.dirname(conduire.__file__), "reglages_essai.json")])
+    c = conduire.controleur_robot(args)
+    assert c.suivi.vitesse_virage_mm_s == 90 and c.sortie_duree_s == 1.0 and not c.entree_tot

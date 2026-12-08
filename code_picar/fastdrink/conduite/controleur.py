@@ -116,6 +116,7 @@ class Controleur:
         # à 60°/s, la ligne est perdue avec le servo à 112° ; le braquage à fond (135°) arrive 0,36 s plus tard.
         self.braquage_max_bord_deg_s = 0.0
         self._ligne_au_bord = False
+        self._ligne_revenue = False   # ligne revue sur s1-s3 (ou s2 si entree_tot) : fin du 1er temps
         # Robot seulement (7 déc., nuit, accord de Mehdi ; 0 = désactivé, comme la simulation) : vitesse du servo selon la
         # vitesse de la voiture, budget d'accélération latérale de la cuvette (mm/s²). Loi des collègues (branche
         # portage-python-revues, braquage_max_suivi_selon_vitesse) : vitesse de lacet de la voiture = v · tan(roues) /
@@ -171,6 +172,18 @@ class Controleur:
         # voiture sort plus loin). Freiner dès l'entrée : moins de chemin pendant le 1er temps et poussée latérale v²/R
         # plus faible au braquage complet. Valeur : voir conduire.py.
         self.entree_vitesse_mm_s = 0.0
+        # Déclenchement plus tôt (robot seulement, désactivé par défaut) : la ligne sur s1 ou s3 sans s2
+        # suffit à déclencher le 1er temps ; il ne se termine alors qu'au retour de la ligne sur s2.
+        self.entree_tot = False
+        # Sortie de virage (robot seulement, 8 déc., accord de Mehdi ; 0 = désactivé) : pendant sortie_duree_s après
+        # le retour de la ligne (PERDUE -> vue), le contre-braquage (côté opposé au virage) est limité à
+        # sortie_max_deg autour de 90. Journaux 014843/015002 : le PID contre-braquait à ~53, la voiture dépassait
+        # la ligne puis revenait. Le côté du virage reste libre. Valeurs : voir conduire.py.
+        self.sortie_duree_s = 0.0
+        self.sortie_max_deg = 0.0
+        self._cote_virage = 0.0              # signe de (angle - 90) pendant la ligne perdue
+        self._etait_perdue = False
+        self._t_sortie = -1.0                # temps écoulé depuis le retour de la ligne (< 0 : aucune sortie)
         self._t_entree = 0.0
         self._entree_debut = -1.0            # instant du début du braquage en deux temps (< 0 : aucun)
         self._t_sans_bord = 0.0              # durée en SUIVI sans ligne au bord
@@ -233,8 +246,20 @@ class Controleur:
         self._obstacle_a_portee = False
         self._verifier_duree_manoeuvre()
         r = self._commande_selon_etat(sondes, somme, n, d_mm, distance_cm, dt)
-        self._ligne_au_bord = sondes[0] == 1 or sondes[4] == 1 or self.suivi.ligne == SuiviLigne.Ligne.PERDUE
+        self._noter_bords(sondes)
         return self._appliquer(r.x, r.y, somme, n, d_mm, dt)
+
+    def _noter_bords(self, sondes):
+        """Ligne au bord (déclenche le braquage d'entrée) et ligne revenue (termine son 1er temps)."""
+        self._ligne_au_bord = sondes[0] == 1 or sondes[4] == 1 or self.suivi.ligne == SuiviLigne.Ligne.PERDUE
+        bord_sonde = sondes[0] == 1 or sondes[4] == 1
+        if self.entree_tot:
+            if (sondes[1] == 1 or sondes[3] == 1) and sondes[2] == 0:
+                self._ligne_au_bord = True
+            self._ligne_revenue = sondes[2] == 1 and not bord_sonde
+        else:
+            # Une ligne ESTIME (aucune sonde) ne termine pas le 1er temps : seule une sonde s1-s3 le fait.
+            self._ligne_revenue = (sondes[1] == 1 or sondes[2] == 1 or sondes[3] == 1) and not bord_sonde
 
     def _verifier_duree_manoeuvre(self):
         """Sécurité : une phase de manœuvre trop longue (odométrie perdue...) -> recherche de la ligne ou arrêt."""
@@ -321,6 +346,8 @@ class Controleur:
                 angle = self._entree_en_deux_temps(angle, en_suivi, dt)
                 if self.entree_vitesse_mm_s > 0.0 and self._entree_debut >= 0.0:
                     cible = gd.minf(cible, self.entree_vitesse_mm_s)
+            if self.sortie_duree_s > 0.0:
+                angle = self._limiter_sortie(angle, en_suivi, dt)
             if en_suivi and self.braquage_max_suivi_deg_s > 0.0:
                 angle = self.reprise.limiter_angle(angle, dt, self.vitesse_servo_suivi())
         self.reprise.memoriser_angle(angle)
@@ -419,7 +446,7 @@ class Controleur:
             self._t_sans_bord = 0.0
             return angle
         self._t_entree += dt
-        if self._entree_debut >= 0.0 and (not self._ligne_au_bord
+        if self._entree_debut >= 0.0 and (self._ligne_revenue
                                           or self._t_entree - self._entree_debut >= self.entree_deux_temps_s):
             self._entree_debut = -1.0                 # fin : 2e moitié (ou ligne revenue vers le centre)
         if self._entree_debut < 0.0:
@@ -436,6 +463,28 @@ class Controleur:
         if (prec - 90.0) * (angle - 90.0) > 0.0 and gd.absf(prec - 90.0) > gd.absf(moitie - 90.0):
             return gd.minf(prec, angle) if angle > 90.0 else gd.maxf(prec, angle)   # pas de retour en arrière
         return moitie
+
+    def _limiter_sortie(self, angle, actif, dt):
+        """Limite le contre-braquage pendant sortie_duree_s après le retour de la ligne (voir sortie_duree_s)."""
+        perdue = actif and self.suivi.ligne == SuiviLigne.Ligne.PERDUE
+        if not actif:
+            self._t_sortie = -1.0
+        elif perdue:
+            self._t_sortie = -1.0
+            if gd.absf(angle - 90.0) > 1.0:
+                self._cote_virage = 1.0 if angle > 90.0 else -1.0
+        elif self._etait_perdue and self._cote_virage != 0.0:
+            self._t_sortie = 0.0                       # la ligne revient : début de la sortie
+        self._etait_perdue = perdue
+        if self._t_sortie < 0.0:
+            return angle
+        self._t_sortie += dt
+        if self._t_sortie > self.sortie_duree_s:
+            self._t_sortie = -1.0
+            return angle
+        if self._cote_virage > 0.0:
+            return gd.maxf(angle, 90.0 - self.sortie_max_deg)
+        return gd.minf(angle, 90.0 + self.sortie_max_deg)
 
     def _mettre_en_forme(self, v_rampe, dt):
         """Moyenne de v_rampe maintenant et il y a mise_en_forme_s (la plus ancienne valeur connue au début)."""

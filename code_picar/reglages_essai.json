@@ -1,0 +1,30 @@
+{
+  "_lire": "Réglages d'essai du suivi de ligne, lus par python3 conduire.py <mode>. Modifier avec : nano reglages_essai.json. Les options tapées en ligne de commande passent avant ce fichier ; --sans-fichier l'ignore. true = option activée, false ou null = valeur par défaut de conduire.py. Toutes les valeurs sont des HYPOTHÈSES (8 déc.).",
+
+  "_vitesses": "mm/s. vitesse-max : ligne droite. reglages suivi:vitesse_virage_mm_s : virage (ligne au bord). vitesse-perdue : aucune sonde ne voit la ligne. robot:deceleration_freinage_mm_s2 : freinage (mm/s², même valeur qu'aux essais du 8 déc.).",
+  "vitesse-max": 140,
+  "vitesse-perdue": 90,
+  "reglages": [
+    "suivi:vitesse_virage_mm_s=90",
+    "robot:deceleration_freinage_mm_s2=110"
+  ],
+
+  "_entree": "Braquage d'entrée de virage en deux temps. entree-deux-temps : durée du 1er temps (s, 0 = désactivé). entree-fraction : part du braquage au 1er temps (0,5 = bille la plus calme ; 0,65 : bille tombée le 8 déc.). entree-vitesse : vitesse pendant le 1er temps (mm/s, 0 = pas de freinage). entree-tot : true = déclenche dès s1 ou s3 sans s2.",
+  "entree-deux-temps": 0.515,
+  "entree-fraction": 0.5,
+  "entree-vitesse": 90,
+  "entree-tot": false,
+
+  "_sortie": "Sortie de virage : pendant sortie-duree (s) après le retour de la ligne, contre-braquage limité à sortie-max degrés autour de 90 (0 = désactivé).",
+  "sortie-duree": 1.0,
+  "sortie-max": 25,
+
+  "_servo": "Vitesse du servo (deg/s). servo-centre : ligne au centre. servo-bord : ligne au bord ou perdue. servo-budget : accélération latérale (mm/s², remplace servo-bord si > 0).",
+  "servo-centre": 60,
+  "servo-bord": 180,
+  "servo-budget": 250,
+
+  "_autres": "mise-en-forme : durée (s) des changements de vitesse en deux temps (0,515 = demi-période de la bille). garde-zigzag : vitesse (mm/s) quand la voiture oscille (0 = désactivée).",
+  "mise-en-forme": 0.515,
+  "garde-zigzag": 100
+}

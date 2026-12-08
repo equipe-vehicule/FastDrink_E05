@@ -81,3 +81,25 @@ def test_vraie_sonde_retrouve_la_ligne_et_libere_le_cote():
     assert c.suivi.ligne.name == "VUE"
     a = angle(c, BLANC, 6)
     assert a > 110                                   # nouvelle perte : nouveau côté (droite)
+
+
+def test_apres_contournement_cote_de_la_manoeuvre_garde():
+    """Fin du contournement : ligne au centre avant l'obstacle, la manœuvre dit « ligne à gauche ». Le bruit du fond
+    (plus sombre à droite) ne doit pas faire partir la voiture à droite."""
+    c = controleur()
+    angle(c, CENTRE, 10)
+    c.suivi.derniere_erreur = -30.0                 # posé par le contournement (ecart_ligne_mm)
+    c.suivi.reinitialiser()
+    angles = [angle(c, BLANC, 3), angle(c, BRUIT_DROITE, 4), angle(c, BLANC, 4)]
+    assert all(a < 70 for a in angles), angles
+    a = angle(c, BORD_DROIT, 2)                      # une vraie sonde : la ligne est retrouvée
+    assert c.suivi.ligne.name == "VUE"
+
+
+def test_apres_contournement_ancien_comportement():
+    c = controleur("--cote-libre")
+    angle(c, CENTRE, 10)
+    c.suivi.derniere_erreur = -30.0
+    c.suivi.reinitialiser()
+    angles = [angle(c, BLANC, 3), angle(c, BRUIT_DROITE, 4)]
+    assert max(angles) > 110, angles               # le bruit à droite l'emportait

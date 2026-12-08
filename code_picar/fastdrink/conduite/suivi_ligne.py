@@ -223,6 +223,7 @@ class SuiviLigne:
         self._ligne_visible_avant = False
         self.ligne = SuiviLigne.Ligne.PERDUE
         self._cote_recherche = 0
+        self._reprise_sans_ligne = True
         self._t_sans_ligne = 0.0              # sinon RETROUVER repartait juste après un contournement (journal du 6 novembre)
         self._t_aligne = 0.0
         self._n_cinq = 0
@@ -289,6 +290,7 @@ class SuiviLigne:
             self._erreur = e
             self.ligne = SuiviLigne.Ligne.VUE
             self._cote_recherche = 0
+            self._reprise_sans_ligne = False
         sortie = self._pid(e, dt)
         if self.vitesse_selon_braquage:
             sortie = self._vitesse_braquage(sortie, dt)
@@ -407,7 +409,8 @@ class SuiviLigne:
     def _cote_perte(self):
         """Suivi doux, ligne perdue : +1 (droite), -1 (gauche) ou 0 (on garde l'angle). Ligne perdue au bord : côté de
         derniere_erreur, comme avant. Perdue au centre : côté le plus noir des valeurs brutes (écart d'au moins 0,1)."""
-        if gd.absf(self._erreur) >= SuiviLigne.POSITIONS_SONDES_MM[3] or self.noirceurs is None:
+        if (gd.absf(self._erreur) >= SuiviLigne.POSITIONS_SONDES_MM[3] or self.noirceurs is None
+                or (self.cote_perte_verrouille and self._reprise_sans_ligne)):
             return 1 if self.derniere_erreur > 0.0 else (-1 if self.derniere_erreur < 0.0 else 0)
         n = [gd.clampf(v, 0.0, 1.0) for v in self.noirceurs]
         d = (n[3] + n[4]) - (n[0] + n[1])

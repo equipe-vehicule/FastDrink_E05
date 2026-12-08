@@ -52,6 +52,14 @@ class ContournementCourt:
         # vitesse_droite_mm_s servo droit, vitesse_mm_s au braquage le plus fort, braquage lu anticipation_mm plus loin.
         self.vitesse_droite_mm_s = 0.0
         self.anticipation_mm = 40.0
+        # Essais robot du 8 déc. au soir (journal 234240) : une tache au sol vue par une sonde à ~150 mm de la ligne a
+        # fait reprendre le suivi au mauvais endroit. reprise_ecart_max_mm > 0 : la ligne vue n'est acceptée que si
+        # le point vu est à moins de ça de la ligne d'origine (odométrie). 0 = toute ligne vue (comportement d'avant).
+        self.reprise_ecart_max_mm = 0.0
+        # surplus_ecart_mm : décalage latéral en plus du minimum, SANS élargir la boîte. Au minimum, le flanc longe la
+        # zone interdite et le retour ne peut commencer qu'une fois la boîte dépassée ; un surplus le laisse tourner
+        # plus tôt. 0 = comportement d'avant.
+        self.surplus_ecart_mm = 0.0
         # ----- Interface commune avec ContournementFluide (lue par le Controleur)
         self.cote = 1
         self.termine = False
@@ -120,6 +128,8 @@ class ContournementCourt:
         # l'essieu, voient la ligne quand l'essieu en est encore à 80-145 mm ; finir le S faisait passer l'avant de
         # l'autre côté, 2 fins en RETROUVER sur 4, journaux 212053 et 212340).
         au_retour = self.reprise_au_retour and self._s > self._longueur_avant_retour
+        if n > 0 and not self._ligne_plausible(somme / n):
+            n = 0
         if self._s >= self._longueur or (n > 0 and (au_retour or self._s >= self._longueur - self.reprise_avant_fin_mm)):
             self.termine = True
             self.fin_sans_ligne = n == 0
@@ -285,7 +295,7 @@ class ContournementCourt:
 
     def _calculer_plan(self, d_capteur_mm, x0, cap0):
         """Plan complet (côté du contournement) ou None. x0, cap0 côté du contournement."""
-        ecart = self.ecart_mm()
+        ecart = self.ecart_mm() + self.surplus_ecart_mm
         sortie = self._s_forme(self.braquage_sortie_deg, ecart - x0, cap0)
         if self.corriger_cap_depart and cap0 != 0.0:
             # la sortie finit dans l'axe de la ligne, peut-être un peu plus loin que l'écart : le retour part de là
@@ -353,6 +363,17 @@ class ContournementCourt:
                 if -dl < fx < dl and -ar < fy < av:
                     return s
         return -1.0
+
+    def _ligne_plausible(self, e_mm):
+        """Faux si la ligne vue (e_mm à droite du centre des sondes) est à plus de reprise_ecart_max_mm de la ligne
+        d'origine (x = 0) du côté du contournement. De l'autre côté, on accepte : l'odométrie surestime le cap pendant
+        le S (servo en retard ; journal 231306 : 41 deg selon l'odométrie au retour), ce qui place une vraie ligne à tort
+        jusqu'à ~100 mm de ce côté-là."""
+        if self.reprise_ecart_max_mm <= 0.0:
+            return True
+        c = self._odo.cap
+        x = self._odo.x + self._robot.distance_sondes_mm * gd.sin(c) + e_mm * gd.cos(c)
+        return self.cote * x <= self.reprise_ecart_max_mm
 
     def _cote_de_la_ligne(self):
         """Côté (x, +1 ou -1) où la ligne doit être quand les sondes ne la voient pas à la fin."""

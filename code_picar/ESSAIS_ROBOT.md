@@ -2372,6 +2372,27 @@ Rapporter aussi la ligne « Fin : … », le nom du journal, et si la bille a bo
 - **Retour à l'ancien comportement :** `--aberrant-garde`.
 - **À vérifier sur le robot :** refaire 3 à 4 passages de B et vérifier que chacun affiche CONTOURNEMENT_FLUIDE.
 
+**Essais du 8 déc., fin de soirée (234127, 234240, 234327, 234404 ; B).** Les 4 passages prennent le contournement court (4,6 à 4,8 s). La correction du point aberrant est confirmée. Trois arrivent au trait vers 17 s.
+
+- **234240 (trajectoire étrange, pas d'arrêt).** Au début du S de retour, la voiture est à environ 178 mm de la ligne selon l'odométrie. La sonde 1 lit une tache sombre pendant environ 0,1 s (valeur 74). Le contournement court l'a prise pour la ligne (`reprise_au_retour`) et a repris le suivi à cet endroit. Le robot s'est ensuite perdu.
+- **Correction.** La ligne vue pendant le contournement court est refusée si elle est à plus de 80 mm de la ligne d'origine, du côté du contournement. Le seuil est une HYPOTHÈSE, réglable avec `--reprise-ecart-max`. De l'autre côté, la ligne est acceptée : l'odométrie surestime le cap pendant le S. Dans 231306, une vraie ligne y est placée jusqu'à 99 mm à tort.
+  - Rejeu des 8 journaux de B : seuls 2 points de 234240 sont refusés (136 et 141 mm).
+  - Banc : identique à B.
+  - Retour à l'ancien comportement : `--reprise-ecart-max 0`.
+- **Le retour commence-t-il après la boîte ?** Non. Avec B et d = 220 mm, le plan démarre le S de retour quand l'arrière de la voiture est encore **80 mm avant** l'arrière de la boîte (essieu à 24 mm avant), après 80 mm de droite. C'est le contact calculé avec la boîte élargie du jeu qui fixe ce moment.
+- **Variantes au banc (3 graines, droite et après virage, 0 échec partout).** Rien ne gagne de temps ni de place sans perdre de marge.
+
+| Variante | Manœuvre (s) | Bille | Jeu min (mm) | Latéral (mm) | Retour après la boîte (mm) |
+|---|---|---|---|---|---|
+| B | 10,67 | 0,24 | 18,5 | 146 | 176 |
+| braquage retour 45 | 10,88 | 0,24 | 18,5 | 146 | 180 |
+| décalage + 20 mm (retour plus tôt, sans droite) | 11,15 | 0,24 | 23,8 | 162 | 178 |
+| décalage + 20, retour 45 | 11,37 | 0,24 | 26,8 | 162 | 178 |
+| jeu 40, retour 45 | 10,84 | 0,24 | 11,3 | 138 | 178 |
+| transition 0,4 s | 10,68 | 0,25 | 18,2 | 147 | 176 |
+
+L'option `--surplus-ecart MM` (décalage en plus du minimum, sans élargir la boîte) reste disponible, avec 0 par défaut. Le seul levier de place est le jeu. Sur le robot, le jeu réel est d'environ 10 cm pour un jeu de 50 mm, alors que le banc donne 18 mm. Un essai à `--jeu 30` serrerait d'environ 20 mm de chaque côté ; c'est à faire sur le robot, en mesurant le jeu.
+
 ## Quoi rapporter après chaque essai
 
 - La commande exacte, la ligne « Fin : … » (ou le message d'erreur) et le fichier `journaux/<mode>_<date>.csv`.

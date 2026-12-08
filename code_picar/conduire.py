@@ -462,6 +462,11 @@ def lire_arguments(argv=None):
     ap.add_argument("--transition", type=float, default=COURT_TRANSITION_S, metavar="S",
                     help="contournement court : durée d'un passage du braquage de 0 à la butée (défaut %.2f ; plus "
                          "grand = plus doux, plus long)" % COURT_TRANSITION_S)
+    ap.add_argument("--reprise-ecart-max", type=float, default=80.0, metavar="MM",
+                    help="contournement court : ligne vue acceptée seulement à moins de MM de la ligne d'origine "
+                         "(HYPOTHÈSE 80 ; 0 = toute ligne vue, avant le 8 déc. au soir)")
+    ap.add_argument("--surplus-ecart", type=float, default=0.0, metavar="MM",
+                    help="contournement court : décalage latéral en plus du minimum, pour commencer le retour plus tôt")
     ap.add_argument("--forme-rampe", choices=("lineaire", "cosinus"), default="lineaire",
                     help="contournement court : forme des passages d'un braquage à l'autre (défaut lineaire ; cosinus = "
                          "dérivée nulle aux bouts, plus doux pour la bille ; banc du 8 déc.)")
@@ -676,6 +681,8 @@ def regler_court(c, args):
     k.reprise_au_retour = not args.sans_reprise_retour
     k.forme_rampe = args.forme_rampe
     k.vitesse_droite_mm_s = args.vitesse_droite
+    k.reprise_ecart_max_mm = args.reprise_ecart_max
+    k.surplus_ecart_mm = args.surplus_ecart
     c.fluide = k
     c.contournement_fluide = True
     d_min = k.distance_min_mm()

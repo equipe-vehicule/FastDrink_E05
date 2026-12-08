@@ -242,3 +242,21 @@ def test_vitesse_recul():
     assert controleur().recul.vitesse_recul_ligne_mm_s == 90.0
     assert controleur("--vitesse-recul", "60").recul.vitesse_recul_ligne_mm_s == 60.0
     assert controleur("--reglage", "recul:vitesse_recul_ligne_mm_s=70").recul.vitesse_recul_ligne_mm_s == 70.0
+
+
+def test_ligne_vue_loin_de_la_ligne_refusee():
+    """Journal 234240 (8 déc.) : une tache vue à ~140 mm de la ligne, du côté du contournement, ne doit pas faire
+    reprendre le suivi ; une ligne vue près de x = 0, ou de l'autre côté (cap surestimé par l'odométrie), oui."""
+    k = controleur("--sans-fichier").fluide
+    k.cote = 1.0
+    k._odo.cap = 0.0
+    k._odo.x = 140.0
+    assert not k._ligne_plausible(0.0)
+    k._odo.x = 40.0
+    assert k._ligne_plausible(0.0)
+    k._odo.x = -95.0
+    assert k._ligne_plausible(0.0)
+    k.reprise_ecart_max_mm = 0.0
+    k._odo.x = 140.0
+    assert k._ligne_plausible(0.0)
+    assert controleur("--sans-fichier").fluide.reprise_ecart_max_mm == 80.0

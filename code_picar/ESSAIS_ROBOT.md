@@ -2243,6 +2243,38 @@ python3 conduire.py ligne --vitesse-max 230 --servo-budget 230 --reglage suivi:v
 
 La sortie du virage 2 oscille aussi dans 051020 (de 43 à 126°), alors que le retour rapide y était actif : à analyser après cet essai.
 
+## Étape : chute de bille après le virage 1 et maintien de la vitesse de virage (8 déc., après d65d902)
+
+**Essai sur le robot de d65d902** (journaux 052014 à 052500, 7 passages, retour 120 °/s pendant 0,7 s) :
+- le retour rapide est resté actif dans tous les passages : angle min de 61 à 76° (contre 43° avant), la ligne n'est jamais allée jusqu'à s0 ;
+- la bille est tombée dans 052413 (avant-dernier passage) : le servo passe de 126° à 61° puis remonte à 101° (environ 0,8 Hz) ; la commande de vitesse remonte de 26 à 38 et le robot entre dans le virage 2 vers 35-38, servo à 43° ;
+- 052320 est presque identique, mais la bille y est restée ; dans 052500, le passage le plus calme, le robot entre dans le virage 2 à 25-26.
+
+Le modèle de bille rejoué sur les journaux (`bille_journaux.py`) ne sépare pas les chutes des passages réussis : on ne peut pas s'en servir pour conclure.
+
+**Banc B2 avec la lecture sans sonde** (30 graines, b230 v110 ; maintien = `suivi:maintien_virage_s`, 0,8 s par défaut) :
+
+| Cas | Angle min | s0 seule | Bille en sortie moy./max | Bille sur le parcours moy./max | Temps |
+|---|---|---|---|---|---|
+| sans retour | 46° | 90 % | 0,39 / 0,43 | 0,42 / 0,76 | 25,84 s |
+| retour 120 | 52° | 0 % | 0,28 / 0,44 | 0,41 / 0,60 | 25,43 s |
+| retour 120 + maintien 1,2 s | 52° | 0 % | 0,28 / 0,41 | 0,39 / 0,56 | 25,49 s |
+| retour 120 + maintien 1,6 s | 52° | 0 % | 0,28 / 0,43 | 0,39 / 0,69 | 25,66 s |
+| retour 100 | 54° | 7 % | 0,30 / 0,48 | 0,38 / 0,67 | 24,99 s |
+| retour 100 + maintien 1,2 s | 54° | 7 % | 0,28 / 0,46 | 0,38 / 0,64 | 25,14 s |
+
+- **Retour à 100 °/s** : rejeté. Il fait revenir le dépassement et la bille bouge plus.
+- **Maintien de 1,2 s** : petit gain (bille max la plus basse) pour environ 0,06 s, presque dans le bruit des 30 graines. Valeur HYPOTHÈSE.
+- **Limite** : le banc ne reproduit pas le rebond de 61 à 101° de 052413.
+
+Aucun nouveau code : l'option existe déjà.
+
+**À essayer sur le robot** : au moins 5 passages avec la commande ci-dessous, puis 2 passages sans `--retour-vitesse` ; noter pour chaque passage si la bille tombe et où.
+
+```
+python3 conduire.py ligne --vitesse-max 230 --servo-budget 230 --reglage suivi:vitesse_virage_mm_s=110 --reglage suivi:maintien_virage_s=1.2 --retour-vitesse 120 --retour-duree 0.7
+```
+
 ## Quoi rapporter après chaque essai
 
 - La commande exacte, la ligne « Fin : … » (ou le message d'erreur) et le fichier `journaux/<mode>_<date>.csv`.

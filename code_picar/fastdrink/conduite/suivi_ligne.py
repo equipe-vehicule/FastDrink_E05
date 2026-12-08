@@ -146,6 +146,16 @@ class SuiviLigne:
         self.estimation_apres_perte = True
         self._cote_fige = None
         self._perdue_en_suivi = False
+        ## Robot seulement, CONFIRMATION DE LA LIGNE REVUE (7 déc., soir, accord de Mehdi ; 0 = désactivée, comme la
+        ## simulation). Avec la reprise franche : ligne revue moins de ça (s) puis reperdue -> on garde le côté de la
+        ## perte précédente au lieu de le recalculer. Journal ligne_20261208_000737 : perdue à gauche à l'entrée du
+        ## 2e virage (14,2 s), braquée à fond à gauche ; à 15,33 s la sonde centrale voit la ligne un seul pas (0,06 s,
+        ## valeur 76) ; reperdue au centre, côté recalculé à droite sur les valeurs brutes : 6 s à fond à droite (cap
+        ## 36 -> 181 deg), voiture sortie. Les 9 autres reprises des journaux 000536 à 000814 et 232217 : ligne revue
+        ## sur la sonde du bord du côté du braquage et vue au moins 0,24 s ; elles ne changent pas.
+        self.confirmation_ligne_s = 0.0
+        self._cote_provisoire = None          # côté de la perte précédente, gardé tant que la ligne revue n'est pas confirmée
+        self._t_revue = 0.0
         self.cote_perte_brut = False
         self.constante_erreur_s = 0.0
         self.zone_morte_mm = 0.0
@@ -223,6 +233,7 @@ class SuiviLigne:
         self.ligne = SuiviLigne.Ligne.PERDUE
         self._t_sans_ligne = 0.0              # sinon RETROUVER repartait juste après un contournement (journal du 6 novembre)
         self._cote_fige = None
+        self._cote_provisoire = None
         self._perdue_en_suivi = False         # après un contournement : RETROUVER garde la ligne estimée
         self._t_aligne = 0.0
         self._n_cinq = 0
@@ -282,6 +293,12 @@ class SuiviLigne:
                 return self._derniere_sortie
         else:
             self._t_sans_ligne = 0.0
+            if self._cote_fige is not None:
+                self._cote_provisoire = self._cote_fige
+                self._t_revue = 0.0
+            self._t_revue += dt
+            if self._t_revue >= self.confirmation_ligne_s:
+                self._cote_provisoire = None      # ligne revue assez longtemps : le côté sera recalculé
             self._cote_fige = None
             self._perdue_en_suivi = False
             self._erreur = e
@@ -479,6 +496,9 @@ class SuiviLigne:
                 if not self._reprise_franche() or self._cote_fige is None:
                     cote = self._cote_perte()
                     if self._reprise_franche():
+                        if self._cote_provisoire is not None:
+                            cote = self._cote_provisoire  # ligne revue trop peu de temps : côté de la perte précédente
+                        self._cote_provisoire = None
                         self._cote_fige = cote        # reprise franche : côté décidé au moment de la perte
                 else:
                     cote = self._cote_fige

@@ -241,6 +241,11 @@ SUIVI_STANLEY_V_MIN_MM_S = 130.0
 # (sondes 00000), servo de 133 à 43°, voiture sortie du virage. Une fois la ligne perdue, seule une sonde allumée la
 # rend. --reprise-estimee revient à l'ancien comportement.
 REPRISE_FRANCHE = True
+# Confirmation de la ligne revue (7 déc., soir, accord de Mehdi ; détail dans SuiviLigne.confirmation_ligne_s) : ligne
+# revue moins de ça (s) puis reperdue -> côté de la perte précédente gardé. HYPOTHÈSE : 0,3 s, valeur de la branche des
+# collègues (portage-python-revues) ; journal ligne_20261208_000737 : fausse reprise de 0,06 s ; reprises normales vues
+# au moins 0,24 s sur la sonde du bord. --confirmation 0 la désactive.
+CONFIRMATION_LIGNE_S = 0.3
 # Virages plus rapides sans oscillation en sortie (7 déc., soir, accord de Mehdi). Journaux ligne_20261207_214806 à
 # 220906 : dans les virages R120, la ligne est perdue 4,2 à 6,2 s à 60 mm/s (braquage à fond, 67 à 100° tournés). Avec
 # suivi:vitesse_virage_mm_s=90 : perte 2,7 à 3,7 s, mais oscillation de 4 à 8 s à la sortie (220552, 220645), car cette
@@ -316,6 +321,9 @@ def lire_arguments(argv=None):
     ap.add_argument("--vitesse-perdue", type=float, default=None,
                     help="vitesse (mm/s) quand aucune sonde ne voit la ligne (défaut SUIVI_VITESSE_PERDUE_MM_S ; "
                          "0 = vitesse de virage)")
+    ap.add_argument("--confirmation", type=float, default=None,
+                    help="ligne revue moins de ça (s) puis reperdue : côté de la perte précédente gardé (défaut "
+                         "CONFIRMATION_LIGNE_S ; 0 = désactivée)")
     ap.add_argument("--mise-en-forme", type=float, default=None,
                     help="demi-période de la bille (s) pour la mise en forme de la vitesse en suivi (défaut "
                          "MISE_EN_FORME_VITESSE_S ; 0 = désactivée)")
@@ -410,6 +418,7 @@ def controleur_robot(args):
     if SUIVI_DOUX and not args.suivi_ancien:
         regler_suivi_doux(c, args)
         c.suivi.estimation_apres_perte = not (REPRISE_FRANCHE and not args.reprise_estimee)
+        c.suivi.confirmation_ligne_s = CONFIRMATION_LIGNE_S if args.confirmation is None else args.confirmation
         if SUIVI_REACTIF and not args.suivi_lent:
             c.suivi.zone_morte_mm = SUIVI_REACTIF_ZONE_MORTE_MM
             if not args.sans_seuil_maintien:

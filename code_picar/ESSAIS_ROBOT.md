@@ -1734,6 +1734,29 @@ python3 conduire.py ligne --mise-en-forme 0     # comme avant, pour comparer
 Même parcours, avec la bille, deux ou trois passages chacun. Rapporter : bille tombée ou non, oscillation à l'entrée
 et à la sortie des virages (plus, autant, moins qu'avant), temps du parcours, et les journaux.
 
+## Ligne revue un seul pas : côté de la perte gardé (7 déc., soir)
+
+Constat (journal `ligne_20261208_000737`, voiture sortie du 2e virage) : ligne perdue à gauche à l'entrée du virage,
+braquage à fond à gauche ; à 15,33 s la sonde centrale voit la ligne **un seul pas** (0,06 s, valeur 76), puis plus
+rien ; le côté est recalculé sur les valeurs brutes (un peu plus noires à droite) : 6 s à fond à droite, cap de 36 à
+181°, rattrapage trop tard. Dans les 9 autres reprises (000536 à 000814, 232217), la ligne revient sur la sonde du bord
+du côté du braquage et reste vue au moins 0,24 s.
+
+Changement (robot seulement, `SuiviLigne.confirmation_ligne_s`) : ligne revue moins de **0,3 s** puis reperdue -> on
+garde le côté de la perte précédente. HYPOTHÈSE : 0,3 s vient de la branche des collègues (`portage-python-revues`).
+Rejeu des 5 journaux : seul 000737 change (servo gardé à 45° au lieu de partir à 135° à 15,5 s) ; les 4 autres
+donnent exactement les mêmes commandes.
+
+```
+git log -1 --oneline
+python3 conduire.py ligne --vitesse-max 200 --reglage robot:deceleration_freinage_mm_s2=110
+python3 conduire.py ligne --vitesse-max 200 --reglage robot:deceleration_freinage_mm_s2=110 --confirmation 0   # comme avant
+```
+
+Rapporter : sorties de virage (combien sur combien d'essais), bille, temps, journaux. L'instabilité aux entrées de
+virage (ligne perdue à pleine vitesse, 1,8 à 2,8 s) n'est pas réglée par ce changement : c'est l'étape suivante
+(freinage plus tôt).
+
 ## Quoi rapporter après chaque essai
 
 - La commande exacte, la ligne « Fin : … » (ou le message d'erreur) et le fichier `journaux/<mode>_<date>.csv`.

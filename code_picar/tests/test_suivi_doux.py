@@ -344,3 +344,34 @@ def test_mise_en_forme_contournee_devant_un_obstacle():
     v = _vitesses_apres_echelon(controleur(), obstacle=True)
     v0 = _vitesses_apres_echelon(controleur("--mise-en-forme", "0"), obstacle=True)
     assert v[2.5] == pytest.approx(v0[2.5]) and v[3.2] == pytest.approx(v0[3.2])
+
+
+def test_ligne_revue_un_seul_pas_garde_le_cote_de_la_perte():
+    """Journal ligne_20261208_000737, 13,6 à 15,9 s (noirceurs : fond 115, ruban 15, HYPOTHÈSE) : ligne perdue à gauche,
+    braquage à fond à gauche ; la sonde centrale la voit un seul pas (valeur 76), puis plus rien, valeurs brutes plus
+    noires à droite (117 109 126 93 116). Avant : côté recalculé à droite, servo à fond à droite (voiture sortie).
+    Avec la confirmation : le côté gauche est gardé."""
+    gauche = [0.88, 0.0, 0.0, 0.0, 0.0]
+    blanc = [-0.09, 0.05, -0.15, 0.05, -0.04]
+    centre_faible = [0.08, 0.08, 0.39, 0.0, 0.05]
+    brut_droite = [-0.02, 0.06, -0.11, 0.22, -0.01]
+    angles = {}
+    for options in ((), ("--confirmation", "0")):
+        c = controleur("--vitesse-max", "200", *options)
+        pas(c, [0, 0, 1, 0, 0], CENTRE, 20)
+        pas(c, [1, 0, 0, 0, 0], gauche, 4)
+        assert pas(c, [0, 0, 0, 0, 0], blanc, 20) < 50            # perdue à gauche : à fond à gauche
+        pas(c, [0, 0, 1, 0, 0], centre_faible)
+        angles[options] = pas(c, [0, 0, 0, 0, 0], brut_droite, 12)
+        assert c.nom_etat().startswith("SUIVI")
+    assert angles[()] < 50                                        # côté gauche gardé
+    assert angles[("--confirmation", "0")] > 130                  # comme le journal : à fond à droite
+
+
+def test_ligne_revue_assez_longtemps_recalcule_le_cote():
+    c = controleur("--vitesse-max", "200")
+    pas(c, [0, 0, 1, 0, 0], CENTRE, 20)
+    pas(c, [1, 0, 0, 0, 0], [0.88, 0.0, 0.0, 0.0, 0.0], 4)
+    pas(c, [0, 0, 0, 0, 0], [-0.09, 0.05, -0.15, 0.05, -0.04], 20)
+    pas(c, [0, 0, 0, 0, 1], [0.0, 0.0, 0.0, 0.1, 0.9], 6)            # 0,36 s au bord droit : reprise confirmée
+    assert pas(c, [0, 0, 0, 0, 0], [0.0, 0.0, 0.0, 0.0, 0.05], 12) > 130   # reperdue à droite : à fond à droite

@@ -44,8 +44,8 @@ class ContournementCourt:
         self.reprise_avant_fin_mm = 60.0   # la ligne vue à moins de ça de la fin : le suivi reprend tout de suite
         self.corriger_cap_depart = True    # S de sortie qui ramène le cap de départ à 0 (False = avant le 3 déc. au soir)
         self.reprise_au_retour = True      # ligne vue pendant le S de retour : le suivi reprend (False = avant le 3 déc. au soir)
-        # Étalonnage avant le S (Controleur.etalonner_contournement, 8 déc.) : distance réelle / distance de l'odométrie,
-        # et servo droit réel (deg, ajouté au braquage). 1 et 0 = sans étalonnage.
+        # Étalonnage avant le S (Controleur.etalonner_contournement, 8 déc.) : distance réelle / distance de l'odométrie
+        # en marche avant (1 = sans étalonnage) ; trim_deg : servo droit (ajouté au braquage ; 0, plus réglé).
         self.facteur_distance = 1.0
         self.trim_deg = 0.0
         # ----- Interface commune avec ContournementFluide (lue par le Controleur)

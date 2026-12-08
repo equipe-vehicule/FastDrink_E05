@@ -280,18 +280,16 @@ def test_virage_r120_en_boucle_fermee(cote):
 
 
 def test_etalonnage_du_contournement():
-    """Recul de 150 mm à l'odométrie, 135 mm mesurés à l'ultrason : facteur 0,9 donné au S ; servo droit à -2°."""
+    """Approche : l'ultrason voit la boîte se rapprocher de 0,91 mm par mm d'odométrie (journaux du 7 déc. au soir) :
+    facteur 0,91 donné au S. Mesure trop courte ou incohérente : 1."""
+    from fastdrink.conduite.controleur import _facteur_approche
     c = controleur(mode="contournement", *("--d-arret", "100", "--d-recul", "150"))
     assert c.etalonner_contournement
-    c._bruts_avant = [130.0, 131.0, 129.0]
-    c._bruts_apres = [265.0, 266.0, 264.0]
-    c.odo.parcours = 150.0
-    c._braquage_lent = -2.0
+    c._approche = [(s, 560.0 - 0.91 * s + (2.0 if i % 2 else -2.0)) for i, s in enumerate(range(0, 450, 10))]
     c._etalonner_contournement()
-    assert c.facteur_odometrie == pytest.approx(0.9)
-    assert c.fluide.facteur_distance == pytest.approx(0.9) and c.fluide.trim_deg == -2.0
-    c._bruts_apres = [500.0, 500.0]                                    # mesure aberrante : bornée
-    c._etalonner_contournement()
-    assert c.facteur_odometrie == 1.25
+    assert c.facteur_odometrie == pytest.approx(0.91, abs=0.01)
+    assert c.fluide.facteur_distance == c.facteur_odometrie
+    assert _facteur_approche([(s, 500.0 - s) for s in range(0, 60, 10)]) == 1.0          # trop peu de points
+    assert _facteur_approche([(s, 500.0 - s + (40.0 if i % 2 else -40.0))                 # écho incohérent
+                              for i, s in enumerate(range(0, 400, 10))]) == 1.0
     assert not controleur("--suivi-reactif", mode="contournement").etalonner_contournement
-

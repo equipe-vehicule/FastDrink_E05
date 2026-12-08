@@ -266,7 +266,7 @@ def _dist_point_segment(p, a, b):
 
 def simuler(piste, options=(), graine=0, frequence_hz=None, duree_max_s=240.0, bruit=0.04, defaut_gain=0.10,
             vitesse_servo=VITESSE_SERVO_DEG_S, erreur_vitesse=0.0, tracer=False, regler=None, tau_moteur=TAU_MOTEUR_S,
-            robuste=False, mode="ligne", boite=None, k_braquage=1.0, decalage_servo_deg=0.0):
+            robuste=False, mode="ligne", boite=None, k_braquage=1.0, decalage_servo_deg=0.0, erreur_vitesse_arriere=None):
     """Un passage complet. mode : mode de conduire.py (ligne, contournement...). boite : obstacle centré sur la ligne
     {"distance_mm": face avant à tant du début du ruban, "largeur_mm", "profondeur_mm"} : l'ultrason le voit, et
     Resultat.jeu_min_mm donne la plus petite distance voiture-boîte (< 0 : contact). k_braquage : braquage réel des
@@ -371,7 +371,8 @@ def simuler(piste, options=(), graine=0, frequence_hz=None, duree_max_s=240.0, b
             _, cmd, servo_cmd = attente.pop(0)
         # servo, moteur
         servo += max(-vitesse_servo * PAS_S, min(vitesse_servo * PAS_S, servo_cmd - servo))
-        v_cible = robot.vitesse_mm_s(cmd) * (1.0 + erreur_vitesse)
+        err = erreur_vitesse if (cmd >= 0 or erreur_vitesse_arriere is None) else erreur_vitesse_arriere
+        v_cible = robot.vitesse_mm_s(cmd) * (1.0 + err)
         v += (v_cible - v) * (1.0 - math.exp(-PAS_S / tau_moteur))
         delta = math.radians((servo - 90.0 + decalage_servo_deg) * k_roues * k_braquage)
         cap += v * math.tan(delta) / L * PAS_S

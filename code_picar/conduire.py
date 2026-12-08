@@ -41,7 +41,7 @@ CONTOURNEMENT = "court"
 # 100 × 50 mm, 27 robots imparfaits (braquage réel 0,88 à 1,05 du modèle, servo droit décalé de ±2°, vitesse ±10 %).
 # Sans étalonnage, boîte prévue de 80 mm et jeu de 10 (7 déc.) : 12 contacts sur 27 (jusqu'à -53 mm) ; à 20 mm :
 # 3 contacts à -3 mm ; à 25 mm : aucun (ESSAIS_ROBOT.md, contournement du 8 déc.).
-COURT_JEU_MM = 25.0
+COURT_JEU_MM = 35.0   # 8 déc. soir : étalonnage en marche avant ; banc 36 robots (avant 0,86-1,12, arrière 1,0-1,14) : 0 contact
 COURT_LARGEUR_BOITE_MM = 100.0  # boîte réelle mesurée le 8 déc. : 100 × 150 × 50 mm (80 avant : contact, journaux 7 déc.)
 # 110 mm/s et 0,5 s depuis le 3 déc. au soir, 3e série (150 et 0,3 avant ; --vitesse-contour 150 --transition 0.3
 # pour revenir) : bille « ric-rac » aux virages à gauche du S (220329 : servo 135 -> 45 en 0,6 s, ~150°/s, à 150 mm/s).

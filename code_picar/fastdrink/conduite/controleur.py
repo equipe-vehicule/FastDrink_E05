@@ -136,19 +136,18 @@ class Controleur:
         self._obstacle_sur_chemin = False
         # Robot seulement, contournement étalonné (8 déc. ; False = comme la simulation). Le contournement court est joué
         # selon la distance de l'odométrie, tirée des commandes (pas d'encodeur) : banc hors ligne, robot 10 % plus lent
-        # que la table -> contact (-35 mm) ; servo droit décalé de 2° -> contact (-48 mm). Avant le S :
-        # - distance : pendant le recul, face à la boîte, l'ultrason mesure la distance réellement reculée (médiane des
-        #   lectures à l'arrêt avant et après) ; facteur = mesurée / odométrie, borné à [0,8 ; 1,25], donné au S ;
-        # - servo droit : braquage moyen lent pendant le suivi en ligne droite juste avant (constante 2 s), borné à
-        #   ±trim_max_deg, ajouté au S (si la ligne n'était pas en virage).
+        # que la table -> contact (-35 mm). Avant le S, facteur de distance EN MARCHE AVANT mesuré pendant l'approche
+        # finale (même sens et même vitesse que le S) : pente de la distance brute de l'ultrason (140 à 600 mm) contre
+        # l'avance de l'odométrie, sur les ETALONNAGE_POINTS dernières lectures ; facteur = -pente, borné à
+        # [0,75 ; 1,25] ; 1 si moins de 8 lectures, moins de 100 mm d'avance ou résidu de plus de 12 mm.
+        # Journaux du 7 déc. au soir (19 contournements) : 0,84 à 0,95 en avant (résidu 3 à 6 mm), alors que le recul à
+        # 110 mm/s donne 1,10 à 1,14 : la 1re version (8 déc. matin), qui mesurait le recul, appliquait ~1,12 au S au
+        # lieu de ~0,91 : S trop court, écart de 96 à 129 mm au lieu de ~155, boîte touchée (235453 à 235957). Le servo
+        # droit tiré du suivi (-2,3 à +3,9° d'un essai à l'autre) était trop bruité : retiré.
         self.etalonner_contournement = False
-        self.trim_max_deg = 4.0
         self.facteur_odometrie = 1.0          # journal : dernier facteur mesuré
-        self.trim_contournement_deg = 0.0     # journal : dernier décalage appliqué
         self._dernier_brut_mm = -1.0
-        self._bruts_avant = []
-        self._bruts_apres = []
-        self._braquage_lent = 0.0
+        self._approche = []                   # [(avance odométrie mm, distance brute mm)] pendant l'approche
 
         # ----- Modules (leurs réglages s'écrivent par ex. controleur.suivi.kp = 2.0,
         # controleur.epreuve.distance_recul_mm = 150)
@@ -323,7 +322,6 @@ class Controleur:
         if self._etat == Etat.SUIVI and gd.absf(self._v_mm_s) > self.SEUIL_MARCHE_MM_S:
             self._braquage_moyen = gd.lerpf(self._braquage_moyen, angle_servo - 90.0,
                                             gd.minf(1.0, dt / self.LISSAGE_BRAQUAGE_S))
-            self._braquage_lent = gd.lerpf(self._braquage_lent, angle_servo - 90.0, gd.minf(1.0, dt / 2.0))
         return (int(gd.roundf(cmd)), angle_servo)
 
     def _mettre_en_forme(self, cible, dt):
@@ -423,6 +421,13 @@ class Controleur:
         portee = self.portee_hors_ligne_mm if hors_ligne else self._portee_utile_mm()
         d_chemin = d_mm if d_mm >= 0.0 and d_mm <= portee else -1.0
         self._obstacle_sur_chemin = d_chemin >= 0.0 or self.arret.arrete or self.arret.en_recul
+        if (self.etalonner_contournement and d_chemin >= 0.0 and 140.0 < self._dernier_brut_mm < 600.0
+                and self.odo.v_estimee > 20.0):
+            if self._approche and (self._avance_mm - self._approche[-1][0] > 100.0
+                                   or self._dernier_brut_mm > self._approche[-1][1] + 30.0):
+                self._approche = []               # pas la même approche (autre objet vu plus tôt, 7 déc. 235453)
+            self._approche.append((self._avance_mm, self._dernier_brut_mm))
+            del self._approche[:-self.ETALONNAGE_POINTS]
         if (d_chemin >= 0.0 and self.vitesse_approche_obstacle_mm_s > 0.0
                 and (self.distance_approche_obstacle_mm <= 0.0
                      or d_chemin <= self.epreuve.distance_arret_mm + self.distance_approche_obstacle_mm)):
@@ -445,8 +450,6 @@ class Controleur:
 
     def _etat_decision(self, somme, n, d_mm):
         """Immobile devant l'obstacle : après la pause, choisit la manœuvre."""
-        if self._dernier_brut_mm >= 0.0:
-            self._bruts_avant.append(self._dernier_brut_mm)
         if d_mm < 0.0:
             self._evitement_hors_ligne = False
             self._changer_etat(Etat.SUIVI)         # l'obstacle a disparu
@@ -471,8 +474,6 @@ class Controleur:
             self._t_pause = 0.0
         if gd.absf(self._v_mm_s) < self.SEUIL_ARRET_MM_S:
             self._t_pause += dt
-            if self._dernier_brut_mm >= 0.0 and gd.absf(self.odo.v_estimee) < self.SEUIL_ARRET_MM_S:
-                self._bruts_apres.append(self._dernier_brut_mm)
         if self._t_pause >= self.epreuve.pause_avant_contournement_s:
             d_devant = d_mm if d_mm >= 0.0 else (self.epreuve.distance_arret_mm + self.robot.ultrason_avant_mm
                                                   + self.odo.parcours)
@@ -566,15 +567,12 @@ class Controleur:
         self._changer_etat(Etat.CONTOURNEMENT)
 
     def _etalonner_contournement(self):
-        """Facteur de distance et décalage du servo donnés au contournement court (voir etalonner_contournement)."""
-        self.facteur_odometrie = 1.0
-        if len(self._bruts_avant) >= 2 and len(self._bruts_apres) >= 2 and self.odo.parcours > 50.0:
-            mesure = _mediane(self._bruts_apres) - _mediane(self._bruts_avant)
-            self.facteur_odometrie = gd.clampf(mesure / self.odo.parcours, 0.8, 1.25)
-        self.trim_contournement_deg = gd.clampf(self._braquage_lent, -self.trim_max_deg, self.trim_max_deg)
+        """Facteur de distance en marche avant donné au contournement court (voir etalonner_contournement)."""
+        self.facteur_odometrie = _facteur_approche(self._approche)
         if hasattr(self.fluide, "facteur_distance"):
             self.fluide.facteur_distance = self.facteur_odometrie
-            self.fluide.trim_deg = self.trim_contournement_deg
+
+    ETALONNAGE_POINTS = 60
 
     def _cote_contournement(self):
         """Côté du contournement fluide : celui par défaut, ou l'intérieur du virage si la voiture braquait (ligne qui
@@ -621,9 +619,8 @@ class Controleur:
         self._changer_etat(Etat.RECUL_LIGNE)
 
     def _changer_etat(self, e):
-        if e == Etat.DECISION and e != self._etat:
-            self._bruts_avant = []
-            self._bruts_apres = []
+        if e == Etat.SUIVI and e != self._etat:
+            self._approche = []
         if e != self._etat and self._etat in self.ETATS_HORS_LIGNE:
             self._sens_a_surveiller_mm = self.surveillance_contresens_mm   # seules ces manœuvres peuvent retourner la voiture
         if e == Etat.SUIVI and self._etat in self.ETATS_MANOEUVRE:
@@ -737,7 +734,26 @@ class Controleur:
         self._changer_etat(Etat.SUIVI)
 
 
-def _mediane(valeurs):
-    v = sorted(valeurs)
-    n = len(v)
-    return v[n // 2] if n % 2 else (v[n // 2 - 1] + v[n // 2]) / 2.0
+def _facteur_approche(points):
+    """Distance réelle / distance de l'odométrie en marche avant, d'après [(avance odométrie, distance ultrason)] pendant
+    l'approche d'un obstacle fixe : régression linéaire, puis échos à plus de 15 mm de la droite écartés et nouvelle
+    régression ; 1 si la mesure n'est pas sûre (moins de 8 lectures gardées, moins de 100 mm d'avance, plus d'un écho
+    sur cinq écarté, ou résidu final de plus de 8 mm)."""
+    n0 = len(points)
+    pente, residu = 0.0, 0.0
+    for _ in range(2):
+        if len(points) < 8 or len(points) < 0.8 * n0:
+            return 1.0
+        s = [p[0] for p in points]
+        d = [p[1] for p in points]
+        if max(s) - min(s) < 100.0:
+            return 1.0
+        ms = sum(s) / len(s)
+        md = sum(d) / len(d)
+        pente = sum((a - ms) * (b - md) for a, b in zip(s, d)) / sum((a - ms) ** 2 for a in s)
+        ecarts = [b - md - pente * (a - ms) for a, b in zip(s, d)]
+        residu = (sum(e * e for e in ecarts) / len(ecarts)) ** 0.5
+        points = [p for p, e in zip(points, ecarts) if gd.absf(e) <= 15.0]
+    if residu > 8.0:
+        return 1.0
+    return gd.clampf(-pente, 0.75, 1.25)

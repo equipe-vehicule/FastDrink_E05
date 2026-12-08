@@ -2095,6 +2095,38 @@ Vitesse de virage, Stanley et entrée de virage inchangés. Aucun changement de 
 2. 3 passages de `python3 conduire.py ligne`.
 3. Si la bille tombe : `python3 conduire.py ligne --fichier reglages_essai_stable_2c8d793.json`.
 
+## Étape : écart au ruban en virage, exploration au banc (8 déc., après 7d53dc2)
+
+**Résultat de 7d53dc2 sur le robot** : meilleur temps, bille aussi stable qu'avec 2c8d793 (rapport de Mehdi). **Réglage gardé** (décision de Mehdi).
+
+**Question** : peut-on sortir moins du ruban en virage, au même temps et avec la même stabilité ?
+
+**Cause au banc** (trace du virage 1, graine 0) :
+- Le servo atteint la butée (135°) environ 0,5 s après le début du virage. L'écart n'est alors que de 54 mm.
+- L'écart grandit ensuite jusqu'à 109 mm, roues déjà en butée. Le rayon minimal mesuré de la voiture (210 mm) est plus grand que le rayon du virage (120 mm) : cette part ne dépend d'aucun réglage.
+- La part réglable est le délai avant la butée. À 220 mm/s, un servo instantané donne 80 mm d'écart, mais la bille monte à 0,60 contre 0,36. Braquer plus vite se paie directement en stabilité.
+
+| 40 graines | Temps banc | Écart en virage | Bille moy./max |
+|---|---|---|---|
+| **7d53dc2** | 25,5 s | 112 mm | 0,32 / 0,41 |
+| Freinage 500 + vitesse max 225 | 25,5 s | 109 mm | 0,35 / 0,39 |
+| Freinage 800 + montée 600 | 25,6 s | 107 mm | 0,38 / 0,42 |
+| Vitesse max 200 + freinage 500 + montée 600 | 27,0 s | 97 mm | 0,37 / 0,40 |
+
+**Rejeté au banc** (environ 120 combinaisons, 6 à 10 graines) :
+- **Servo plus rapide** (budget 0, servo-bord 240 à 360, servo-centre 90) : bille 0,42 à 0,60.
+- **Braquage en deux temps calé sur la demi-période de la bille** (0,3 à 0,515 s, fraction 0,5 à 0,6) : bille 0,47 à 0,57 avec un servo rapide, écart plus grand (118 à 140 mm) avec un servo modéré.
+- **entree-tot** : bille 0,44, sans gain d'écart.
+- **Gains de Stanley 3 à 4** : stabilisation 3 à 4,6 s.
+- **PID** (`--sans-stanley`) : 28,3 s, écart 122 mm.
+- **Vitesse perdue 90 à 110, vitesse de virage 70 à 80** : plus lent, sans gain d'écart.
+
+**Conclusion** : au banc, aucun réglage ne réduit nettement l'écart sans perdre du temps ou de la stabilité.
+
+**Pistes pour réduire l'écart pour de bon** (non testées, hors de cette étape) :
+- **Angle de braquage plus grand** : changement mécanique.
+- **Mémoire du parcours** : ralentir avant les virages connus d'une tentative précédente. Code nouveau, risqué si la piste change.
+
 ## Quoi rapporter après chaque essai
 
 - La commande exacte, la ligne « Fin : … » (ou le message d'erreur) et le fichier `journaux/<mode>_<date>.csv`.

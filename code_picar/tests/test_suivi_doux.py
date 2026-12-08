@@ -630,6 +630,16 @@ def test_fichier_reglages_essai_du_depot_est_valide():
     assert c.robot.acceleration_montee_mm_s2 == 400 and c.robot.deceleration_freinage_mm_s2 == 150
 
 
+def test_reglage_stable_7d53dc2_est_valide():
+    """Copie figée du réglage 7d53dc2 (meilleur réglage sur le robot, 8 déc.) : lisible et identique à ce commit."""
+    args = conduire.lire_arguments(["ligne", "--fichier", conduire.os.path.join(
+        conduire.os.path.dirname(conduire.__file__), "reglages_essai_stable_7d53dc2.json")])
+    c = conduire.controleur_robot(args)
+    assert args.vitesse_max == 220 and args.vitesse_perdue == 130 and c.suivi.vitesse_virage_mm_s == 90
+    assert c.robot.acceleration_montee_mm_s2 == 400 and c.robot.deceleration_freinage_mm_s2 == 150
+    assert c.acceleration_lacet_max_mm_s2 == 200
+
+
 def test_reglage_stable_2c8d793_est_valide():
     """Copie figée du réglage 2c8d793 (meilleurs essais sur le robot) : lisible et identique à ce commit."""
     args = conduire.lire_arguments(["ligne", "--fichier", conduire.os.path.join(

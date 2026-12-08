@@ -2215,6 +2215,34 @@ Comparer avec le même réglage sans les deux dernières options. Rapporter :
 - la bille ;
 - le temps.
 
+**Essai sur le robot de e5e8f16** (journaux 050809, 050932, 051020, tous avec `--retour-vitesse 120 --retour-duree 0.7`) :
+- le dépassement et l'oscillation persistent en sortie de virage ;
+- dans 050809 et 051020, une lecture sans sonde (00000, ligne ESTIMEE) suit de 0,12 s le retour de la ligne (00001, 00001, 00000, 00010) ;
+- cette lecture annulait le retour rapide : le servo restait à environ 58 °/s, angle min 43°, ligne jusqu'à s0 ;
+- dans 050932 (sans cette lecture), le retour est resté actif : environ 117 °/s, angle min 66°, stable en environ 0,6 s, sans dépassement.
+
+Aucun passage n'a été fait sans l'option : pas de comparaison directe.
+
+**Correction** : une lecture sans sonde où la ligne n'est pas PERDUE n'annule plus un retour en cours. Une vraie perte, ou la sortie de SUIVI, l'annule toujours. Test : `test_retour_rapide_survit_a_une_lecture_sans_sonde` (séquence des journaux).
+
+**Banc B2 rendu plus réaliste** : lecture sans sonde au 3e pas après le retour de la ligne, comme dans 050809 et 051020. 30 graines, b230 v110 :
+
+| Cas | s0 seule | Bille en sortie moy./max | Temps |
+|---|---|---|---|
+| sans retour | 90 % | 0,39 / 0,43 | 25,8 s |
+| retour, code e5e8f16 | 90 % | 0,39 / 0,43 | 25,8 s |
+| retour, code corrigé | 0 % | 0,28 / 0,44 | 25,4 s |
+
+Le banc reproduit ce que montre le robot : l'option de e5e8f16 ne fait rien quand la lecture sans sonde est présente.
+
+**À refaire sur le robot** : la même commande, 2 à 3 passages avec les options et 2 passages sans.
+
+```
+python3 conduire.py ligne --vitesse-max 230 --servo-budget 230 --reglage suivi:vitesse_virage_mm_s=110 --retour-vitesse 120 --retour-duree 0.7
+```
+
+La sortie du virage 2 oscille aussi dans 051020 (de 43 à 126°), alors que le retour rapide y était actif : à analyser après cet essai.
+
 ## Quoi rapporter après chaque essai
 
 - La commande exacte, la ligne « Fin : … » (ou le message d'erreur) et le fichier `journaux/<mode>_<date>.csv`.

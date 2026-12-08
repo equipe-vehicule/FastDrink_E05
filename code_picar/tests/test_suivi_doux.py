@@ -635,6 +635,26 @@ def test_retour_rapide_du_servo_apres_une_longue_perte():
     assert d.vitesse_servo_suivi() == d.braquage_max_suivi_deg_s or d.vitesse_servo_suivi() < 120.0
 
 
+def test_retour_rapide_survit_a_une_lecture_sans_sonde():
+    """Journaux 050809 et 051020 : sortie du virage 1, ligne revenue sur s4 (00001, 00001), puis une lecture sans
+    sonde où la ligne est estimée entre s3 et s4 (00000, ESTIMEE), puis 00010. Le retour rapide doit rester actif ;
+    une vraie perte (PERDUE) l'annule."""
+    c = controleur("--retour-vitesse", "120", "--retour-duree", "0.7")
+    vide, s4 = [0.0] * 5, [0.0, 0.0, 0.0, 0.0, 1.0]
+    pas(c, [0, 0, 0, 0, 1], s4, 5)
+    pas(c, [0, 0, 0, 0, 0], vide, 25)                    # 1,5 s de perte
+    assert c.suivi.ligne == SuiviLigne.Ligne.PERDUE
+    pas(c, [0, 0, 0, 0, 1], s4, 2)          # ligne au bord : 180 deg/s
+    assert c._t_retour >= 0.0 and c.vitesse_servo_suivi() == 180.0
+    pas(c, [0, 0, 0, 0, 0], [0.0, 0.0, 0.1, 0.6, 0.5])  # lecture sans sonde, ligne entre s3 et s4
+    assert c.suivi.ligne == SuiviLigne.Ligne.VUE and c.suivi.estimee
+    assert c.vitesse_servo_suivi() == 120.0
+    pas(c, [0, 0, 0, 1, 0], [0.0, 0.0, 0.1, 1.0, 0.1])
+    assert c.vitesse_servo_suivi() == 120.0
+    pas(c, [0, 0, 0, 0, 0], vide, 10)                    # vraie perte : annulé
+    assert c.suivi.ligne == SuiviLigne.Ligne.PERDUE and c._t_retour < 0.0
+
+
 def test_fichier_de_reglages_et_priorite_de_la_ligne_de_commande(tmp_path):
     """reglages_essai.json est lu ; une option tapée passe avant lui."""
     f = tmp_path / "r.json"

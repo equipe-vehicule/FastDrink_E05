@@ -403,13 +403,17 @@ class Controleur:
 
     def _suivre_retour(self, en_suivi, n, dt):
         """Temps depuis le retour de la ligne après une perte de plus de retour_perte_min_s (voir retour_vitesse_deg_s).
-        n = nombre de sondes allumées."""
+        n = nombre de sondes allumées. Une perte brève (ligne pas encore PERDUE) n'annule pas un retour en cours :
+        sur le robot, une seule lecture sans sonde suivait souvent le retour de la ligne (journaux 050809, 051020)."""
         if not en_suivi:
             self._t_perte_retour = 0.0
             self._t_retour = -1.0
         elif n == 0:
             self._t_perte_retour += dt
-            self._t_retour = -1.0
+            if self._t_retour >= 0.0 and self.suivi.ligne != SuiviLigne.Ligne.PERDUE:
+                self._t_retour += dt
+            else:
+                self._t_retour = -1.0
         else:
             if self._t_perte_retour > self.retour_perte_min_s:
                 self._t_retour = 0.0

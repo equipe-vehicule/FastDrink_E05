@@ -446,6 +446,8 @@ def lire_arguments(argv=None):
                     help="maintien de vitesse en virage déclenché à 19 mm d'écart (avant le 3 déc. au matin)")
     ap.add_argument("--sans-verrou-arret", action="store_true",
                     help="arrêt qui peut reprendre après le recul de dépassement (avant le 3 déc.)")
+    ap.add_argument("--aberrant-garde", action="store_true",
+                    help="droite de référence du contournement sans écarter de point aberrant (avant le 8 déc. au soir)")
     ap.add_argument("--sans-croisement", action="store_true",
                     help="contournement fluide sans croisement après le retour, puis SUIVI (avant le 2 déc. au soir)")
     ap.add_argument("--contournement", choices=("court", "fluide"), default=CONTOURNEMENT,
@@ -460,6 +462,12 @@ def lire_arguments(argv=None):
     ap.add_argument("--transition", type=float, default=COURT_TRANSITION_S, metavar="S",
                     help="contournement court : durée d'un passage du braquage de 0 à la butée (défaut %.2f ; plus "
                          "grand = plus doux, plus long)" % COURT_TRANSITION_S)
+    ap.add_argument("--forme-rampe", choices=("lineaire", "cosinus"), default="lineaire",
+                    help="contournement court : forme des passages d'un braquage à l'autre (défaut lineaire ; cosinus = "
+                         "dérivée nulle aux bouts, plus doux pour la bille ; banc du 8 déc.)")
+    ap.add_argument("--vitesse-droite", type=float, default=0.0, metavar="MM_S",
+                    help="contournement court : vitesse servo droit, plus grande que --vitesse-contour (gardée au "
+                         "braquage le plus fort) ; 0 = vitesse constante (défaut ; banc du 8 déc.)")
     ap.add_argument("--cote", choices=("droite", "gauche", "virage"), default=COTE_CONTOURNEMENT,
                     help="côté du contournement (défaut %s ; virage = intérieur du virage selon le braquage moyen, "
                          "avant le 3 déc. au soir)" % COTE_CONTOURNEMENT)
@@ -545,6 +553,8 @@ def controleur_robot(args):
         c.suivi.arrivee_quatre_sondes = False
     if args.sans_verrou_arret:
         c.arret.verrou_apres_recul = False
+    # Droite de référence du contournement : point aberrant récent écarté (essai du 8 déc., voir memoire_parcours.py).
+    c.memoire.ecarter_aberrant_recent = not args.aberrant_garde
     c.contournement.cote_interieur_virage = args.cote == "virage"
     if args.cote != "virage":
         c.contournement.cote_par_defaut = 1 if args.cote == "droite" else -1
@@ -664,6 +674,8 @@ def regler_court(c, args):
     k.braquage_retour_deg = args.braquage_retour
     k.corriger_cap_depart = not args.sans_cap_depart
     k.reprise_au_retour = not args.sans_reprise_retour
+    k.forme_rampe = args.forme_rampe
+    k.vitesse_droite_mm_s = args.vitesse_droite
     c.fluide = k
     c.contournement_fluide = True
     d_min = k.distance_min_mm()

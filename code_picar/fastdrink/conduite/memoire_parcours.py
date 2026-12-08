@@ -40,6 +40,9 @@ class MemoireParcours:
         self.demi_tours_max_au_meme_endroit = 0
         self.points_direction_max = 0
         self.tolerance_droite_mm = 0.0
+        ## Robot seulement (conduire.py ; absent de memoire_parcours.gd, False = comportement de la simulation) :
+        ## écarter un point aberrant parmi les 3 derniers avant d'ajuster la droite (voir _ligne_sans_aberrant).
+        self.ecarter_aberrant_recent = False
 
         self.ligne = []                                  # Vec2 : points de la ligne vus par les sondes (dernier mètre)
         self.obstacles = []                              # Vec2 : centres des obstacles contournés
@@ -134,16 +137,36 @@ class MemoireParcours:
         sens_ligne() (2 points à 100 mm, sondes à +/- 9,5 mm près) se trompe jusqu'à ~10 deg. Obstacle juste après un
         virage (banc du 12 nov., graine 7920) : un ajustement sur 400 mm mélangeait virage et droite.
         Retourne [centre, direction] : un point de la droite (centre des points retenus) et sa direction unitaire."""
-        retenus = self.ligne[gd.maxi(0, len(self.ligne) - 2):]
+        ligne = self._ligne_sans_aberrant() if self.ecarter_aberrant_recent else self.ligne
+        retenus = ligne[gd.maxi(0, len(ligne) - 2):]
         meilleure = self.sens_ligne()
-        for k in range(5, gd.mini(self.points_direction_max, len(self.ligne)) + 1):
-            pts = self.ligne[len(self.ligne) - k:]
+        for k in range(5, gd.mini(self.points_direction_max, len(ligne)) + 1):
+            pts = ligne[len(ligne) - k:]
             d = self._axe_principal(pts)
             if self._ecart_max(pts, d) > self.tolerance_droite_mm:
                 break
             meilleure = d
             retenus = pts
         return [self._centre(retenus), meilleure]
+
+    def _ligne_sans_aberrant(self):
+        """La ligne mémorisée sans son point aberrant récent, s'il y en a un.
+        Essai robot du 8 déc. (journal contournement_20261208_231231) : un point relevé juste avant l'arrêt devant la
+        boîte, à 21 mm de la ligne, faussait la droite de référence de 12 deg. Le contournement court a été refusé
+        (« boîte trop près ») et le repli a dévié.
+        Critère : un des 3 derniers points (sauf le tout dernier) est aberrant s'il est à plus de tolerance_droite_mm de
+        la droite des 5 points qui le précèdent, alors que le point suivant y revient : c'est un pic isolé. À l'entrée
+        d'un virage, les points s'écartent de plus en plus et aucun n'y revient : rien n'est retiré."""
+        n = len(self.ligne)
+        for i in range(gd.maxi(5, n - 3), n - 1):
+            ref = self.ligne[i - 5:i]
+            d = self._axe_principal(ref)
+            m = self._centre(ref)
+            normale = Vec2(-d.y, d.x)
+            if (gd.absf((self.ligne[i] - m).dot(normale)) > self.tolerance_droite_mm
+                    and gd.absf((self.ligne[i + 1] - m).dot(normale)) <= self.tolerance_droite_mm):
+                return self.ligne[:i] + self.ligne[i + 1:]
+        return self.ligne
 
     @staticmethod
     def _centre(pts):

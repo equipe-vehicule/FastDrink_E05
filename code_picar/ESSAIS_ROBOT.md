@@ -2319,6 +2319,59 @@ Selon Mehdi, c'est le meilleur réglage à ce jour en stabilité du suivi de lig
 
 **Décision (Mehdi, 8 déc.).** Réglage verrouillé : `reglages_essai.json` (lu par défaut) et la copie figée `reglages_essai_stable_c20.json`. Commande : `python3 conduire.py ligne`. Retour à l'ancien réglage : `--fichier reglages_essai_stable_7d53dc2.json`. Aucune modification du code du robot. Valeurs non mesurées : HYPOTHÈSES.
 
+## Étape : contournement trop large, B contre jeu 40 (8 déc., soir)
+
+**Constat (essai de B par Mehdi, 8 déc.).** La bille est très stable, mais le contournement est trop large : la voiture passe loin de la boîte et revient sur la ligne loin derrière.
+
+**Essayé au banc et rejeté** (`analyse/banc_contournement.py`, 3 graines, droite et après virage) :
+
+- recalage du S de sortie sur les sondes : contournement plus large (220 mm au lieu de 146) ;
+- capture de la ligne au retour : 2 échecs sur 6 (manœuvre de plus de 10 s), retour à 337 mm au lieu de 176 ;
+- braquage de retour 45 et transition 0,83 s (période de la bille) : aucun gain.
+
+Code retiré.
+
+| Réglage (banc) | Latéral | Retour derrière la boîte | Jeu min | Manœuvre | Bille |
+|---|---|---|---|---|---|
+| B | 146 mm | 176 mm | 18,5 mm | 10,67 s | 0,24 |
+| B + `--jeu 40` | 138 mm | 172 mm | 11,3 mm | 10,62 s | 0,24 |
+
+Au banc, le retour ne descend jamais sous 170 mm, quel que soit le réglage. L'écart vu sur le robot ne se reproduit donc pas au banc. HYPOTHÈSE : il vient de la réponse réelle du servo. Il faut mesurer avant de changer le code.
+
+**Essai à faire.** Aucun nouveau code n'est nécessaire : ces options sont déjà dans la branche poussée. Une boîte sur une ligne droite. Faire 2 passages de chaque :
+
+```
+python3 conduire.py contournement --d-arret 100 --jeu 50 --vitesse-contour 90 --braquage-sortie 45 --braquage-retour 35 --transition 0.5 --vitesse-recul 130
+python3 conduire.py contournement --d-arret 100 --jeu 40 --vitesse-contour 90 --braquage-sortie 45 --braquage-retour 35 --transition 0.5 --vitesse-recul 130
+```
+
+À mesurer à la règle, sur chaque passage :
+
+- **écart latéral max** : distance entre la ligne et le centre du robot au plus loin ;
+- **jeu** : distance la plus courte entre la roue et la boîte ;
+- **retour** : distance entre la face arrière de la boîte et le point où les roues reviennent sur la ligne.
+
+Rapporter aussi la ligne « Fin : … », le nom du journal, et si la bille a bougé ou si la boîte a été touchée.
+
+**Résultat (B, journaux 231231 à 231435, mesures de Mehdi à la règle).**
+
+- **Premier passage (231231) : forte déviation à droite.** Le rejeu du journal dans le contrôleur reproduit les mêmes états. Le contournement court a été refusé (« boîte trop près »), puis remplacé par le contournement par phases, qui a dévié.
+  - Pourquoi le refus : la pose de départ était estimée à x = −44 mm et à un cap de 12°, alors que les sondes voyaient la ligne à 19 mm et que l'odométrie donnait 1°.
+  - D'où vient l'erreur : la droite est ajustée sur les 5 derniers points mémorisés. L'un d'eux est aberrant, (−26, 526), relevé à l'arrêt devant la boîte.
+- **3 passages mesurés (le journal 231338, 231407 ou 231435 de plus n'a pas été mesuré) :**
+  - **Écart latéral :** 17 à 20 cm du centre du robot à la ligne. L'odométrie du robot donne 174 à 198 mm. Le robot suit donc bien son plan, d'environ 171 mm.
+  - **Jeu :** environ 10 cm entre la roue gauche et la boîte.
+  - **Retour :** 28 à 31 cm entre l'obstacle et la première roue revenue sur la ligne.
+- **Écart avec le banc.** Au banc, la vraie trajectoire est plus étroite que l'odométrie : 146 mm pour 171 prévus. Sur le robot, les deux concordent. Le banc est donc trop optimiste sur la largeur, mais trop pessimiste sur le jeu : il donne 18,5 mm, le robot en a environ 100.
+
+**Correction (8 déc., soir) : point aberrant écarté.** Elle est dans `memoire_parcours.py` (`_ligne_sans_aberrant`) et n'est active que sur le robot (`conduire.py`). La simulation n'est pas modifiée.
+
+- **Règle.** Un des 3 derniers points de la ligne mémorisée est retiré s'il est à plus de 12 mm de la droite des 5 points qui le précèdent alors que le point suivant y revient : c'est un pic isolé. À l'entrée d'un virage, les points s'écartent de plus en plus et aucun n'y revient : rien n'est retiré.
+- **Rejeu des 5 journaux.** Le premier essai prend maintenant le contournement court. Sa pose de départ passe à −3 mm et 2,5°, au lieu de −44 mm et 12°. Pour 231435, elle passe de −18 mm et 3,8° à −3 mm et 0°. Les autres états sont inchangés.
+- **Tests.** Les 1032 tests passent, dont `tests/test_aberrant_recent.py`.
+- **Retour à l'ancien comportement :** `--aberrant-garde`.
+- **À vérifier sur le robot :** refaire 3 à 4 passages de B et vérifier que chacun affiche CONTOURNEMENT_FLUIDE.
+
 ## Quoi rapporter après chaque essai
 
 - La commande exacte, la ligne « Fin : … » (ou le message d'erreur) et le fichier `journaux/<mode>_<date>.csv`.

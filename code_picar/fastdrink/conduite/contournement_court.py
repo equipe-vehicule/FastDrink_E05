@@ -44,6 +44,14 @@ class ContournementCourt:
         self.reprise_avant_fin_mm = 60.0   # la ligne vue à moins de ça de la fin : le suivi reprend tout de suite
         self.corriger_cap_depart = True    # S de sortie qui ramène le cap de départ à 0 (False = avant le 3 déc. au soir)
         self.reprise_au_retour = True      # ligne vue pendant le S de retour : le suivi reprend (False = avant le 3 déc. au soir)
+        # Options du banc du 8 déc. (analyse/banc_contournement.py), défauts = comportement d'avant :
+        # forme_rampe "cosinus" : braquage (1 - cos)/2 entre deux angles, dérivée nulle aux deux bouts (courbure à
+        # dérivée continue, proche du minimum de secousse, Flash et Hogan 1985) au lieu de la rampe linéaire.
+        self.forme_rampe = "lineaire"
+        # vitesse_droite_mm_s > vitesse_mm_s : vitesse selon le braquage (accélération latérale ~ v² x courbure) :
+        # vitesse_droite_mm_s servo droit, vitesse_mm_s au braquage le plus fort, braquage lu anticipation_mm plus loin.
+        self.vitesse_droite_mm_s = 0.0
+        self.anticipation_mm = 40.0
         # ----- Interface commune avec ContournementFluide (lue par le Controleur)
         self.cote = 1
         self.termine = False
@@ -116,8 +124,8 @@ class ContournementCourt:
             self.termine = True
             self.fin_sans_ligne = n == 0
             self.e_reprise = somme / n if n > 0 else self._cote_de_la_ligne() * constantes.ERREUR_MAX_MM
-            return Vec2(90.0, self.vitesse_mm_s)
-        return Vec2(90.0 + self.cote * self.braquage_a(self._s), self.vitesse_mm_s)
+            return Vec2(90.0, self._vitesse_a(self._s))
+        return Vec2(90.0 + self.cote * self.braquage_a(self._s), self._vitesse_a(self._s))
 
     def en_croisement(self):
         return False
@@ -133,12 +141,27 @@ class ContournementCourt:
         debut = 0.0
         for longueur, a0, a1 in self._plan:
             if s < debut + longueur:
-                return a0 + (a1 - a0) * gd.div_reel(s - debut, longueur)
+                return self._entre(a0, a1, gd.div_reel(s - debut, longueur))
             debut += longueur
         return 0.0
 
     def longueur_mm(self):
         return self._longueur
+
+    def _entre(self, a0, a1, u):
+        """Braquage à la fraction u (0..1) d'un segment qui va de a0 à a1 (forme_rampe)."""
+        if self.forme_rampe == "cosinus":
+            u = 0.5 - 0.5 * gd.cos(gd.PI * u)
+        return a0 + (a1 - a0) * u
+
+    def _vitesse_a(self, s):
+        """Vitesse visée à la distance s : constante, ou selon le braquage à venir (vitesse_droite_mm_s)."""
+        if self.vitesse_droite_mm_s <= self.vitesse_mm_s:
+            return self.vitesse_mm_s
+        b_ref = gd.maxf(self.braquage_sortie_deg, self.braquage_retour_deg)
+        b = gd.maxf(gd.absf(self.braquage_a(s)), gd.absf(self.braquage_a(s + self.anticipation_mm)))
+        f = gd.minf(1.0, gd.div_reel(b, b_ref))
+        return self.vitesse_droite_mm_s - (self.vitesse_droite_mm_s - self.vitesse_mm_s) * f
 
     def distance_min_mm(self, x0_mm=0.0, cap0=0.0, d_max_mm=400.0):
         """Plus petite distance ultrason -> boîte (voiture arrêtée) pour laquelle la manœuvre passe ; -1 si aucune."""
@@ -176,7 +199,7 @@ class ContournementCourt:
         t = self.transition_s * braquage_deg / 45.0
         v_servo = self._robot.vitesse_servo_deg_s
         if v_servo > 0.0:
-            t = gd.maxf(t, braquage_deg / v_servo)
+            t = gd.maxf(t, braquage_deg / v_servo * (gd.PI / 2.0 if self.forme_rampe == "cosinus" else 1.0))
         return gd.maxf(self.vitesse_mm_s * t, 1.0)
 
     def _courbure(self, braquage_deg):
@@ -297,7 +320,7 @@ class ContournementCourt:
             n = max(1, int(gd.ceilf(longueur / self.PAS_CALCUL_MM)))
             h = longueur / n
             for i in range(n):
-                k = self._courbure(a0 + (a1 - a0) * (i + 0.5) / n)
+                k = self._courbure(self._entre(a0, a1, (i + 0.5) / n))
                 c += k * h
                 x += h * gd.sin(c)
                 y += h * gd.cos(c)

@@ -626,6 +626,7 @@ def test_fichier_reglages_essai_du_depot_est_valide():
     assert c.sortie_duree_s == 0.0 and not c.entree_tot
     assert c.suivi.stanley_k_s == 2 and c.suivi.stanley_tau_cap_s == 0.1
     assert c.entree_deux_temps_s == 0.0 and args.vitesse_max == 180
+    assert c.suivi.vitesse_virage_mm_s == 90 and args.vitesse_perdue == 150
 
 
 def test_reglage_stable_du_8_dec_est_valide():

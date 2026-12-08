@@ -2014,6 +2014,39 @@ Avec `stanley-tau` plus court, le cap par rapport à la ligne est estimé plus t
 
 **À faire sur le Pi** : `git pull`, puis `git log -1 --oneline`, puis 3 passages de `python3 conduire.py ligne`.
 
+## Étape : sortie de virage, vitesse de virage 90 et vitesse perdue 150 (8 déc.)
+
+**Résultat du réglage 236e730** (journaux 030807, 030859, 030952) : bille gardée 3/3, 31,2 à 32,0 s ; essais les plus concluants (Mehdi). Copie figée : `reglages_essai_stable_8dec.json` (commit fa1ace8) ; relancer avec `python3 conduire.py ligne --fichier reglages_essai_stable_8dec.json`.
+
+**Constat en sortie du virage 1 (030807)** :
+- **Ralentissement.** La vitesse descend à la vitesse de virage (60 mm/s ; commande 28 → 18), puis remonte lentement (commande 22 environ 1,5 s plus tard).
+- **Dépassement.** À la reprise de la ligne, le servo ne se redresse qu'à environ 60°/s : il est encore à 110° quand la ligne passe au centre (s2), puis la ligne passe à s1.
+
+**Banc recalé** sur ces trois essais :
+- Calage : braquage réel = 0,9 × modèle (HYPOTHÈSE), droite de 600 mm entre les virages.
+- Durée des pertes : 2,35 s au banc contre 2,1 à 2,3 s sur le robot ; temps total retrouvé.
+- Limite : le dépassement en sortie n'est pas reproduit en détail.
+- Seuil bille : 0,40 au banc (réglage validé).
+
+| Variante (10 graines) | Temps banc | Stabilisation après les virages | Vitesse mini en sortie | Bille moy./max |
+|---|---|---|---|---|
+| Réglage validé | 31,0 s | 2,12 s | 61 mm/s | 0,34 / 0,40 |
+| **Virage 90 + perdue 150** | **28,9 s** | **1,35 s** | **93 mm/s** | **0,33 / 0,40** |
+| Virage 100 + perdue 150 | 28,75 s | — | — | — / 0,44 |
+| Virage 90 + perdue 170 | 28,83 s | — | — | — / 0,45 |
+| Virage 90 + perdue 150 + vitesse max 190 | 27,95 s | — | — | — / 0,44 |
+
+**Rejeté au banc** :
+- **Servo à 180°/s pendant 1 s après le retour de la ligne** (corrige la cause du dépassement) : bille 0,46 à 0,55 ; couper le braquage d'un coup secoue autant la bille.
+- **servo-centre 180** : bille 0,44.
+- **Vitesse plus haute** (virage 100, perdue 170, vitesse max 190) : bille au-dessus du seuil (tableau).
+
+**Réglage appliqué** (`reglages_essai.json`) : `suivi:vitesse_virage_mm_s=90` dans `reglages`, `vitesse-perdue` 150. Aucun changement de code.
+
+**Attendu sur le robot** (HYPOTHÈSES du banc) : environ 2 s de moins, sortie moins ralentie, retour au centre plus rapide, bille gardée. Le dépassement en sortie peut rester.
+
+**À faire sur le Pi** : `git pull`, `git log -1 --oneline`, puis 3 passages de `python3 conduire.py ligne`.
+
 ## Quoi rapporter après chaque essai
 
 - La commande exacte, la ligne « Fin : … » (ou le message d'erreur) et le fichier `journaux/<mode>_<date>.csv`.

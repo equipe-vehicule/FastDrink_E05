@@ -623,4 +623,5 @@ def test_fichier_reglages_essai_du_depot_est_valide():
     args = conduire.lire_arguments(["ligne", "--fichier", conduire.os.path.join(
         conduire.os.path.dirname(conduire.__file__), "reglages_essai.json")])
     c = conduire.controleur_robot(args)
-    assert c.suivi.vitesse_virage_mm_s == 90 and c.sortie_duree_s == 1.0 and not c.entree_tot
+    assert c.sortie_duree_s == 0.0 and not c.entree_tot
+    assert c.suivi.stanley_k_s == 2 and c.suivi.stanley_tau_cap_s == 0.1

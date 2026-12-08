@@ -1,11 +1,10 @@
 {
   "_lire": "Réglages d'essai du suivi de ligne, lus par python3 conduire.py <mode>. Modifier avec : nano reglages_essai.json. Les options tapées en ligne de commande passent avant ce fichier ; --sans-fichier l'ignore. true = option activée, false ou null = valeur par défaut de conduire.py. Toutes les valeurs sont des HYPOTHÈSES (8 déc.).",
 
-  "_vitesses": "mm/s. vitesse-max : ligne droite. reglages suivi:vitesse_virage_mm_s : virage (ligne au bord). vitesse-perdue : aucune sonde ne voit la ligne. robot:deceleration_freinage_mm_s2 : freinage (mm/s², même valeur qu'aux essais du 8 déc.).",
-  "vitesse-max": 140,
-  "vitesse-perdue": 90,
+  "_vitesses": "mm/s. vitesse-max : ligne droite. Vitesse de virage : suivi:vitesse_virage_mm_s dans reglages_algorithmes.json (60) ; ajouter \"suivi:vitesse_virage_mm_s=90\" dans reglages pour la changer (à 90 : sortie plus agitée, journal 023756). vitesse-perdue : aucune sonde ne voit la ligne. robot:deceleration_freinage_mm_s2 : freinage (mm/s², même valeur qu'aux essais du 8 déc.).",
+  "vitesse-max": 200,
+  "vitesse-perdue": 120,
   "reglages": [
-    "suivi:vitesse_virage_mm_s=90",
     "robot:deceleration_freinage_mm_s2=110"
   ],
 
@@ -15,14 +14,18 @@
   "entree-vitesse": 90,
   "entree-tot": false,
 
-  "_sortie": "Sortie de virage : pendant sortie-duree (s) après le retour de la ligne, contre-braquage limité à sortie-max degrés autour de 90 (0 = désactivé).",
-  "sortie-duree": 1.0,
+  "_sortie": "Sortie de virage : pendant sortie-duree (s) après le retour de la ligne, contre-braquage limité à sortie-max degrés autour de 90 (0 = désactivé ; à 1 s et 25° : dépassement de la ligne plus grand, journal 023756).",
+  "sortie-duree": 0,
   "sortie-max": 25,
 
   "_servo": "Vitesse du servo (deg/s). servo-centre : ligne au centre. servo-bord : ligne au bord ou perdue. servo-budget : accélération latérale (mm/s², remplace servo-bord si > 0).",
   "servo-centre": 60,
   "servo-bord": 180,
   "servo-budget": 250,
+
+  "_stanley": "Loi de Stanley (cap estimé par la vitesse de glissement de la ligne). stanley-k : gain sur l'écart (1/s, défaut 3). stanley-tau : filtre du cap estimé (s, défaut 0,2). 120 / 2 / 0,1 (avec vitesse-perdue) : choisis au banc en boucle fermée calé sur 014843 et 023756 (8 déc.) : -1,4 à -2 s, pas de dépassement en sortie. HYPOTHÈSES à vérifier sur le robot.",
+  "stanley-k": 2,
+  "stanley-tau": 0.1,
 
   "_autres": "mise-en-forme : durée (s) des changements de vitesse en deux temps (0,515 = demi-période de la bille). garde-zigzag : vitesse (mm/s) quand la voiture oscille (0 = désactivée).",
   "mise-en-forme": 0.515,

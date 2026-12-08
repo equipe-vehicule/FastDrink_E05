@@ -1950,6 +1950,47 @@ Tests : 950 réussis.
 
 **À rapporter** : la bille tombe ou non, la voiture dépasse la ligne en sortie ou non, le temps total, les noms des journaux.
 
+## Étape : réglages choisis au banc en boucle fermée (8 déc.)
+
+**Pourquoi.** Le journal 023756 (vitesse de virage 90, sortie limitée 1 s / 25°) était plus lent et plus agité que 014843. On arrête les réglages à l'essai : on choisit d'abord au banc, puis on vérifie sur le robot.
+
+**Banc.** Le banc de suivi des collègues (`banc_suivi.py`, branche portage-python-revues) fait conduire le vrai contrôleur. Il roule sur une piste synthétique qui a la forme de celle des essais : droite 1150 mm, virage à droite de 90°, droite 700 mm, virage à gauche de 90°, droite 2550 mm. Le rayon de 120 mm est une HYPOTHÈSE (le minimum du guide). Il est calé sur 014843 avec un retard de commande de 0,12 s (HYPOTHÈSE) :
+
+| | Robot | Banc |
+|---|---|---|
+| Perte de ligne au 1er virage | 3,02 s | 3,06 s |
+| Intervalle entre les deux pertes | 4,16 s | 4,32 s |
+| Perte de ligne au 2e virage | 3,92 s | 3,01 s |
+| Dépassement en sortie | jusqu'à s1 | jusqu'à s1, parfois s0 |
+
+Il reproduit moins bien 023756 (écart d'environ 0,7 s sur les pertes).
+
+**Constat.** Le robot ne peut pas tourner plus serré que 210 mm, alors que le virage fait environ 120 mm. Perdre la ligne dans le virage est donc inévitable. Le gain ne peut venir que de la vitesse pendant la perte et d'une sortie sans aller-retour.
+
+**Changement (`reglages_essai.json`, pas de code).**
+
+| Réglage | Avant | Après |
+|---|---|---|
+| `vitesse-perdue` | 90 mm/s | 120 mm/s |
+| `stanley-k` | 3 | 2 |
+| `stanley-tau` | 0,2 s | 0,1 s |
+
+Avec `stanley-tau` plus court, le cap par rapport à la ligne est estimé plus tôt, donc le contre-braquage commence plus tôt. Avec `stanley-k` plus petit, le robot revient moins brusquement vers le centre de la ligne.
+
+**Résultat attendu (banc).**
+- Le temps baisse de 1,4 à 2 s, et la perte au 1er virage passe d'environ 3,0 s à 2,6 s.
+- Le dépassement en sortie est égal ou plus faible, et la ligne se stabilise plus vite dans la plupart des cas.
+- Ces résultats tiennent pour un retard de 0,06 à 0,18 s, un braquage réel de 94 à 100 % et un rayon de 100 à 150 mm.
+
+**Écarté.**
+- **Sans entrée en deux temps** : le banc gagne encore 1 s. Mais la bille est tombée le 8 déc. avec `entree-fraction` 0,65, alors que le modèle de bille rejoué donnait une marge de 0,21 à 0,30. Le modèle de bille sous-estime donc le risque, et ses marges ne servent qu'en relatif. Avec ces réglages, elles sont du même ordre qu'avant (0,30 à 0,55 contre 0,31 à 0,57).
+- **`vitesse-perdue` 140 ou 160** : gain de 0,3 à 1 s de plus, mais les dépassements reviennent si le retard réel est de 0,18 s.
+
+**Essai.**
+- Commande : `python3 conduire.py ligne` (réglages lus dans le fichier).
+- Rapporter : le temps, si la bille est tombée, la durée de la perte au 1er virage, et s'il y a un aller-retour jusqu'à s0 en sortie.
+- Retour en arrière : remettre `vitesse-perdue` à 90 et supprimer `stanley-k` et `stanley-tau` dans le fichier.
+
 ## Quoi rapporter après chaque essai
 
 - La commande exacte, la ligne « Fin : … » (ou le message d'erreur) et le fichier `journaux/<mode>_<date>.csv`.

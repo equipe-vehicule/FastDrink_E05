@@ -184,6 +184,16 @@ class Controleur:
         self._cote_virage = 0.0              # signe de (angle - 90) pendant la ligne perdue
         self._etait_perdue = False
         self._t_sortie = -1.0                # temps écoulé depuis le retour de la ligne (< 0 : aucune sortie)
+        # Retour du servo après une longue perte (robot seulement, 8 déc., accord de Mehdi ; 0 = désactivé) : quand la
+        # ligne revient (aucune sonde -> au moins une) après plus de retour_perte_min_s de perte en SUIVI, le servo peut
+        # aller jusqu'à retour_vitesse_deg_s pendant retour_duree_s au lieu de vitesse_servo_suivi(). Journaux
+        # 034746 à 045105 : le servo revenait de 128 à 60 deg/s (~0,7 s), la voiture traversait la ligne puis
+        # contre-braquait à ~45-55. Valeurs : voir conduire.py.
+        self.retour_vitesse_deg_s = 0.0
+        self.retour_duree_s = 0.0
+        self.retour_perte_min_s = 1.0
+        self._t_perte_retour = 0.0           # durée de la perte en cours (aucune sonde allumée)
+        self._t_retour = -1.0                # temps écoulé depuis le retour de la ligne (< 0 : inactif)
         self._t_entree = 0.0
         self._entree_debut = -1.0            # instant du début du braquage en deux temps (< 0 : aucun)
         self._t_sans_bord = 0.0              # durée en SUIVI sans ligne au bord
@@ -337,6 +347,7 @@ class Controleur:
             self._t_urgence = 0.0
         angle = gd.clampf(angle, ReglagesRobot.ANGLE_MIN, ReglagesRobot.ANGLE_MAX)
         en_suivi = self._etat == Etat.SUIVI
+        self._suivre_retour(en_suivi, n, dt)
         if self.reprise.en_cours(en_suivi, dt):
             cible = self.reprise.limiter_vitesse(cible)
             angle = self.reprise.limiter_angle(angle, dt)
@@ -386,7 +397,25 @@ class Controleur:
             v_servo = self.braquage_max_bord_deg_s
         if self.acceleration_lacet_max_mm_s2 > 0.0:
             v_servo = gd.minf(v_servo, self.braquage_max_suivi_selon_vitesse())
+        if self.retour_vitesse_deg_s > 0.0 and 0.0 <= self._t_retour <= self.retour_duree_s:
+            v_servo = gd.maxf(v_servo, self.retour_vitesse_deg_s)
         return v_servo
+
+    def _suivre_retour(self, en_suivi, n, dt):
+        """Temps depuis le retour de la ligne après une perte de plus de retour_perte_min_s (voir retour_vitesse_deg_s).
+        n = nombre de sondes allumées."""
+        if not en_suivi:
+            self._t_perte_retour = 0.0
+            self._t_retour = -1.0
+        elif n == 0:
+            self._t_perte_retour += dt
+            self._t_retour = -1.0
+        else:
+            if self._t_perte_retour > self.retour_perte_min_s:
+                self._t_retour = 0.0
+            elif self._t_retour >= 0.0:
+                self._t_retour += dt
+            self._t_perte_retour = 0.0
 
     def braquage_max_suivi_selon_vitesse(self):
         """Vitesse maximale du servo (deg/s) qui garde l'accélération latérale de la cuvette sous

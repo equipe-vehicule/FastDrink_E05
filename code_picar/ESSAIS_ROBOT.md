@@ -2165,6 +2165,56 @@ Le banc prédit environ deux fois le gain de temps réel quand on augmente les v
 
 **Décision de Mehdi** : ne pas forcer, garder 7d53dc2.
 
+## Étape : retour rapide du servo à la sortie du virage 1 (8 déc.)
+
+**Problème** (journaux 034746 à 045105) : à la sortie du virage 1, la voiture dépasse la ligne puis oscille.
+
+**Mécanisme reproduit au banc B2.** Après environ 2,4 s de perte, le servo est à 128°. Il revient à environ 58 °/s (limite servo-centre de 60), ce qui prend environ 0,7 s. Pendant ce temps, la voiture traverse la ligne. Elle contre-braque ensuite à 45-57°, rebondit à environ 98-106°, puis entre dans le virage 2.
+
+**Banc B2** (HYPOTHÈSES de recalage) :
+- retard de 0,18 s ;
+- +20 % de vitesse pour les commandes ≤ 32 ;
+- k_braquage 0,9 ;
+- piste de rayon 120 mm.
+
+Limite connue : sur la ligne droite, l'écart-type de l'angle est de 1,5 au banc, contre 4,7 sur le robot.
+
+**Essai sur le robot sans effet** : tau 0,05 + vitesse perdue 120 (journaux 045026, 045105).
+
+**La limite de sortie existante (`--sortie-duree`) n'aide pas** : elle reste désactivée (journal 023756 et banc).
+
+**Ajout** (désactivé par défaut) : après une perte de plus de 1 s en SUIVI, le servo peut revenir à `--retour-vitesse` °/s pendant `--retour-duree` s. Où dans le code :
+- `controleur.py` : `retour_vitesse_deg_s`, `_suivre_retour` ;
+- `conduire.py` : `RETOUR_*`.
+
+Test : `test_retour_rapide_du_servo_apres_une_longue_perte`.
+
+**Banc B2, 30 graines** (« s0 seule » = la ligne passe de l'autre côté après le retour, c'est-à-dire un dépassement) :
+
+| Réglage | Variante | s0 seule | Bille en sortie moy./max | Bille sur le parcours moy./max | Temps |
+|---|---|---|---|---|---|
+| b230 v110 | sans retour | 73 % | 0,36 / 0,41 | 0,44 / 0,68 | 25,7 s |
+| b230 v110 | retour 120 °/s, 0,7 s | 3 % | 0,30 / 0,41 | 0,41 / 0,66 | 25,3 s |
+| 7d53dc2 | sans retour | 40 % | 0,29 / 0,47 | 0,39 / 0,55 | 26,2 s |
+| 7d53dc2 | retour 120 °/s, 0,85 s | 0 % | 0,37 / 0,40 | 0,40 / 0,63 | 25,8 s |
+
+À 180 °/s (12 graines), la bille est plus secouée (0,44-0,46 en sortie).
+
+**Lecture** :
+- avec b230 v110, le gain est clair ;
+- avec 7d53dc2, le dépassement disparaît, mais la bille n'est pas plus calme.
+
+**Essai proposé sur le robot** (sans changer `reglages_essai.json`) :
+
+```
+--vitesse-max 230 --servo-budget 230 --reglage suivi:vitesse_virage_mm_s=110 --retour-vitesse 120 --retour-duree 0.7
+```
+
+Comparer avec le même réglage sans les deux dernières options. Rapporter :
+- le dépassement à la sortie du virage 1 ;
+- la bille ;
+- le temps.
+
 ## Quoi rapporter après chaque essai
 
 - La commande exacte, la ligne « Fin : … » (ou le message d'erreur) et le fichier `journaux/<mode>_<date>.csv`.

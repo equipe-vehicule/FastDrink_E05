@@ -604,6 +604,37 @@ def test_sortie_de_virage_limite_le_contre_braquage():
     assert c._limiter_sortie(130.0, False, 0.06) == 130.0       # hors SUIVI : rien
 
 
+def test_retour_rapide_du_servo_apres_une_longue_perte():
+    """Option --retour-vitesse : après une perte de plus de 1 s en SUIVI, le servo peut revenir à 120 deg/s
+    pendant 0,7 s ; rien après une perte courte, hors SUIVI ou avec l'option à 0 (défaut)."""
+    c = controleur("--retour-vitesse", "120", "--retour-duree", "0.7")
+    assert c.retour_vitesse_deg_s == 120.0 and c.retour_duree_s == 0.7
+    base = c.vitesse_servo_suivi()
+    assert base < 120.0
+    for _ in range(20):                      # 1,2 s sans ligne
+        c._suivre_retour(True, 0, 0.06)
+    assert c.vitesse_servo_suivi() == base
+    c._suivre_retour(True, 2, 0.06)          # ligne revenue
+    assert c.vitesse_servo_suivi() == 120.0
+    for _ in range(12):                      # 0,72 s plus tard : fini
+        c._suivre_retour(True, 2, 0.06)
+    assert c.vitesse_servo_suivi() == base
+    for _ in range(10):                      # perte courte (0,6 s) : rien
+        c._suivre_retour(True, 0, 0.06)
+    c._suivre_retour(True, 2, 0.06)
+    assert c.vitesse_servo_suivi() == base
+    for _ in range(20):                      # longue perte puis sortie de SUIVI : rien
+        c._suivre_retour(True, 0, 0.06)
+    c._suivre_retour(False, 2, 0.06)
+    assert c.vitesse_servo_suivi() == base
+    d = controleur()                         # défaut : désactivé
+    assert d.retour_vitesse_deg_s == 0.0
+    for _ in range(20):
+        d._suivre_retour(True, 0, 0.06)
+    d._suivre_retour(True, 2, 0.06)
+    assert d.vitesse_servo_suivi() == d.braquage_max_suivi_deg_s or d.vitesse_servo_suivi() < 120.0
+
+
 def test_fichier_de_reglages_et_priorite_de_la_ligne_de_commande(tmp_path):
     """reglages_essai.json est lu ; une option tapée passe avant lui."""
     f = tmp_path / "r.json"

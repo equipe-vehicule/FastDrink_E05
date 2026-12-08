@@ -291,6 +291,13 @@ ENTREE_VITESSE_MM_S = SUIVI_VITESSE_PERDUE_MM_S
 # --sortie-duree 0 la désactive.
 SORTIE_DUREE_S = 1.0
 SORTIE_MAX_DEG = 25.0
+# Retour du servo après une longue perte (8 déc., accord de Mehdi ; journaux 034746 à 045105 : au retour de la ligne
+# le servo revient de 128 à 60 deg/s, la voiture traverse la ligne puis contre-braque à ~45-55). Désactivé par défaut.
+# HYPOTHÈSES tirées du banc seulement (banc B2, 30 graines, b230 v110 : dépassement 73 % -> 3 %, bille en sortie
+# 0,36 -> 0,28) : 120 deg/s pendant 0,7 s après une perte de plus de 1 s. --retour-vitesse 120 --retour-duree 0.7.
+RETOUR_VITESSE_DEG_S = 0.0
+RETOUR_DUREE_S = 0.7
+RETOUR_PERTE_MIN_S = 1.0
 # Fichier de réglages d'essai (8 déc., demande de Mehdi : changer les réglages sur le Pi avec nano, sans longues
 # commandes). Lu par défaut ; les options de la ligne de commande passent avant lui. --sans-fichier l'ignore.
 FICHIER_REGLAGES = os.path.join(os.path.dirname(os.path.abspath(__file__)), "reglages_essai.json")
@@ -392,6 +399,11 @@ def lire_arguments(argv=None):
                          "SORTIE_DUREE_S ; 0 = désactivée)")
     ap.add_argument("--sortie-max", type=float, default=None,
                     help="contre-braquage maximal (deg autour de 90) en sortie de virage (défaut SORTIE_MAX_DEG)")
+    ap.add_argument("--retour-vitesse", type=float, default=None,
+                    help="vitesse max du servo (deg/s) juste après le retour de la ligne, après une longue perte "
+                         "(défaut RETOUR_VITESSE_DEG_S ; 0 = désactivée)")
+    ap.add_argument("--retour-duree", type=float, default=None,
+                    help="durée (s) de --retour-vitesse après le retour de la ligne (défaut RETOUR_DUREE_S)")
     ap.add_argument("--servo-centre", type=float, default=None,
                     help="vitesse du servo (deg/s) quand la ligne est au centre (défaut SUIVI_DOUX_SERVO_DEG_S)")
     ap.add_argument("--servo-bord", type=float, default=None,
@@ -581,6 +593,9 @@ def regler_suivi_doux(c, args):
     c.entree_tot = args.entree_tot
     c.sortie_duree_s = SORTIE_DUREE_S if args.sortie_duree is None else args.sortie_duree
     c.sortie_max_deg = SORTIE_MAX_DEG if args.sortie_max is None else args.sortie_max
+    c.retour_vitesse_deg_s = RETOUR_VITESSE_DEG_S if args.retour_vitesse is None else args.retour_vitesse
+    c.retour_duree_s = RETOUR_DUREE_S if args.retour_duree is None else args.retour_duree
+    c.retour_perte_min_s = RETOUR_PERTE_MIN_S
     if not any(r.startswith("suivi:kd=") for r in args.reglage):
         c.suivi.kd = SUIVI_DOUX_KD
 

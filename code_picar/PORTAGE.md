@@ -68,6 +68,11 @@ Non portés (simulation seulement) : `simulation.gd`, `vehicule.gd`, `bille_cuve
 - Traces, `arret_urgence_godot.json.gz` et `lot_b_godot.json.gz` régénérés avec Godot ; `py -3 -m pytest -q tests` : 833 réussis (PC, Python 3.13).
 - Python 3.9 : analyse syntaxique (`ast`, `feature_version=(3, 9)`) sans erreur sur les 58 fichiers ; non exécuté sous 3.9, version du Pi non vérifiée.
 
+## Mise à jour du 8 décembre (étape 4 de la traduction des ajouts du robot)
+
+- Filtre « final » de l'ultrason porté en GDScript (`simulation/filtre_final.gd`) ; il dépend de `en_mouvement`, calculé par le contrôleur et absent des colonnes de trace. Il est donc vérifié par le rejeu complet (`d_filtre_mm` comparé à chaque tour) ; `test_lot_a.py` saute les traces à filtre final. `mediane_kalman` n'est plus couvert par une trace.
+- Les 9 traces et `arret_urgence_godot.json.gz` sont régénérés avec Godot ; `py -3 -m pytest -q tests` : 1029 réussis, 10 sautés.
+
 ## Rejeu
 
 - Une trace = une ligne d'en-tête (tous les réglages effectifs du contrôleur Godot et les valeurs physiques du robot), une ligne par tour (entrées de `calculer()`, sorties, puis état, consigne, distance filtrée, odométries), une ligne de fin.

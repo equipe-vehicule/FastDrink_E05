@@ -4,13 +4,15 @@ Mis à jour le 20 novembre 2026 (corrections de l'audit : obstacles debout seule
 
 ## 0. Où en est le projet et ce qu'il reste à faire (état au 20 novembre 2026)
 
-### Mise à jour du 8 décembre (branche essai/suivi-ligne, traduction des ajouts du robot ; étapes 1 et 2 commitées, étape 3 non commitée)
+### Mise à jour du 8 décembre (branche essai/suivi-ligne, traduction des ajouts du robot ; étapes 1 à 3 commitées, étape 4 non commitée)
 
 - Étapes 1 (suivi de ligne) et 2 (contrôleur) faites : `suivi_ligne.gd` et `controleur.gd` ont les ajouts du robot. Les valeurs de la combinaison 20 sont dans `reglages_algorithmes.json`, communes au robot et à la simulation. Le rejeu Python des traces Godot est identique ; 1031 tests réussis. Détail : `LISEZMOI_SIMULATION.md`, dernière section.
 - Banc de 4 pistes, modèle idéal : grille 2/4 (2 ARRET), libre 4/4. Beaucoup de rattrapages (après 0,6 s sans ligne, contre 4,5 s sur le robot) : à examiner.
 - À décider par Mehdi : rampes du robot (montée 150, freinage 250) dans le JSON commun ou non.
 - Étape 3 faite (non commitée) : `vehicule.gd` calcule une noirceur par sonde (tache gaussienne de 6 mm, calée sur les journaux du robot du 1er au 8 déc. par `code_picar/analyse/noirceur_sondes.py`) ; sonde allumée au-dessus de 0,5. `seuil_paire_entre_sondes` et `position_analogique` passent de `config.py` au JSON commun. Banc 4 pistes idéal : grille 2/4, libre 4/4 (inchangé) ; scénarios 15/16 (`courbes_120` échouait déjà à l'étape 2). Rejeu Python identique, 1031 tests. **Changement à examiner** : trace `realiste_epingle_180_retrouver` (rattrapage désactivé, RETROUVER après 1 s) finit maintenant en RETROUVER (échec) au lieu d'ARRIVEE (configuration artificielle ; avec les réglages normaux, `epingle_180` arrive).
-- Reste : étape 4 (arrêt, contournements court et fluide, récupération dont `retrouver_apres_fluide`, filtre « final » de l'ultrason, `ultrason.en_mouvement`).
+- Étape 4 faite (non commitée), décision de Mehdi « prends les valeurs de la réalité » : verrou d'arrêt après le recul, pause du rattrapage à l'arrêt, filtre « final » de l'ultrason (`filtre_final.gd`, avec `ultrason.en_mouvement`), retard au départ à reculons (0,2 s, hypothèse) et table de marche arrière (#18) traduits en GDScript. Les valeurs du robot passent dans les JSON communs (rampes 150/250, recul 90 mm/s, rattrapage après 4,5 s à 100 mm/s, reprise douce 3 s, constante du moteur 0,08 s) et sont retirées de `conduire.py` et `boucle.py` : comportement du robot inchangé, `diff_ctrl.py` sans écart hors contournement. Rejeu Python identique (9 traces et arrêt d'urgence régénérés), 1029 tests réussis, 10 sautés (filtre final : vérifié par le rejeu complet ; `mediane_kalman` n'est plus couvert par une trace).
+- **Conséquences en simulation, à décider par Mehdi** : scénarios réalistes 12/16, idéaux 13/16. `demi_tour` et `epingle_180` finissent en ARRET à cause du rattrapage après 4,5 s (arrivent avec 0,6 s) ; `recul_court_debout` (réaliste) finit en ARRET à cause du recul à 90 mm/s (arrive avec 60) ; `courbes_120` échouait déjà.
+- Reste : contournements court et fluide, récupération dont `retrouver_apres_fluide`, `cote_interieur_virage`, boîte de 100×150×80 du robot.
 
 ### Mise à jour du 2 décembre (branche essai/suivi-ligne)
 

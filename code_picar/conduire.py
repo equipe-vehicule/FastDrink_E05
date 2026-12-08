@@ -54,16 +54,16 @@ COTE_CONTOURNEMENT = "droite"
 # Vitesse du recul en suivant la ligne. 60 mm/s (reglages_algorithmes.json) donne une commande de 18 à 19 % : le
 # moteur force sans tourner (journaux 212213 et 212318 du 3 déc. : ultrason figé à 13 cm puis arrêt de sécurité).
 # 90 mm/s donne environ 26 % (table arrière mesurée le 2 déc. : 25 % -> 85 mm/s). HYPOTHÈSE à vérifier.
-#                                                                                              (--vitesse-recul)
-VITESSE_RECUL_MM_S = 90.0
+# Avant le 8 déc. : VITESSE_RECUL_MM_S = 90.0. Valeur dans reglages_algorithmes.json (objet « recul ») depuis le 8 déc., commune au robot et à la simulation.                        (--vitesse-recul)
 
 DOSSIER_JOURNAUX = os.path.join(os.path.dirname(os.path.abspath(__file__)), "journaux")
 # Filtre de l'ultrason sur le robot : FiltreFinal (décision de Mehdi du 1er déc., ESSAIS_ROBOT.md ; validé à l'arrêt
-# avec essai_arret_ultrason.py --freinage). La simulation garde filtre_ultrason de reglages_robot.json.
-FILTRE_ROBOT = "final"
+# avec essai_arret_ultrason.py --freinage). Avant le 8 déc. : FILTRE_ROBOT = "final". Valeur (filtre_ultrason) dans
+# reglages_robot.json depuis le 8 déc., commune au robot et à la simulation.                                  (--filtre)
 # Réglages validés sur le robot, pris par défaut (2 déc. ; ESSAIS_ROBOT.md, étapes 4 et 5). Ils remplacent ceux de
 # reglages_algorithmes.json pour le robot seulement : la simulation n'est pas changée. --reglage et --vitesse-max
-# les remplacent pour un essai.
+# les remplacent pour un essai. Depuis le 8 déc., rattrapage, reprise et rampes (robot:*) sont dans
+# reglages_algorithmes.json, communs au robot et à la simulation ; il ne reste ici que le contournement (fluide:*, boîte).
 REGLAGES_ROBOT = {
     # bille 3/3 à 150 mm/s contre 0/3 à 220 (journaux ligne_20261202_010411 à 010604, puis 173942 à 174146).
     # 110 au lieu de 150 (3 déc., journaux ligne_20261203_061211 à 061530 : à l'entrée d'un virage, freinage de
@@ -73,8 +73,8 @@ REGLAGES_ROBOT = {
     # reglages_algorithmes.json (objet « suivi ») depuis le 8 déc., commune au robot et à la simulation.
     # HYPOTHÈSES prises larges : à 60 mm/s et 9 mm, le robot se fige en reculant roues braquées (journaux
     # ligne_20261201_235057, 235505) ; à 100 mm/s et 60 mm, plus de blocage (235827 à 235957)
-    "rattrapage:vitesse_mm_s": 100.0,
-    "rattrapage:glissement_max_mm": 60.0,
+    # Avant le 8 déc. : "rattrapage:vitesse_mm_s": 100.0. Valeur dans reglages_algorithmes.json (objet « rattrapage ») depuis le 8 déc., commune au robot et à la simulation.
+    # Avant le 8 déc. : "rattrapage:glissement_max_mm": 60.0. Valeur dans reglages_algorithmes.json (objet « rattrapage ») depuis le 8 déc., commune au robot et à la simulation.
     # Rattrapage déclenché après 4,5 s sans ligne au lieu de 0,6 s (3 déc.) : dans les virages R120, plus serrés que
     # le braquage (~210 mm), le robot braqué à fond retrouve la ligne en avançant ; le rattrapage (arrêt, recul,
     # arrêt) secouait le plus la bille (Mehdi). 1,5 s : 1 rattrapage par essai ; 2,5 s : 2 sur 3 essais ; 3,5 s : 1 ;
@@ -82,16 +82,17 @@ REGLAGES_ROBOT = {
     # virage, marge faible). HYPOTHÈSE : sur une autre piste, rouler longtemps sans ligne pourrait faire croiser un
     # autre bout de ruban. Contournement vérifié (contournement_20261203_064757, 065154, 065304). Décision de Mehdi.
     # 7 déc. : remplacé par RATTRAPAGE_FILET_S quand le rattrapage se fait selon l'angle tourné (RATTRAPAGE_APRES_CAP_DEG).
-    "rattrapage:apres_s": 4.5,
+    # Avant le 8 déc. : "rattrapage:apres_s": 4.5. Valeur dans reglages_algorithmes.json (objet « rattrapage ») depuis le 8 déc., commune au robot et à la simulation.
     # Sortie de virage plus douce (3 déc., journaux ligne_20261203_052826 à 055358) : vitesse plafonnée à 60 au lieu
     # de 100 mm/s pendant la reprise douce (vaut aussi après le contournement), vitesse de virage gardée 0,8 s
     # (~une oscillation de la bille, calculée) après le virage, montée en vitesse limitée à 100 au lieu de 240 mm/s²
     # (vaut pour toute la conduite, S compris). Contournement vérifié avec ces valeurs (mêmes journaux que
     # rattrapage:apres_s). HYPOTHÈSES non mesurées sur la bille. Décision de Mehdi, 3 déc.
-    "reprise:vitesse_max_mm_s": 60.0,
+    # Avant le 8 déc. : "reprise:vitesse_max_mm_s": 60.0. Valeur dans reglages_algorithmes.json (objet « reprise ») depuis le 8 déc., commune au robot et à la simulation.
     # Avant le 8 déc. : "suivi:maintien_virage_s": 0.8 (remplacé par la combinaison 20 du fichier d'essai). Valeur (1,2) dans
     # reglages_algorithmes.json (objet « suivi ») depuis le 8 déc., commune au robot et à la simulation.
-    "robot:acceleration_montee_mm_s2": 100.0,
+    # Avant le 8 déc. : "robot:acceleration_montee_mm_s2": 100.0, remplacé par 150 dans reglages_essai.json (combinaison 20).
+    # Valeur dans reglages_algorithmes.json (objet « robot ») depuis le 8 déc., commune au robot et à la simulation.
     # Contournement fluide plafonné à la vitesse où la bille tient en suivi (3/3 à 150 mm/s, 0/3 à 220, mêmes journaux
     # que suivi:vitesse_max_mm_s) ; sans plafond, il choisit ~245 mm/s (vérification sur PC du 2 déc.). HYPOTHÈSE :
     # la bille tient aussi dans le S à 150 mm/s (à vérifier à l'étape 7).
@@ -108,18 +109,19 @@ REGLAGES_ROBOT = {
     # de 1 s finie ; bille tombée au 2e essai). Le braquage reste limité à 60°/s et la vitesse à 100 mm/s pendant 3 s.
     # Vaut aussi après rattrapage et recherche de ligne. HYPOTHÈSE à valider sur le robot (étape 7). Décision de
     # Mehdi, 2 déc.
-    "reprise:duree_s": 3.0,
+    # Avant le 8 déc. : "reprise:duree_s": 3.0. Valeur dans reglages_algorithmes.json (objet « reprise ») depuis le 8 déc., commune au robot et à la simulation.
     # Braquage de la reprise douce : 120 au lieu de 60°/s (3 déc., journaux contournement_20261203_025041 et 025546 :
     # ligne croisée à 27-32° de cap, servo à 60°/s trop lent, ligne perdue de l'autre côté puis rattrapage 2/3).
     # Toujours sous le coup de ~500°/s du 2 déc. ; le suivi normal n'a aucune limite et la bille tient. HYPOTHÈSE à
     # valider sur le robot (contournement, bille). Décision de Mehdi, 3 déc.
-    "reprise:braquage_max_deg_s": 120.0,
+    # Avant le 8 déc. : "reprise:braquage_max_deg_s": 120.0. Valeur dans reglages_algorithmes.json (objet « reprise ») depuis le 8 déc., commune au robot et à la simulation.
     # Freinage plus doux devant l'obstacle : 300 au lieu de 500 mm/s² (× marge 0,6 = 180 mm/s² effectifs). Journaux
     # contournement_20261202_234732 à 234946 : à 150 mm/s, freinage tardif (ultrason filtré en retard : 181 → 132 mm
     # en 0,18 s), 150 → 0 en ~0,35 s (~430 mm/s²), arrêt trop près puis marche arrière (2/3) ; la bille touche le
     # support de l'ultrason. HYPOTHÈSE : freiner ~25 mm plus tôt évite le dépassement et le recul. À valider sur le
     # robot (arret puis contournement, bille). Décision de Mehdi, 2 déc.
-    "robot:deceleration_freinage_mm_s2": 300.0,
+    # Avant le 8 déc. : "robot:deceleration_freinage_mm_s2": 300.0, remplacé par 250 dans reglages_essai.json (combinaison 20).
+    # Valeur dans reglages_algorithmes.json (objet « robot ») depuis le 8 déc., commune au robot et à la simulation.
     # Obstacle pris large, par prudence (décision de Mehdi, 2 déc.) : largeur et hauteur de la boîte annoncée par le
     # professeur (100 × 150 × 50 mm, 12 nov.) ; profondeur de la boîte d'essai de Mehdi (80 mm, la plus grande connue).
     # Boîte finale à confirmer (#56). reglages_algorithmes.json garde 75 × 114 × 62 mm pour la simulation.
@@ -128,20 +130,21 @@ REGLAGES_ROBOT = {
     "epreuve:profondeur_obstacle_mm": 80.0,
 }
 # Retard du moteur pour l'odométrie sur le robot : HYPOTHÈSE non mesurée, reprise de l'essai d'arrêt validé du
-# 1er déc. (essai_arret_ultrason.py --freinage --tau 0.08) ; reglages_robot.json garde 0,26 s pour la simulation.
-TAU_ROBOT_S = 0.08
+# 1er déc. (essai_arret_ultrason.py --freinage --tau 0.08). Avant le 8 déc. : TAU_ROBOT_S = 0.08. Valeur
+# (constante_temps_moteur_s) dans reglages_robot.json depuis le 8 déc., commune au robot et à la simulation.   (--tau)
 # Marche arrière, mesurée le 2 déc. (mesures/mesure_recul.py, 1 s et 2 s par commande, 2 essais, règle ; fichiers
 # journaux/recul_20261202_200633 à 201207, ESSAIS_ROBOT.md) : vitesse lancée 50, 78, 85 et 150 mm/s à 18, 20, 25 et
 # 30 %. HYPOTHÈSES : arrêt jusqu'à 10 % comme en avant, droite de 10 à 18 % (non mesuré) ; au-delà de 30 %, la table
 # de la marche avant (reglages_robot.json). Remplace « même table à reculons » (#18) pour le robot seulement.
-TABLE_ARRIERE_ROBOT = [[0, 0], [10, 0], [18, 50], [20, 78], [25, 85], [30, 150], [35, 191], [40, 237], [45, 245],
-                       [50, 277], [60, 375], [80, 537], [100, 635]]
+# Avant le 8 déc. : TABLE_ARRIERE_ROBOT ici. Valeur (table_vitesse_arriere_mm_s) dans reglages_robot.json depuis le
+# 8 déc., commune au robot et à la simulation.
 # Départ à reculons depuis l'arrêt : distance perdue / vitesse − retard du moteur (TAU_ROBOT_S), à 18 et 20 %
 # (commandes du recul en suivant la ligne) : 15 / 50 − 0,08 ≈ 0,22 s et 23 / 78 − 0,08 ≈ 0,21 s. HYPOTHÈSE : 0,2 s
 # à toutes les commandes (à 25 et 30 %, la perte mesurée est plus faible : ~0 et 15 mm).
 # Table et retard validés sur le robot le 2 déc. (ESSAIS_ROBOT.md, étape 6) : recul seul 137 à 157 mm pour 150,
 # arrêt + recul 2/2, virages refaits 3/3, bille gardée.
-RETARD_DEPART_ARRIERE_S = 0.2
+# Avant le 8 déc. : RETARD_DEPART_ARRIERE_S = 0.2. Valeur (retard_depart_arriere_s) dans reglages_robot.json depuis
+# le 8 déc., commune au robot et à la simulation.                                           (--table-avant-seule)
 # Contournement fluide fini sans revoir la ligne (2 déc., journal contournement_20261202_220117 : l'odométrie se
 # trompe de 0 à ~100 mm de côté, le S finissait parallèle à la ligne sans la voir ; décision de Mehdi) : la voiture
 # continue en biais de CROISEMENT_DEG jusqu'à CROISEMENT_MAX_MM de côté, puis RETROUVER. HYPOTHÈSES non mesurées :
@@ -192,7 +195,8 @@ CAP_SORTIE_MAX_DEG = 25.0
 # Valeur dans reglages_algorithmes.json (objet « suivi », clé arrivee_quatre_sondes) depuis le 8 déc., commune au robot et à la simulation.
 # Arrêt gardé après le recul de dépassement (3 déc., journaux contournement_20261203_044425, 044531, 044630 : faux
 # écho à ~23 cm à chaque fin de recul, le robot repartait en avant ; décision de Mehdi).
-VERROU_ARRET_APRES_RECUL = True
+# Avant le 8 déc. : VERROU_ARRET_APRES_RECUL = True. Valeur dans reglages_algorithmes.json (objet « arret ») depuis le 8 déc., commune au robot et à la simulation.
+#                                                                                         (--sans-verrou-arret)
 # Seuil du maintien de vitesse en virage abaissé de 19 à 12 mm (3 déc., journal ligne_20261203_055358 : entrée de
 # virage à ~15 mm, maintien jamais déclenché, vitesse en yo-yo et bille tombée ; décision de Mehdi). N'agit que si
 # suivi:maintien_virage_s > 0. HYPOTHÈSE non mesurée : pas de freinage en ligne droite (écart sous ~8 mm).
@@ -342,10 +346,10 @@ def lire_arguments(argv=None):
                          "la reprise de la ligne (défaut : aucune, fin au trait de fin comme le mode ligne)")
     ap.add_argument("--reglage", action="append", default=[], metavar="module:cle=valeur",
                     help="réglage d'essai (répétable)")
-    ap.add_argument("--filtre", choices=FILTRES, default=FILTRE_ROBOT,
-                    help="filtre de l'ultrason (défaut %s ; mediane_kalman = celui de la simulation)" % FILTRE_ROBOT)
-    ap.add_argument("--tau", type=float, default=TAU_ROBOT_S,
-                    help="retard du moteur pour l'odométrie (s ; défaut %.2f)" % TAU_ROBOT_S)
+    ap.add_argument("--filtre", choices=FILTRES,
+                    help="filtre de l'ultrason (défaut : filtre_ultrason de reglages_robot.json)")
+    ap.add_argument("--tau", type=float,
+                    help="retard du moteur pour l'odométrie (s ; défaut : constante_temps_moteur_s de reglages_robot.json)")
     ap.add_argument("--table-avant-seule", action="store_true",
                     help="marche arrière calculée avec la table de la marche avant, sans retard au départ (avant le 2 déc.)")
     ap.add_argument("--sans-retour-recalcule", action="store_true",
@@ -459,9 +463,9 @@ def lire_arguments(argv=None):
     ap.add_argument("--cote", choices=("droite", "gauche", "virage"), default=COTE_CONTOURNEMENT,
                     help="côté du contournement (défaut %s ; virage = intérieur du virage selon le braquage moyen, "
                          "avant le 3 déc. au soir)" % COTE_CONTOURNEMENT)
-    ap.add_argument("--vitesse-recul", type=float, default=VITESSE_RECUL_MM_S, metavar="MM_S",
-                    help="vitesse du recul en suivant la ligne (défaut %.0f ; 60 = avant le 3 déc. au soir)"
-                         % VITESSE_RECUL_MM_S)
+    ap.add_argument("--vitesse-recul", type=float, metavar="MM_S",
+                    help="vitesse du recul en suivant la ligne (défaut : recul.vitesse_recul_ligne_mm_s de "
+                         "reglages_algorithmes.json ; 60 = avant le 3 déc. au soir)")
     ap.add_argument("--sans-cap-depart", action="store_true",
                     help="contournement court : S de sortie symétrique, cap de départ ignoré (avant le 3 déc. au soir)")
     ap.add_argument("--sans-reprise-retour", action="store_true",
@@ -515,9 +519,10 @@ def reglages_essai(args):
                 essai[cle] = valeur
     if args.vitesse_max is not None:
         essai["suivi:vitesse_max_mm_s"] = args.vitesse_max
-    if args.vitesse_recul <= 0.0:
-        raise SystemExit("--vitesse-recul doit être > 0 mm/s")
-    essai.setdefault("recul:vitesse_recul_ligne_mm_s", args.vitesse_recul)   # --reglage garde la priorité
+    if args.vitesse_recul is not None:
+        if args.vitesse_recul <= 0.0:
+            raise SystemExit("--vitesse-recul doit être > 0 mm/s")
+        essai.setdefault("recul:vitesse_recul_ligne_mm_s", args.vitesse_recul)   # --reglage garde la priorité
     if args.marge_laterale is not None:
         if args.marge_laterale < 0.0:
             raise SystemExit("--marge-laterale doit être >= 0 mm")
@@ -526,9 +531,11 @@ def reglages_essai(args):
 
 
 def controleur_robot(args):
-    """Contrôleur du robot : réglages validés, filtre, retard du moteur et marche arrière du robot (options comprises)."""
-    arriere = (None, None) if args.table_avant_seule else (TABLE_ARRIERE_ROBOT, RETARD_DEPART_ARRIERE_S)
-    c = creer_controleur(args.mode, args.d_arret, args.d_recul, reglages_essai(args), args.filtre, args.tau, *arriere)
+    """Contrôleur du robot : valeurs des JSON communs, réglages du contournement du robot et options d'essai."""
+    c = creer_controleur(args.mode, args.d_arret, args.d_recul, reglages_essai(args), args.filtre, args.tau)
+    if args.table_avant_seule:          # marche arrière de reglages_robot.json retirée (avant le 2 déc.)
+        c.robot.table_vitesse_arriere_mm_s = []
+        c.robot.retard_depart_arriere_s = 0.0
     # Suivi : valeurs de reglages_algorithmes.json (communes avec la simulation) ; les options ne servent qu'aux essais.
     if args.sans_cap_quatre_sondes:
         c.suivi.cap_sur_quatre_sondes = False
@@ -536,7 +543,8 @@ def controleur_robot(args):
         c.suivi.arrivee_pas_toleres = args.arrivee_pas
     if args.sans_arrivee_quatre:
         c.suivi.arrivee_quatre_sondes = False
-    c.arret.verrou_apres_recul = VERROU_ARRET_APRES_RECUL and not args.sans_verrou_arret
+    if args.sans_verrou_arret:
+        c.arret.verrou_apres_recul = False
     c.contournement.cote_interieur_virage = args.cote == "virage"
     if args.cote != "virage":
         c.contournement.cote_par_defaut = 1 if args.cote == "droite" else -1

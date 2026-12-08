@@ -18,7 +18,7 @@ enum Reaction { AUCUNE, RATTRAPER, ARRETER, FIN_LIGNE }
 @export var pause_s: float           # arret avant et apres la marche arriere (bille : pas d'aller-retour brusque)
 @export var vitesse_mm_s: float      # (= ancienne commande 15 a 4 mm/s par commande) vitesse de recul, en valeur absolue
 @export var distance_max_mm: float   # recul maximal par tentative
-@export var glissement_max_mm: float # roue libre maximale du moteur apres l ordre d arret (mm) : plafonne la vitesse de recul a glissement_max_mm / constante de temps du moteur (HYPOTHESE : 9 mm = 35 mm/s a 0,26 s ; sans plafond la voiture depasse la ligne revue)
+@export var glissement_max_mm: float # roue libre maximale du moteur apres l ordre d arret (mm) : plafonne la vitesse de recul a glissement_max_mm / constante de temps du moteur (HYPOTHESE ; avant le 8 dec. 9 mm a 0,26 s, depuis 60 mm a 0,08 s, valeurs du robot ; sans plafond la voiture depasse la ligne revue)
 ## Tentatives sans retrouver la ligne durablement. Etape 10 (14 nov., #75, retenu par l'equipe) : avec
 ## garder_cote = true et 4 tentatives (HYPOTHESE : plus petite valeur qui passe), la graine 47515 des pistes libres
 ## passe (epingles de rayon 125 a 140 mm, sous le rayon minimal de la voiture, 138 mm) ; garder_cote seul ou 5 tentatives seules : BLOQUE. Change aussi le modele ideal.
@@ -34,6 +34,10 @@ enum Reaction { AUCUNE, RATTRAPER, ARRETER, FIN_LIGNE }
 ## prise de ce cote, ramenait la voiture au point de la 1re (boucle, puis BLOQUE). Comportement d'avant :
 ## essai par --reglage=rattrapage:garder_cote=false --reglage=rattrapage:tentatives_max=3.
 @export var garder_cote: bool
+## Ajout du robot (boucle.py, 3 dec. ; dans la simulation depuis le 8 dec.) : la pause avant la marche arriere compte
+## une fois la voiture arretee, comme celle de fin. False : depuis le debut de la manoeuvre, donc pendant le freinage, et
+## la marche arriere part des l arret (essais ligne_20261203_011822 et 012042 du robot : bille tombee).
+@export var pause_a_l_arret: bool
 
 var termine := false                 # ligne revue et voiture arretee : le suivi peut reprendre
 
@@ -44,6 +48,7 @@ var _cote := 1                       # cote ou la ligne a ete vue en dernier (1 
 var _recule := false
 var _fini := false                   # ligne revue : arret avant de repartir en avant
 var _t_fin := 0.0
+var _t_arret := 0.0                  # temps passe arrete avant la marche arriere (pause_a_l_arret)
 # Surveillance de la ligne pendant le suivi
 var _ligne_suivie := false           # la ligne a ete vue depuis le dernier passage en suivi
 var _t_ligne_vue := 0.0
@@ -99,14 +104,17 @@ func demarrer(cote_ligne: int) -> void:
 	_cote = cote_ligne
 	_recule = false
 	_fini = false
+	_t_arret = 0.0
 	termine = false
 
 ## v_mm_s : vitesse de consigne actuelle (mm/s) ; t_etat : temps depuis le debut de la manoeuvre.
 ## Retourne Vector2(angle servo, vitesse cible). Regarder `termine` ensuite.
 func calculer(sondes: Array, somme: float, n: int, v_mm_s: float, t_etat: float, dt: float) -> Vector2:
 	if not _recule:
-		# 1) arret complet, roues braquees du cote oppose, pendant au moins pause_s
-		if absf(v_mm_s) < 2.0 and t_etat >= pause_s:
+		# 1) arret complet, roues braquees du cote oppose, pendant au moins pause_s (comptee a l arret si pause_a_l_arret)
+		_t_arret += 0.0 if absf(v_mm_s) >= 2.0 else dt
+		var pause: float = _t_arret if pause_a_l_arret else t_etat
+		if absf(v_mm_s) < 2.0 and pause >= pause_s:
 			_recule = true
 			_odo.reinitialiser()             # odo.parcours = distance reculee
 		return Vector2(90.0 - 45.0 * _cote, 0.0)

@@ -43,6 +43,7 @@ class Rattrapage:
         ## 3e tentative, prise de ce côté, ramenait la voiture au point de la 1re (boucle, puis BLOQUE). Comportement
         ## d'avant : essai par --reglage=rattrapage:garder_cote=false --reglage=rattrapage:tentatives_max=3.
         "garder_cote": bool,
+        "pause_a_l_arret": bool,      # AJOUT du 3 déc. (valeur : reglages_algorithmes.json depuis le 8 déc.)
     }
 
     def __init__(self, odo, suivi):
@@ -69,8 +70,7 @@ class Rattrapage:
         self._fini = False                   # ligne revue : arrêt avant de repartir en avant
         self._t_fin = 0.0
         self._t_arret = 0.0
-        # Robot seulement (boucle.py, 3 déc.) : la pause avant la marche arrière compte une fois arrêté. False = comme la
-        # simulation (rattrapage.gd), où elle compte depuis le début de la manœuvre (tests de rejeu).
+        # Pause avant la marche arrière comptée une fois arrêté (ajout du 3 déc.) ; valeur dans reglages_algorithmes.json.
         self.pause_a_l_arret = False
         # Robot seulement (conduire.py, 7 déc.) : rattrapage déclenché aussi quand la voiture a tourné ça (deg, odométrie)
         # sans revoir la ligne ; apres_s reste un filet de sécurité. 0 = temps seul, comme la simulation (rattrapage.gd).

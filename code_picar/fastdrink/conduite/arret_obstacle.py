@@ -15,6 +15,7 @@ class ArretObstacle:
         "recul_autorise": bool,        # recule si on s'est arrêté trop près (dépassement)
         "seuil_recul_mm": float,       # recule si on est plus près que cible - seuil (moitié de la tolérance)
         "vitesse_recul_mm_s": float,   # (= ancienne commande 10 à 4 mm/s par commande) vitesse de recul, en valeur absolue
+        "verrou_apres_recul": bool,    # après un recul de dépassement, l'arrêt reste acquis jusqu'à DECISION
     }
 
     def __init__(self, robot):
@@ -23,7 +24,7 @@ class ArretObstacle:
         self.seuil_recul_mm = 0.0
         self.vitesse_recul_mm_s = 0.0
 
-        # AJOUT du 3 déc. (robot seulement, activé par conduire.py ; inactif par défaut, simulation inchangée) : après
+        # AJOUT du 3 déc. (dans la simulation depuis le 8 déc., valeur : reglages_algorithmes.json, objet « arret ») : après
         # un recul de dépassement, l'arrêt reste acquis jusqu'à DECISION (pas de reprise sur l'hystérésis). Cause :
         # journaux contournement_20261203_044425, 044531, 044630 (faux écho à ~23 cm à chaque fin de recul).
         self.verrou_apres_recul = False

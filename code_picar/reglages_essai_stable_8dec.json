@@ -6,7 +6,8 @@
   "vitesse-max": 180,
   "vitesse-perdue": 120,
   "reglages": [
-    "robot:deceleration_freinage_mm_s2=110"
+    "robot:deceleration_freinage_mm_s2=110",
+    "robot:acceleration_montee_mm_s2=100"
   ],
 
   "_entree": "Braquage d'entrée de virage en deux temps. entree-deux-temps : durée du 1er temps (s, 0 = désactivé). entree-fraction : part du braquage au 1er temps (0,5 = bille la plus calme ; 0,65 : bille tombée le 8 déc.). entree-vitesse : vitesse pendant le 1er temps (mm/s, 0 = pas de freinage). entree-tot : true = déclenche dès s1 ou s3 sans s2. Désactivé le 8 déc. (journal 025634 : servo tenu à mi-braquage après la perte de la ligne, virage 1 pris trop tard) ; compensé par vitesse-max 180 (banc : écart au ruban 114 -> 66 mm, bille 0,38 contre 0,46 à 200 mm/s ; si la bille tombe : 170). HYPOTHÈSE à vérifier sur le robot.",

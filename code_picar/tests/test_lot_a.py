@@ -28,6 +28,9 @@ def test_filtre_ultrason_contre_trace(chemin):
     t = lire_trace(chemin)
     robot = ReglagesRobot()
     robot.appliquer_champs(t.entete["robot"])
+    if robot.filtre_ultrason == "final":
+        pytest.skip("filtre final : en_mouvement vient du controleur (absent des traces) ; verifie tour par tour "
+                    "par le rejeu complet (d_filtre_mm dans COLONNES_REELLES)")
     filtre = FiltreUltrason(robot)
     for cle, v in t.entete["reglages"]["ultrason"].items():
         setattr(filtre, cle, convertir(v, FiltreUltrason.REGLAGES[cle]))
@@ -37,12 +40,16 @@ def test_filtre_ultrason_contre_trace(chemin):
         assert proches(d, attendu), "%s tour %d : python %r, godot %r" % (t.nom, i, d, attendu)
 
 
-def test_filtre_ultrason_exact_sur_trace_realiste():
-    """Sans aucune tolérance (Kalman : mêmes opérations que le .gd dans le même ordre)."""
-    t = lire_trace([c for c in traces_reference() if "realiste_parcours_fourni" in c][0])
+@pytest.mark.parametrize("chemin", traces_reference(), ids=lambda c: c.split("traces")[-1][1:])
+def test_filtre_ultrason_exact_sur_trace(chemin):
+    """Sans aucune tolérance (mêmes opérations que le .gd dans le même ordre). Depuis le 8 déc., les traces
+    réalistes utilisent le filtre final (vérifié par le rejeu complet) : mediane_kalman n'est plus couvert par une
+    trace ; ce test porte sur les traces dont le filtre ne dépend pas du contrôleur (mediane3)."""
+    t = lire_trace(chemin)
     robot = ReglagesRobot()
     robot.appliquer_champs(t.entete["robot"])
-    assert robot.filtre_ultrason == "mediane_kalman"
+    if robot.filtre_ultrason == "final":
+        pytest.skip("filtre final : verifie par le rejeu complet")
     filtre = FiltreUltrason(robot)
     for cle, v in t.entete["reglages"]["ultrason"].items():
         setattr(filtre, cle, convertir(v, FiltreUltrason.REGLAGES[cle]))

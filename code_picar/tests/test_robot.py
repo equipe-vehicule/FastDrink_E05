@@ -194,7 +194,7 @@ def test_reglages_valides_du_robot_par_defaut():
     # reglages_algorithmes.json depuis le 8 déc. (200 et 1,2), communs au robot et à la simulation.
     assert (c.suivi.vitesse_max_mm_s, c.rattrapage.vitesse_mm_s, c.rattrapage.glissement_max_mm) == (200, 100, 60)
     assert (c.rattrapage.apres_s, c.reprise.vitesse_max_mm_s, c.suivi.maintien_virage_s) == (4.5, 60, 1.2)
-    assert c.robot.acceleration_montee_mm_s2 == 100
+    assert (c.robot.acceleration_montee_mm_s2, c.robot.deceleration_freinage_mm_s2) == (150, 250)   # JSON depuis le 8 déc.
     assert (c.robot.filtre_ultrason, c.robot.constante_temps_moteur_s) == ("final", 0.08)
     args = conduire.lire_arguments(["ligne", "--vitesse-max", "220", "--reglage", "rattrapage:vitesse_mm_s=60",
                                     "--tau", "0.26"])
@@ -207,7 +207,7 @@ def test_marche_arriere_mesuree_par_defaut_sur_le_robot():
     # table de marche arrière et retard au départ mesurés le 2 déc. (ESSAIS_ROBOT.md) ; --table-avant-seule les retire
     c = conduire.controleur_robot(conduire.lire_arguments(["recul-seul", "--d-recul", "150"]))
     r = c.robot
-    assert r.retard_depart_arriere_s == conduire.RETARD_DEPART_ARRIERE_S
+    assert r.retard_depart_arriere_s == 0.2                                    # reglages_robot.json depuis le 8 déc.
     assert r.vitesse_mm_s(-18) == pytest.approx(-50) and r.vitesse_mm_s(-30) == pytest.approx(-150)
     assert r.vitesse_mm_s(18) == pytest.approx(60.2, abs=0.5)                                # marche avant inchangée
     assert r.commande_pour_vitesse(-50) == pytest.approx(-18) and r.commande_pour_vitesse(60.2) == pytest.approx(18, abs=0.1)
@@ -219,8 +219,7 @@ def test_marche_arriere_mesuree_par_defaut_sur_le_robot():
 
 
 def test_retard_au_depart_a_reculons():
-    c = creer_controleur("recul-seul", tau_s=0.08, table_arriere=conduire.TABLE_ARRIERE_ROBOT,
-                         retard_depart_arriere_s=0.2)
+    c = creer_controleur("recul-seul", tau_s=0.08, retard_depart_arriere_s=0.2)   # table : reglages_robot.json
     o, dt = c.odo, 0.06
     vs = [o.estimer_vitesse(-50.0, dt) for _ in range(4)]
     assert vs[:3] == [0.0, 0.0, 0.0] and vs[3] < 0.0          # immobile 0,2 s (3 pas de 60 ms), recule au 4e pas
@@ -384,7 +383,7 @@ def test_retour_serre_rend_la_main_des_la_ligne_vue():
 def test_retour_recalcule_rend_la_main_des_la_ligne_vue():
     """Robot : avec le retour recalculé, le PID reprend dès que les sondes voient la ligne pendant le retour, même
     avant y3 - reprise_avant_fin_mm (3 déc., journal contournement_20261203_025041). Reprise douce à 120°/s."""
-    assert conduire.reglages_essai(conduire.lire_arguments(["contournement", "--contournement", "fluide"]))["reprise:braquage_max_deg_s"] == 120.0
+    assert conduire.controleur_robot(conduire.lire_arguments(["contournement", "--contournement", "fluide"])).reprise.braquage_max_deg_s == 120.0
     c = conduire.controleur_robot(conduire.lire_arguments(["contournement", "--contournement", "fluide", "--sans-retour-serre"]))
     f, odo = c.fluide, c.odo
     assert f.choisir(250.0, 1)

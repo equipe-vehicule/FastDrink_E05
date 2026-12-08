@@ -7,6 +7,7 @@
   "vitesse-perdue": 150,
   "reglages": [
     "robot:deceleration_freinage_mm_s2=110",
+    "robot:acceleration_montee_mm_s2=100",
     "suivi:vitesse_virage_mm_s=90"
   ],
 

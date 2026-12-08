@@ -107,7 +107,8 @@ class ReglagesRobot:
         "biais_ultrason_mm": "biais_ultrason_mm",
     }
     ## Champs physiques hors CLES_JSON (ReglagesRobot.appliquer de Godot).
-    CHAMPS_PHYSIQUES = ("table_vitesse_mm_s", "mm_s_par_cmd", "filtre_ultrason")
+    CHAMPS_PHYSIQUES = ("table_vitesse_mm_s", "mm_s_par_cmd", "filtre_ultrason", "table_vitesse_arriere_mm_s",
+                        "retard_depart_arriere_s")
 
     ## Réglages des algorithmes (@export du .gd ; valeurs : reglages_algorithmes.json, objet « robot »).
     REGLAGES = {
@@ -132,7 +133,7 @@ class ReglagesRobot:
         self.erreur_vitesse_odometrie = 0.0
         self.table_vitesse_mm_s = []      # [[commande, mm/s], ...] ; vide = modèle linéaire
         self.mm_s_par_cmd = 0.0           # modèle linéaire seulement (clé vitesse_mm_s_par_cmd)
-        # Robot seulement (code_picar/conduire.py ; jamais lus du JSON, la simulation garde les valeurs ci-dessous) :
+        # Clés facultatives de reglages_robot.json (ajouts du robot, communs depuis le 8 déc.) :
         self.table_vitesse_arriere_mm_s = []  # [[commande, mm/s], ...] en marche arrière ; vide = même table qu'en avant
         self.retard_depart_arriere_s = 0.0    # temps (s) avant que la voiture bouge en partant à reculons de l'arrêt
         self.filtre_ultrason = "mediane3"
@@ -158,6 +159,9 @@ class ReglagesRobot:
             self.mm_s_par_cmd = float(valeurs["vitesse_mm_s_par_cmd"])
         elif len(self.table_vitesse_mm_s) < 2:
             erreurs.append("ni table_vitesse_mm_s (2 points au moins) ni vitesse_mm_s_par_cmd")
+        self.table_vitesse_arriere_mm_s = [[float(p[0]), float(p[1])]
+                                           for p in valeurs.get("table_vitesse_arriere_mm_s", [])]
+        self.retard_depart_arriere_s = float(valeurs.get("retard_depart_arriere_s", 0.0))
         self.filtre_ultrason = str(valeurs.get("filtre_ultrason", "mediane3"))
         if erreurs:
             raise ErreurReglages("ReglagesRobot : " + " ; ".join(erreurs))
@@ -167,6 +171,8 @@ class ReglagesRobot:
         for champ in list(self.CLES_JSON) + ["mm_s_par_cmd"]:
             setattr(self, champ, float(champs[champ]))
         self.table_vitesse_mm_s = [[float(p[0]), float(p[1])] for p in champs["table_vitesse_mm_s"]]
+        self.table_vitesse_arriere_mm_s = [[float(p[0]), float(p[1])] for p in champs.get("table_vitesse_arriere_mm_s", [])]
+        self.retard_depart_arriere_s = float(champs.get("retard_depart_arriere_s", 0.0))   # traces d'avant le 8 déc. : 0
         self.filtre_ultrason = str(champs["filtre_ultrason"])
 
     def corriger_ultrason_cm(self, z_cm):

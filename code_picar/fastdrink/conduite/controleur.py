@@ -271,7 +271,7 @@ class Controleur:
         somme = ligne.x
         n = int(ligne.y)
         self.ultrason.avance_mm = self._avance_mm
-        # filtre "final" (robot seulement) : même test que essai_arret_ultrason.py --freinage
+        # filtre "final" (commun depuis le 8 déc.) : même test que essai_arret_ultrason.py --freinage
         self.ultrason.en_mouvement = self._v_mm_s != 0.0 or gd.absf(self.odo.v_estimee) > 1.0
         d_mm = self.ultrason.filtrer(distance_cm, dt, mesure_nouvelle)
         self.distance_filtree_mm = d_mm

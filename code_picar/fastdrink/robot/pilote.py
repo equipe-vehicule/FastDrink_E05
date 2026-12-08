@@ -1,7 +1,7 @@
 """Pilote du robot : moteurs, servo des roues avant, ultrason, sondes ; arrêt de sécurité.
 
 Le contrôleur rend déjà une COMMANDE moteur entière (-100..100), convertie depuis la vitesse par la table
-table_vitesse_mm_s de reglages_robot.json (marche arrière sur le robot : TABLE_ARRIERE_ROBOT de conduire.py) :
+table_vitesse_mm_s de reglages_robot.json (marche arrière : table_vitesse_arriere_mm_s du même fichier) :
 le pilote n'applique que le signe.
 
 API moteur : bibliothèque SunFounder `picar` (voir mesures/commun.py).

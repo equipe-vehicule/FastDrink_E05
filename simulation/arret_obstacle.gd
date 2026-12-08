@@ -11,9 +11,14 @@ const ARRET_TOLERANCE_MM := 1.0   # arret declenche a 1 mm de la cible
 @export var recul_autorise: bool  # recule si on s'est arrete trop pres (depassement)
 @export var seuil_recul_mm: float # recule si on est plus pres que cible - seuil (moitie de la tolerance)
 @export var vitesse_recul_mm_s: float # (= ancienne commande 10 a 4 mm/s par commande) vitesse de recul, en valeur absolue
+## Etape 4 du portage (8 dec.), repris du robot (code_picar/fastdrink/conduite/arret_obstacle.py, ajout du 3 dec.) :
+## apres un recul de depassement, l'arret reste acquis jusqu'a DECISION (pas de reprise sur l'hysteresis).
+## Cause : journaux contournement_20261203_044425, 044531, 044630 (faux echo a ~23 cm a chaque fin de recul).
+@export var verrou_apres_recul: bool
 
 var arrete := false
 var en_recul := false
+var _verrouille := false
 
 var _robot: ReglagesRobot
 
@@ -24,6 +29,7 @@ func _init(robot: ReglagesRobot) -> void:
 func relacher() -> void:
 	arrete = false
 	en_recul = false
+	_verrouille = false
 
 ## Vitesse permettant de s'arreter a d_voulue_mm de l'obstacle (au plus `cible`).
 ## Retourne une vitesse negative si l'on doit reculer (arret trop pres).
@@ -39,11 +45,12 @@ func limiter(d_mm: float, cible: float, d_voulue_mm: float, glissement_mm := 0.0
 		if restante >= 0.0:
 			en_recul = false
 			arrete = true
+			_verrouille = verrou_apres_recul
 		else:
 			return -vitesse_recul_mm_s
 	if restante <= ARRET_TOLERANCE_MM:
 		arrete = true
-	elif restante > hysteresis_mm:
+	elif restante > hysteresis_mm and not _verrouille:
 		arrete = false
 	if arrete:
 		return 0.0

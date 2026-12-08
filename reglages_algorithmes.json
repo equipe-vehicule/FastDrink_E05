@@ -31,8 +31,8 @@
 		"retour_perte_min_s": 1.0
 	},
 	"robot": {
-		"deceleration_freinage_mm_s2": 500.0,
-		"acceleration_montee_mm_s2": 240.0,
+		"deceleration_freinage_mm_s2": 250.0,
+		"acceleration_montee_mm_s2": 150.0,
 		"marge_freinage": 0.6,
 		"vitesse_approche_min_mm_s": 32.0
 	},
@@ -93,7 +93,8 @@
 		"recul_autorise": true,
 		"seuil_recul_mm": 15.0,
 		"vitesse_recul_mm_s": 40.0,
-		"hysteresis_mm": 15.0
+		"hysteresis_mm": 15.0,
+		"verrou_apres_recul": true
 	},
 	"contournement": {
 		"actif": true,
@@ -150,7 +151,7 @@
 		"vitesse_max_mm_s": 260.0
 	},
 	"recul": {
-		"vitesse_recul_ligne_mm_s": 60.0,
+		"vitesse_recul_ligne_mm_s": 90.0,
 		"point_virtuel_mm": 100.0,
 		"gain_recul": 1.5,
 		"ligne_perdue_recul_s": 0.3,
@@ -160,17 +161,18 @@
 	},
 	"rattrapage": {
 		"actif": true,
-		"apres_s": 0.6,
+		"apres_s": 4.5,
 		"pause_s": 0.3,
-		"vitesse_mm_s": 60.0,
-		"glissement_max_mm": 9.0,
+		"vitesse_mm_s": 100.0,
+		"glissement_max_mm": 60.0,
 		"distance_max_mm": 250.0,
 		"tentatives_max": 4,
 		"ligne_retrouvee_s": 1.0,
 		"arret_si_introuvable": true,
 		"fin_ligne_ecart_mm": 10.0,
 		"fin_ligne_vue_s": 0.5,
-		"garder_cote": true
+		"garder_cote": true,
+		"pause_a_l_arret": true
 	},
 	"retrouver": {
 		"apres_s": 9.0,
@@ -192,9 +194,9 @@
 		"angle_max_deg": 210.0
 	},
 	"reprise": {
-		"duree_s": 1.0,
-		"vitesse_max_mm_s": 100.0,
-		"braquage_max_deg_s": 60.0
+		"duree_s": 3.0,
+		"vitesse_max_mm_s": 60.0,
+		"braquage_max_deg_s": 120.0
 	},
 	"memoire": {
 		"rayon_chemin_mm": 40.0,

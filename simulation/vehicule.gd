@@ -26,6 +26,7 @@ var reglages_robot := ReglagesRobot.new()  # table de vitesse (commande -> mm/s)
 var angle_roues_max_deg := 0.0      # angle reel des roues pour un servo a 45 ou 135
 var vitesse_servo_deg_s := 0.0      # deg de servo par seconde (0 = instantane)
 var constante_temps_moteur := 0.0   # s, temps de reponse du moteur (0 = instantane)
+var _attente_depart_s := -1.0       # depart a reculons depuis l'arret : temps restant avant que la voiture bouge (< 0 = aucun)
 var bruit_ultrason_cm := 0.0        # ecart-type du bruit de l'ultrason (cm ; cle bruit_ultrason_mm en mm)
 var proba_aberrante_ultrason := 0.0 # probabilite qu'une mesure soit aberrante (ecart de signe aleatoire)
 var aberrante_min_cm := 0.0         # amplitude minimale de l'ecart aberrant (cm)
@@ -242,10 +243,22 @@ func _physics_process(dt: float) -> void:
 	if consigne_essai >= 0.0:
 		cible = consigne_essai
 	var v_prec := vitesse
+	# Depart a reculons depuis l'arret : la voiture ne bouge qu'apres ReglagesRobot.retard_depart_arriere_s (HYPOTHESE du
+	# robot, 3 dec. ; meme modele que Odometrie._temps_en_marche, pour que l'odometrie colle a la physique)
+	var dt_moteur := dt
+	var retard := reglages_robot.retard_depart_arriere_s
+	if retard <= 0.0 or cible >= 0.0:
+		_attente_depart_s = -1.0
+	elif _attente_depart_s >= 0.0 or absf(vitesse) * 1000.0 <= Odometrie.VITESSE_ARRET_MM_S:
+		if _attente_depart_s < 0.0:
+			_attente_depart_s = retard
+		var attente := minf(_attente_depart_s, dt)
+		_attente_depart_s -= attente
+		dt_moteur = dt - attente
 	if constante_temps_moteur <= 0.0:
-		vitesse = cible
+		vitesse = cible if dt_moteur > 0.0 else vitesse
 	else:
-		vitesse += (cible - vitesse) * (1.0 - exp(-dt / constante_temps_moteur))
+		vitesse += (cible - vitesse) * (1.0 - exp(-dt_moteur / constante_temps_moteur))
 	acceleration = (vitesse - v_prec) / dt
 	# Modele cinematique « bicyclette », reference = milieu de l'essieu arriere
 	var t := _pose

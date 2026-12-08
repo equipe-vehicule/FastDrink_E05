@@ -186,6 +186,7 @@ func calculer(sondes: Array, distance_cm: float, dt: float, mesure_nouvelle := t
 	var somme := ligne.x
 	var n := int(ligne.y)
 	ultrason.avance_mm = _avance_mm
+	ultrason.en_mouvement = _v_mm_s != 0.0 or absf(odo.v_estimee) > 1.0   # filtre "final" (comme controleur.py)
 	var d_mm := ultrason.filtrer(distance_cm, dt, mesure_nouvelle)
 	distance_filtree_mm = d_mm
 	_obstacle_a_portee = false

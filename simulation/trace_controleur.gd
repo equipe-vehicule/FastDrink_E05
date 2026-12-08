@@ -30,7 +30,8 @@ const COLONNES := ["t", "s", "n", "d_cm", "dt", "nouvelle", "vitesse", "angle", 
 		"d_filtre_mm", "braquage_moyen", "odo_x", "odo_y", "odo_cap", "odo_parcours", "glob_x", "glob_y", "glob_cap",
 		"servo_estime"]
 ## Champs de ReglagesRobot qui ne sont pas des @export (valeurs physiques, ReglagesRobot.appliquer()).
-const CHAMPS_ROBOT := ["table_vitesse_mm_s", "mm_s_par_cmd", "filtre_ultrason"]
+const CHAMPS_ROBOT := ["table_vitesse_mm_s", "mm_s_par_cmd", "filtre_ultrason", "table_vitesse_arriere_mm_s",
+		"retard_depart_arriere_s"]
 
 var _fichier: FileAccess
 

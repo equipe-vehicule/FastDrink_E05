@@ -1,0 +1,34 @@
+{
+  "_stable": "COPIE FIGÉE du réglage validé sur le robot le 8 déc. (commit 236e730, journaux 030807, 030859, 030952 : bille gardée 3/3, 31,2 à 32,0 s). Ne pas modifier. Utilisation : python3 conduire.py ligne --fichier reglages_essai_stable_8dec.json",
+  "_lire": "Réglages d'essai du suivi de ligne, lus par python3 conduire.py <mode>. Modifier avec : nano reglages_essai.json. Les options tapées en ligne de commande passent avant ce fichier ; --sans-fichier l'ignore. true = option activée, false ou null = valeur par défaut de conduire.py. Toutes les valeurs sont des HYPOTHÈSES (8 déc.).",
+
+  "_vitesses": "mm/s. vitesse-max : ligne droite. Vitesse de virage : suivi:vitesse_virage_mm_s dans reglages_algorithmes.json (60) ; ajouter \"suivi:vitesse_virage_mm_s=90\" dans reglages pour la changer (à 90 : sortie plus agitée, journal 023756). vitesse-perdue : aucune sonde ne voit la ligne. robot:deceleration_freinage_mm_s2 : freinage (mm/s², même valeur qu'aux essais du 8 déc.).",
+  "vitesse-max": 180,
+  "vitesse-perdue": 120,
+  "reglages": [
+    "robot:deceleration_freinage_mm_s2=110"
+  ],
+
+  "_entree": "Braquage d'entrée de virage en deux temps. entree-deux-temps : durée du 1er temps (s, 0 = désactivé). entree-fraction : part du braquage au 1er temps (0,5 = bille la plus calme ; 0,65 : bille tombée le 8 déc.). entree-vitesse : vitesse pendant le 1er temps (mm/s, 0 = pas de freinage). entree-tot : true = déclenche dès s1 ou s3 sans s2. Désactivé le 8 déc. (journal 025634 : servo tenu à mi-braquage après la perte de la ligne, virage 1 pris trop tard) ; compensé par vitesse-max 180 (banc : écart au ruban 114 -> 66 mm, bille 0,38 contre 0,46 à 200 mm/s ; si la bille tombe : 170). HYPOTHÈSE à vérifier sur le robot.",
+  "entree-deux-temps": 0,
+  "entree-fraction": 0.5,
+  "entree-vitesse": 90,
+  "entree-tot": false,
+
+  "_sortie": "Sortie de virage : pendant sortie-duree (s) après le retour de la ligne, contre-braquage limité à sortie-max degrés autour de 90 (0 = désactivé ; à 1 s et 25° : dépassement de la ligne plus grand, journal 023756).",
+  "sortie-duree": 0,
+  "sortie-max": 25,
+
+  "_servo": "Vitesse du servo (deg/s). servo-centre : ligne au centre. servo-bord : ligne au bord ou perdue. servo-budget : accélération latérale (mm/s², remplace servo-bord si > 0).",
+  "servo-centre": 60,
+  "servo-bord": 180,
+  "servo-budget": 250,
+
+  "_stanley": "Loi de Stanley (cap estimé par la vitesse de glissement de la ligne). stanley-k : gain sur l'écart (1/s, défaut 3). stanley-tau : filtre du cap estimé (s, défaut 0,2). 120 / 2 / 0,1 (avec vitesse-perdue) : choisis au banc en boucle fermée calé sur 014843 et 023756 (8 déc.) : -1,4 à -2 s, pas de dépassement en sortie. HYPOTHÈSES à vérifier sur le robot.",
+  "stanley-k": 2,
+  "stanley-tau": 0.1,
+
+  "_autres": "mise-en-forme : durée (s) des changements de vitesse en deux temps (0,515 = demi-période de la bille). garde-zigzag : vitesse (mm/s) quand la voiture oscille (0 = désactivée).",
+  "mise-en-forme": 0.515,
+  "garde-zigzag": 100
+}

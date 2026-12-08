@@ -626,3 +626,12 @@ def test_fichier_reglages_essai_du_depot_est_valide():
     assert c.sortie_duree_s == 0.0 and not c.entree_tot
     assert c.suivi.stanley_k_s == 2 and c.suivi.stanley_tau_cap_s == 0.1
     assert c.entree_deux_temps_s == 0.0 and args.vitesse_max == 180
+
+
+def test_reglage_stable_du_8_dec_est_valide():
+    """Copie figée du réglage validé sur le robot (8 déc.) : lisible et identique au commit 236e730."""
+    args = conduire.lire_arguments(["ligne", "--fichier", conduire.os.path.join(
+        conduire.os.path.dirname(conduire.__file__), "reglages_essai_stable_8dec.json")])
+    c = conduire.controleur_robot(args)
+    assert args.vitesse_max == 180 and c.entree_deux_temps_s == 0.0
+    assert c.suivi.stanley_k_s == 2 and c.suivi.stanley_tau_cap_s == 0.1

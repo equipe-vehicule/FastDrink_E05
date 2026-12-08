@@ -1633,3 +1633,24 @@ Correction (`SuiviLigne.cote_perte_verrouille`, `conduire.COTE_PERTE_VERROUILLE`
 une fois la ligne PERDUE, seule une sonde vraiment allumée la fait retrouver (pas une estimation par les valeurs
 brutes) et le côté choisi au moment de la perte est gardé jusque-là. Tests : `tests/test_cote_perte.py` (rejoue le
 scénario de 215800 : ancien 45 → 57 → 71 → 80 → 135, nouveau 45 tout du long).
+
+## Plan de course appris (8 déc., Hugo) — `--plan` et `--vitesse-perdue`
+
+But : sur la piste connue de l'évaluation, freiner juste avant les virages serrés au lieu de rouler partout à la
+vitesse qui passe dans les virages (idée des robots « qui apprennent la piste », Robotrace / LVBots).
+
+1. Tours de reconnaissance (réglage sûr, bille dedans), 2 ou 3 journaux depuis le même départ.
+2. `python3 analyse/apprendre_parcours.py journaux/ligne_A.csv journaux/ligne_B.csv -o plan.json` : liste les
+   virages serrés (perte de ligne), les courbes, l'obstacle et l'arrivée, repérés par la distance parcourue ; affiche
+   l'écart entre journaux (7 déc. : 33 et 41 mm sur trois essais).
+3. Course : `python3 conduire.py ligne --vitesse-max 350 --reglage suivi:vitesse_virage_mm_s=110 --plan plan.json`.
+   `--vitesse-max` devient la vitesse des lignes droites ; freinage (`--plan-freinage`, 250 mm/s²) jusqu'à
+   `--plan-virage` (180) avant un virage serré, `--plan-courbe` (230) dans les courbes, `--plan-obstacle` (150),
+   `--plan-arrivee` (230). Recalage de la distance à chaque perte de ligne attendue (fenêtre ±400 mm) et au départ du
+   contournement. Une perte imprévue : suivi normal.
+
+`--vitesse-perdue MM_S` (sans plan aussi) : vitesse quand la ligne est perdue, braquage à fond (tracé indépendant de
+la vitesse). Journaux du 7 déc. : ~3 s par virage serré à ~100 mm/s.
+
+Estimation (modèle simple sur les journaux du 7 déc., à vérifier) : piste à longue ligne droite (221950) -2 à -4 s ;
+piste tout en courbes (221458) presque rien avec le plan seul, l'essentiel vient de `--vitesse-perdue`.

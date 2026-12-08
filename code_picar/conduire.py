@@ -14,6 +14,7 @@ import os
 import sys
 
 from fastdrink.conduite.contournement_court import ContournementCourt
+from fastdrink.conduite.plan_course import PlanCourse
 from fastdrink.robot.boucle import ENTETES, FILTRES, MODES, boucle, creer_controleur
 from fastdrink.robot.pilote import ouvrir_pilote
 from fastdrink.robot.sondes import Etalonnage
@@ -231,6 +232,14 @@ ARRIVEE_SONDES_MIN = 3
 # SuiviLigne.cote_perte_verrouille). Journaux 215455 et 215800 : braquage qui changeait de côté en ligne perdue.
 # --cote-libre pour l'ancien comportement.
 COTE_PERTE_VERROUILLE = True
+# Plan de course appris (8 déc., Hugo ; fastdrink/conduite/plan_course.py, analyse/apprendre_parcours.py). Vitesses
+# déjà vues sur le robot avec la bille (journaux du 7 déc.) : 230 mm/s en ligne et dans les courbes douces ; freinage
+# en dessous des 300 mm/s² du freinage devant l'obstacle. HYPOTHÈSES à vérifier sur la piste de l'évaluation.
+PLAN_VITESSE_COURBE_MM_S = 230.0
+PLAN_VITESSE_VIRAGE_MM_S = 180.0
+PLAN_VITESSE_OBSTACLE_MM_S = 150.0
+PLAN_VITESSE_ARRIVEE_MM_S = 230.0
+PLAN_DECELERATION_MM_S2 = 250.0
 COMMANDE_ROUES_LEVEES = 30     # commande basse, comme VITESSE_DEFAUT de mesures/commun.py (choix de prudence)
 
 
@@ -293,6 +302,21 @@ def lire_arguments(argv=None):
     ap.add_argument("--cote-libre", action="store_true",
                     help="ligne perdue : côté de recherche recalculé à chaque pas et estimations brutes acceptées "
                          "(avant le 7 déc. au soir)")
+    ap.add_argument("--vitesse-perdue", type=float, default=0.0, metavar="MM_S",
+                    help="vitesse quand la ligne est perdue (braquage à fond ; 0 = vitesse de virage, comme avant)")
+    ap.add_argument("--plan", metavar="FICHIER",
+                    help="plan de course appris (analyse/apprendre_parcours.py) : freine avant les virages, "
+                         "--vitesse-max devient la vitesse des lignes droites")
+    ap.add_argument("--plan-courbe", type=float, default=PLAN_VITESSE_COURBE_MM_S, metavar="MM_S",
+                    help="plan : vitesse dans les courbes suivies sans perdre la ligne (défaut %(default)s)")
+    ap.add_argument("--plan-virage", type=float, default=PLAN_VITESSE_VIRAGE_MM_S, metavar="MM_S",
+                    help="plan : vitesse en arrivant dans un virage serré (défaut %(default)s)")
+    ap.add_argument("--plan-obstacle", type=float, default=PLAN_VITESSE_OBSTACLE_MM_S, metavar="MM_S",
+                    help="plan : vitesse en arrivant vers l'obstacle (défaut %(default)s)")
+    ap.add_argument("--plan-arrivee", type=float, default=PLAN_VITESSE_ARRIVEE_MM_S, metavar="MM_S",
+                    help="plan : vitesse sur la barre d'arrivée (défaut %(default)s)")
+    ap.add_argument("--plan-freinage", type=float, default=PLAN_DECELERATION_MM_S2, metavar="MM_S2",
+                    help="plan : décélération prévue avant chaque événement (défaut %(default)s)")
     ap.add_argument("--vitesse-ancienne", action="store_true",
                     help="vitesse du suivi selon l'écart à la ligne et maintien à 12 mm (avant le 7 déc.) au lieu de "
                          "la vitesse selon le braquage")
@@ -380,6 +404,14 @@ def controleur_robot(args):
         c.suivi.arrivee_sondes_min = ARRIVEE_SONDES_MIN
     if COTE_PERTE_VERROUILLE and not args.cote_libre:
         c.suivi.cote_perte_verrouille = True
+    if args.vitesse_perdue < 0.0:
+        raise SystemExit("--vitesse-perdue doit être >= 0")
+    c.suivi.vitesse_perdue_mm_s = args.vitesse_perdue
+    if args.plan:
+        c.plan = PlanCourse.charger(args.plan, vitesse_droite_mm_s=c.suivi.vitesse_max_mm_s,
+                                    vitesse_courbe_mm_s=args.plan_courbe, vitesse_virage_mm_s=args.plan_virage,
+                                    vitesse_obstacle_mm_s=args.plan_obstacle, vitesse_arrivee_mm_s=args.plan_arrivee,
+                                    deceleration_mm_s2=args.plan_freinage)
     if not args.sans_croisement:
         c.fluide.croisement_deg = CROISEMENT_DEG
         c.fluide.croisement_max_mm = CROISEMENT_MAX_MM

@@ -178,6 +178,10 @@ class SuiviLigne:
         ## Une fois la ligne PERDUE : seule une sonde vraiment allumée la fait retrouver (pas une estimation par les
         ## valeurs brutes) et le côté choisi au moment de la perte est gardé jusqu'à ce qu'on la revoie.
         self.cote_perte_verrouille = False
+        ## Robot seulement (8 déc., Hugo ; conduire.py --vitesse-perdue, 0 = vitesse_virage_mm_s comme avant). Ligne
+        ## perdue dans un virage serré : braquage à fond, donc le tracé ne dépend pas de la vitesse ; journaux
+        ## ligne_20261207_221458 à 221950 : ~3 s par virage serré à ~100 mm/s (5,5 à 6 s par course).
+        self.vitesse_perdue_mm_s = 0.0
         self._cote_recherche = 0
 
         ## Dernier écart non nul (mm) : sert à savoir de quel côté chercher la ligne quand on la perd.
@@ -293,7 +297,10 @@ class SuiviLigne:
         else:
             self._t_hors_virage += dt
         if self.maintien_virage_s > 0.0 and self._t_hors_virage < self.maintien_virage_s:
-            sortie = Vec2(sortie.x, gd.minf(sortie.y, self.vitesse_virage_mm_s))
+            plafond = self.vitesse_virage_mm_s
+            if self.ligne == SuiviLigne.Ligne.PERDUE and self.vitesse_perdue_mm_s > 0.0:
+                plafond = self.vitesse_perdue_mm_s
+            sortie = Vec2(sortie.x, gd.minf(sortie.y, plafond))
         self._derniere_sortie = sortie
         self._t_aligne = (self._t_aligne + dt
                           if self.ligne == SuiviLigne.Ligne.VUE and gd.absf(self._erreur) <= 19.0 else 0.0)
@@ -456,6 +463,8 @@ class SuiviLigne:
             cible = gd.lerpf(self.vitesse_max_mm_s, self.vitesse_virage_mm_s, ratio)
         else:
             # Ligne perdue : braquage maximal du dernier côté vu, vitesse réduite
+            if self.vitesse_perdue_mm_s > 0.0:
+                cible = self.vitesse_perdue_mm_s
             self.geler()
             self._ligne_visible_avant = False
             if self.cote_perte_brut:

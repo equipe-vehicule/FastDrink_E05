@@ -234,6 +234,11 @@ MISE_EN_FORME_VITESSE_S = 0.515
 # agir sur les corrections en sortie de virage). --entree-deux-temps 0 la désactive.
 ENTREE_DEUX_TEMPS_S = 0.515
 ENTREE_REARMEMENT_S = 1.0
+# Part du braquage au 1er temps (8 déc., accord de Mehdi). 0,5 annule exactement l'oscillation lancée (ZV). Plus grand :
+# la voiture braque plus tôt et sort moins loin, la bille garde une oscillation de |2 x part - 1| de celle d'un braquage
+# d'un coup. Modèle de bille rejoué à 0,65 : marge à l'entrée 0,21-0,30 (0,16-0,24 à 0,5 ; 0,44-0,47 sans les deux
+# temps). --entree-fraction pour l'essayer sur le robot.
+ENTREE_FRACTION = 0.5
 SUIVI_DOUX_KD = 0.04                 # moitié de reglages_algorithmes.json (0,08) : la dérivée amplifiait le bruit
 # Suivi réactif (7 déc., demande de Mehdi : le robot met du temps à se recentrer et ralentit à chaque correction).
 # Journaux contournement_20261207_185608 et 185714 (SUIVI) : angle à 90° pendant 68 % du suivi, correction seulement
@@ -274,6 +279,10 @@ CONFIRMATION_LIGNE_S = 0.3
 # vitesse vaut aussi pour la reprise. HYPOTHÈSE : 90 mm/s seulement tant qu'aucune sonde ne voit la ligne, puis
 # vitesse de virage (60). Bille non vérifiée. --vitesse-perdue 0 revient à vitesse_virage_mm_s.
 SUIVI_VITESSE_PERDUE_MM_S = 90.0
+# Freinage pendant le 1er temps du braquage d'entrée (8 déc., accord de Mehdi ; journaux 013813 et 013910 : la voiture
+# sort plus loin du virage). HYPOTHÈSE : même vitesse que la ligne perdue (celle du virage qui suit). --entree-vitesse 0
+# la désactive.
+ENTREE_VITESSE_MM_S = SUIVI_VITESSE_PERDUE_MM_S
 # Rattrapage selon l'angle tourné sans ligne (odométrie) au lieu du temps seul (7 déc., soir, accord de Mehdi) : la
 # durée d'une perte dépend de la vitesse, l'angle non (67 à 100° pour 4,2 à 6,2 s, mêmes journaux ; à 150 mm/s en
 # ligne droite, 6,2 s pour une limite de 6,5 s). HYPOTHÈSE : 140°, marge de 40° sur le plus grand angle observé.
@@ -360,6 +369,11 @@ def lire_arguments(argv=None):
     ap.add_argument("--entree-deux-temps", type=float, default=None,
                     help="durée (s) de la moitié du braquage à l'entrée d'un virage (défaut ENTREE_DEUX_TEMPS_S ; "
                          "0 = désactivée)")
+    ap.add_argument("--entree-fraction", type=float, default=None,
+                    help="part du braquage au 1er temps de l'entrée de virage (défaut ENTREE_FRACTION = 0,5)")
+    ap.add_argument("--entree-vitesse", type=float, default=None,
+                    help="vitesse (mm/s) pendant le 1er temps du braquage d'entrée (défaut ENTREE_VITESSE_MM_S ; "
+                         "0 = pas de freinage)")
     ap.add_argument("--servo-bord", type=float, default=None,
                     help="vitesse du servo (deg/s) quand la ligne est au bord ou perdue (défaut "
                          "SUIVI_SERVO_BORD_DEG_S ; 0 = même vitesse qu'au centre)")
@@ -512,6 +526,8 @@ def regler_suivi_doux(c, args):
     c.mise_en_forme_s = MISE_EN_FORME_VITESSE_S if args.mise_en_forme is None else args.mise_en_forme
     c.entree_deux_temps_s = ENTREE_DEUX_TEMPS_S if args.entree_deux_temps is None else args.entree_deux_temps
     c.entree_rearmement_s = ENTREE_REARMEMENT_S
+    c.entree_fraction = ENTREE_FRACTION if args.entree_fraction is None else args.entree_fraction
+    c.entree_vitesse_mm_s = ENTREE_VITESSE_MM_S if args.entree_vitesse is None else args.entree_vitesse
     if not any(r.startswith("suivi:kd=") for r in args.reglage):
         c.suivi.kd = SUIVI_DOUX_KD
 

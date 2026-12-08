@@ -522,3 +522,33 @@ def test_garde_zigzag_levee_apres_la_fenetre():
         actif = c._garde_zigzag(90.0, 0.06)                    # servo immobile : plus de changement de sens
         t += 0.06
     assert not actif
+
+
+def _vitesse_apres_entree(*args):
+    """Vitesse après rampe (mm/s) 0,4 s après l'arrivée de la ligne au bord, en roulant à 160 mm/s demandés."""
+    c = controleur(*args)
+    c._v_mm_s = c._v_rampe = 160.0
+    for _ in range(20):                          # 1,2 s de droite
+        c._ligne_au_bord = False
+        c._appliquer(90.0, 160.0, 0, 0, -1.0, 0.06)
+    for _ in range(7):
+        c._ligne_au_bord = True
+        c._appliquer(135.0, 160.0, 0, 0, -1.0, 0.06)
+    return c._v_rampe
+
+
+def test_entree_de_virage_freine_pendant_le_premier_temps():
+    """Pendant le 1er temps du braquage d'entrée, la vitesse visée tombe à ENTREE_VITESSE_MM_S (90) ;
+    --entree-vitesse 0 : pas de freinage."""
+    assert conduire.ENTREE_VITESSE_MM_S == conduire.SUIVI_VITESSE_PERDUE_MM_S
+    assert _vitesse_apres_entree() < 150.0
+    assert _vitesse_apres_entree("--entree-vitesse", "0") == pytest.approx(160.0)
+
+
+def test_entree_fraction_reglable():
+    """--entree-fraction 0.65 : 1er temps à 90 + 0,65 x 45 = 119,25 au lieu de 112,5."""
+    c = controleur("--entree-fraction", "0.65")
+    for _ in range(20):
+        _entree(c, False, 90.0)
+    assert _entree(c, True, 135.0) == pytest.approx(119.25)
+    assert controleur().entree_fraction == 0.5

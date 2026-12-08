@@ -1848,6 +1848,63 @@ python3 conduire.py ligne --vitesse-max 200 --reglage robot:deceleration_freinag
 - le robot élargit le virage ou perd la ligne plus longtemps ;
 - les noms des journaux.
 
+## Étape : freinage pendant le 1er temps du braquage d'entrée (8 déc.)
+
+**Constat** (Mehdi, journaux `013813` et `013910`, avec e22111d) : la bille est plus stable. Par contre, la voiture sort plus loin du virage et la sortie est trop lente.
+
+| | Avant les deux temps (012335, 012724, 012819) | Avec les deux temps |
+|---|---|---|
+| Ligne perdue par virage | 2,4 à 3,0 s | 3,4 à 4,2 s |
+| Temps du parcours | ≈ 32 s | ≈ 34,6 s |
+
+La ligne va de s3 à « perdue » en 0,24 s. Le servo reste pourtant à mi-braquage (111) pendant 0,5 s, à ≈ 160 mm/s. Le robot ne peut pas suivre un virage de R 120 mm (son rayon minimal est estimé à ≈ 210 mm). La perte de ligne ne peut donc qu'être réduite, pas évitée.
+
+**Ce qui change** (choix de Mehdi) : pendant le 1er temps, la vitesse visée est plafonnée à `ENTREE_VITESSE_MM_S`.
+
+- Valeur : la même que celle de la ligne perdue (90 mm/s). C'est une HYPOTHÈSE.
+- Désactivation : `--entree-vitesse 0`.
+- Tests : 944 réussis.
+
+**Rejeu sur le modèle de bille**, marge maximale dans les 2 s qui suivent chaque entrée (0 = centre, 1 = bord) :
+
+| Journal | Sans | Deux temps | Deux temps + freinage |
+|---|---|---|---|
+| 012335 | 0,47 / 0,49 | 0,24 / 0,50 | 0,24 / 0,46 |
+| 012724 | 0,45 / 0,32 | 0,21 / 0,34 | 0,16 / 0,33 |
+| 012819 | 0,45 / 0,39 | 0,19 / 0,24 | 0,20 / 0,22 |
+| 011433 | 0,44 / 0,51 | 0,26 / 0,37 | 0,20 / 0,37 |
+
+Hypothèse du rejeu : commande → vitesse approchée par les journaux (23 → 90 mm/s, 18 → 60 mm/s).
+
+**Limites** :
+
+- **La trajectoire n'est pas modélisée.** Avec une décélération de 110 mm/s², mise en forme en deux temps, la voiture ne roule que ≈ 7 mm de moins pendant le 1er temps (75 mm au lieu de 82 mm). Le gain attendu porte donc surtout sur la bille, peu sur l'écart en sortie.
+- **Piste suivante possible** : un 1er temps plus fort que la moitié. Rejeu à 65 % : marges à l'entrée de 0,21 à 0,30, au lieu de 0,16 à 0,24 à 50 % et 0,44 à 0,47 sans les deux temps. La voiture braquerait plus tôt.
+
+**Essai à faire** (vérifier d'abord `git log -1 --oneline` sur le Pi) :
+
+```
+python3 conduire.py ligne --vitesse-max 200 --reglage robot:deceleration_freinage_mm_s2=110
+```
+
+**Comparaisons** (même commande, avec en plus) :
+
+- `--entree-vitesse 0` : deux temps sans freinage ;
+- `--entree-fraction 0.65` : 1er temps à 65 % du braquage, avec freinage.
+
+**Réglage de la fraction** : `--entree-fraction` (défaut `ENTREE_FRACTION = 0.5`, dans `conduire.py`).
+
+- 0,5 annule exactement l'oscillation de la bille.
+- 0,65 la laisse à 30 % de celle d'un braquage d'un coup, mais la voiture braque plus tôt.
+- Tests : 945 réussis.
+
+**À rapporter** :
+
+- la bille tombe ou non ;
+- la voiture sort aussi loin ou non ;
+- le temps total ;
+- les noms des journaux.
+
 ## Quoi rapporter après chaque essai
 
 - La commande exacte, la ligne « Fin : … » (ou le message d'erreur) et le fichier `journaux/<mode>_<date>.csv`.

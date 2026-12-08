@@ -164,6 +164,13 @@ class Controleur:
         # inchangé). Valeurs : voir conduire.py.
         self.entree_deux_temps_s = 0.0
         self.entree_rearmement_s = 1.0
+        self.entree_fraction = 0.5           # part du braquage au 1er temps (0,5 = ZV exact ; plus = braque plus tôt)
+        # Robot seulement (8 déc., accord de Mehdi ; 0 = désactivé) : vitesse cible plafonnée à entree_vitesse_mm_s
+        # pendant le 1er temps du braquage d'entrée. Journaux 013813 et 013910 (deux temps seuls) : bille plus stable,
+        # mais ligne perdue 3,4 à 4,2 s par virage au lieu de 2,4 à 3,0 s (servo à mi-braquage 0,5 s à ~160 mm/s, la
+        # voiture sort plus loin). Freiner dès l'entrée : moins de chemin pendant le 1er temps et poussée latérale v²/R
+        # plus faible au braquage complet. Valeur : voir conduire.py.
+        self.entree_vitesse_mm_s = 0.0
         self._t_entree = 0.0
         self._entree_debut = -1.0            # instant du début du braquage en deux temps (< 0 : aucun)
         self._t_sans_bord = 0.0              # durée en SUIVI sans ligne au bord
@@ -312,6 +319,8 @@ class Controleur:
         else:
             if self.entree_deux_temps_s > 0.0:
                 angle = self._entree_en_deux_temps(angle, en_suivi, dt)
+                if self.entree_vitesse_mm_s > 0.0 and self._entree_debut >= 0.0:
+                    cible = gd.minf(cible, self.entree_vitesse_mm_s)
             if en_suivi and self.braquage_max_suivi_deg_s > 0.0:
                 angle = self.reprise.limiter_angle(angle, dt, self.vitesse_servo_suivi())
         self.reprise.memoriser_angle(angle)
@@ -422,7 +431,7 @@ class Controleur:
                 return angle
             self._entree_debut = self._t_entree       # entrée de virage après une droite
             self._t_sans_bord = 0.0
-        moitie = 90.0 + 0.5 * (angle - 90.0)
+        moitie = 90.0 + self.entree_fraction * (angle - 90.0)
         prec = self.reprise._angle_prec
         if (prec - 90.0) * (angle - 90.0) > 0.0 and gd.absf(prec - 90.0) > gd.absf(moitie - 90.0):
             return gd.minf(prec, angle) if angle > 90.0 else gd.maxf(prec, angle)   # pas de retour en arrière

@@ -625,3 +625,4 @@ def test_fichier_reglages_essai_du_depot_est_valide():
     c = conduire.controleur_robot(args)
     assert c.sortie_duree_s == 0.0 and not c.entree_tot
     assert c.suivi.stanley_k_s == 2 and c.suivi.stanley_tau_cap_s == 0.1
+    assert c.entree_deux_temps_s == 0.0 and args.vitesse_max == 180

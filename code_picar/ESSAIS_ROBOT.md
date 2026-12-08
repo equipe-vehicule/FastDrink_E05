@@ -1991,6 +1991,29 @@ Avec `stanley-tau` plus court, le cap par rapport à la ligne est estimé plus t
 - Rapporter : le temps, si la bille est tombée, la durée de la perte au 1er virage, et s'il y a un aller-retour jusqu'à s0 en sortie.
 - Retour en arrière : remettre `vitesse-perdue` à 90 et supprimer `stanley-k` et `stanley-tau` dans le fichier.
 
+## Étape : entrée de virage sans deux temps, vitesse max 180 (8 déc.)
+
+**Constat (journal 025634, réglages b27aa20).** Temps meilleur, bille gardée, mais le virage 1 est pris trop tard : la ligne passe de s3 à s4 puis est perdue en 0,24 s à environ 190 mm/s ; l'entrée en deux temps garde le servo à mi-braquage (111) environ 0,4 s après la perte ; plein braquage seulement à 8,27 s.
+
+**Limite physique.** Rayon de braquage minimal mesuré 210 mm, virage de 120 mm (minimum du guide) : même avec un servo instantané, la barre de sondes s'écarte d'au moins 48 mm du ruban au banc. Une petite sortie au virage est inévitable.
+
+**Banc en boucle fermée** (calé sur 014843 et 023756 ; reproduit 025634 : perte à 7,77 s contre 7,72 s). Écart = distance maximale de la barre de sondes au centre du ruban. Bille = pire position rejouée par le modèle des journaux (1 = chute). Étalonnage sur les journaux du 8 déc. : bille tombée de 0,45 à 0,49, gardée de 0,29 à 0,44 ; le banc donne 0,39 pour le réglage b27aa20 contre 0,40 sur le robot. Seuil retenu au banc : 0,40 (HYPOTHÈSE).
+
+| Variante (6 graines) | Temps banc | Écart | Bille (max) |
+|---|---|---|---|
+| b27aa20 | 29,8 s | 114 mm | 0,39 |
+| Fin du 1er temps dès la perte (code) | 29,3 s | 103 mm | 0,32 |
+| Freinage fort à l'entrée (code) | 29,8 s | 88 mm | 0,58 |
+| Sans deux temps, 200 mm/s (bille tombée sur le robot) | 29,5 s | 74 mm | 0,46 |
+| **Sans deux temps, 180 mm/s** | **31,9 s** | **66 mm** | **0,38** |
+| Sans deux temps, 170 mm/s | 33,4 s | 62 mm | 0,36 |
+
+**Réglage appliqué** (`reglages_essai.json`) : `entree-deux-temps` 0, `vitesse-max` 180. Aucun changement de code.
+
+**Attendu sur le robot** : virage pris plus tôt (écart presque divisé par deux), environ 2 s de plus, bille gardée. HYPOTHÈSES du banc. Si la bille tombe : `vitesse-max` 170.
+
+**À faire sur le Pi** : `git pull`, puis `git log -1 --oneline`, puis 3 passages de `python3 conduire.py ligne`.
+
 ## Quoi rapporter après chaque essai
 
 - La commande exacte, la ligne « Fin : … » (ou le message d'erreur) et le fichier `journaux/<mode>_<date>.csv`.

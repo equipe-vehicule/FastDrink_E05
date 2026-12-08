@@ -121,8 +121,10 @@ class Controleur:
         # portage-python-revues, braquage_max_suivi_selon_vitesse) : vitesse de lacet de la voiture = v · tan(roues) /
         # empattement, donc un braquage qui tourne à w (rad/s) donne à la cuvette, essieu_cuvette_mm devant l'essieu, une
         # accélération latérale ~ v · w · essieu_cuvette / empattement ; limite = budget / ce rapport, jamais sous
-        # braquage_max_suivi_deg_s. Quand il est actif, il remplace braquage_max_bord_deg_s (180°/s faisait osciller la
-        # bille au 1er braquage d'un virage, essais de Mehdi du 7 déc.). Valeur : voir conduire.py.
+        # braquage_max_suivi_deg_s. Il ne fait que RÉDUIRE la vitesse du servo : min(60°/s au centre ou 180°/s au bord,
+        # budget). Version du 7 déc. qui le laissait remplacer la vitesse du centre : à basse vitesse, servo à 180°/s
+        # au centre, oscillations de ±30° à ~1,5 Hz en sortie de virage et bille tombée (journaux de Mehdi
+        # ligne_20261208_011331 et 011433 : 41 et 21 pas de 9° ou plus, contre 3 à 7 avant). Valeur : voir conduire.py.
         self.acceleration_lacet_max_mm_s2 = 0.0
         self.essieu_cuvette_mm = 137.0       # picar.glb, nœud Plaquette (centre de la cuvette devant l'essieu arrière)
         # Robot seulement (7 déc., nuit, accord de Mehdi ; 0 = désactivé) : garde anti-zigzag. Un changement de sens du
@@ -293,12 +295,7 @@ class Controleur:
             cible = self.reprise.limiter_vitesse(cible)
             angle = self.reprise.limiter_angle(angle, dt)
         elif self._etat == Etat.SUIVI and self.braquage_max_suivi_deg_s > 0.0:
-            v_servo = self.braquage_max_suivi_deg_s
-            if self.acceleration_lacet_max_mm_s2 > 0.0:
-                v_servo = self.braquage_max_suivi_selon_vitesse()
-            elif self.braquage_max_bord_deg_s > 0.0 and self._ligne_au_bord:
-                v_servo = self.braquage_max_bord_deg_s
-            angle = self.reprise.limiter_angle(angle, dt, v_servo)
+            angle = self.reprise.limiter_angle(angle, dt, self.vitesse_servo_suivi())
         self.reprise.memoriser_angle(angle)
         if self.garde_vitesse_mm_s > 0.0 and self._garde_zigzag(angle, dt):
             cible = gd.minf(cible, self.garde_vitesse_mm_s)
@@ -326,6 +323,16 @@ class Controleur:
             self._braquage_moyen = gd.lerpf(self._braquage_moyen, angle_servo - 90.0,
                                             gd.minf(1.0, dt / self.LISSAGE_BRAQUAGE_S))
         return (int(gd.roundf(cmd)), angle_servo)
+
+    def vitesse_servo_suivi(self):
+        """Vitesse maximale du servo en SUIVI (deg/s) : 60 au centre, 180 ligne au bord ; le budget ne fait que la
+        réduire (voir acceleration_lacet_max_mm_s2)."""
+        v_servo = self.braquage_max_suivi_deg_s
+        if self.braquage_max_bord_deg_s > 0.0 and self._ligne_au_bord:
+            v_servo = self.braquage_max_bord_deg_s
+        if self.acceleration_lacet_max_mm_s2 > 0.0:
+            v_servo = gd.minf(v_servo, self.braquage_max_suivi_selon_vitesse())
+        return v_servo
 
     def braquage_max_suivi_selon_vitesse(self):
         """Vitesse maximale du servo (deg/s) qui garde l'accélération latérale de la cuvette sous

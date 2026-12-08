@@ -1788,6 +1788,24 @@ python3 conduire.py ligne --vitesse-max 230 --reglage robot:deceleration_freinag
 Rapporter : arrivée reconnue (combien sur combien), bille à l'entrée des virages, zigzag en sortie, temps, journaux.
 Si la voiture sort des virages (servo trop lent à 230), essayer `--servo-budget 400`.
 
+## Correction : le servo selon la vitesse ne fait plus que ralentir (8 déc.)
+
+**Constat** (journaux `ligne_20261208_011331` et `011433`, 200 mm/s, version 69ff583) : bille tombée au 2ᵉ virage du premier essai, fortes oscillations en sortie de virage. Le servo fait des allers-retours de ±20 à ±30° à 11° par pas (≈ 180°/s), période ≈ 0,6-0,7 s (≈ 1,5 Hz, proche de la fréquence propre de la bille ≈ 1,2 Hz de la simulation). Pas du servo de 9° ou plus (ligne vue, hors butée) : 41 et 21, contre 3 à 7 dans les journaux d'avant à 200 mm/s.
+
+**Cause** : à basse vitesse (sortie de virage), la loi du budget (250 mm/s²) donnait ~180°/s et **remplaçait** la limite de 60°/s au centre.
+
+**Correction** : `vitesse_servo_suivi()` (controleur.py) : 60°/s au centre, 180°/s ligne au bord, puis le budget ne peut que **réduire** cette valeur (≈ 97°/s au bord à 200 mm/s). Arrivée sur 4 sondes et garde anti-zigzag inchangées. Test : `test_budget_du_servo_ne_fait_que_ralentir`.
+
+**Essai** (vérifier `git log -1 --oneline` sur le Pi) :
+
+```
+python3 conduire.py ligne --vitesse-max 200 --reglage robot:deceleration_freinage_mm_s2=110
+```
+
+Comparaison : même commande avec `--servo-budget 0` (comportement d'avant 69ff583 pour le servo). Rapporter : chute de la bille, oscillations en sortie de virage, temps, arrivée détectée.
+
+**À regarder ensuite** : à l'entrée de chaque virage, la ligne est perdue 2 à 2,5 s braquée en butée (même journaux) ; à comparer avec les journaux d'avant 69ff583.
+
 ## Quoi rapporter après chaque essai
 
 - La commande exacte, la ligne « Fin : … » (ou le message d'erreur) et le fichier `journaux/<mode>_<date>.csv`.

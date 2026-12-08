@@ -426,6 +426,24 @@ def test_vitesse_du_servo_selon_la_vitesse_de_la_voiture():
     assert controleur("--servo-budget", "0").acceleration_lacet_max_mm_s2 == 0.0
 
 
+def test_budget_du_servo_ne_fait_que_ralentir():
+    """Journaux du 8 déc. (011331, 011433) : le budget montait le servo à 180°/s au centre à basse vitesse
+    (oscillations en sortie de virage). Il doit seulement réduire : centre <= 60, bord <= 180 et ~97 à 200 mm/s."""
+    c = controleur()
+    for v in (20.0, 110.0, 200.0, 600.0):
+        c.odo.v_estimee = v
+        c._ligne_au_bord = False
+        assert c.vitesse_servo_suivi() <= conduire.SUIVI_DOUX_SERVO_DEG_S + 1e-9
+        c._ligne_au_bord = True
+        assert c.vitesse_servo_suivi() == pytest.approx(
+            min(conduire.SUIVI_SERVO_BORD_DEG_S, c.braquage_max_suivi_selon_vitesse()))
+    c.odo.v_estimee = 200.0
+    assert c.vitesse_servo_suivi() == pytest.approx(97.0, abs=2.0)
+    c.odo.v_estimee = 20.0
+    c._ligne_au_bord = False
+    assert c.vitesse_servo_suivi() == pytest.approx(conduire.SUIVI_DOUX_SERVO_DEG_S)
+
+
 def _servo_en_zigzag(c, amplitude, demi_periode_s, duree_s, dt=0.06):
     """Envoie au garde un servo en triangle autour de 90 ; rend vrai si le plafond s'est déclenché."""
     t, declenche = 0.0, False

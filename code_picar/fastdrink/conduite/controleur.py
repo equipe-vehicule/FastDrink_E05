@@ -116,6 +116,31 @@ class Controleur:
         # à 60°/s, la ligne est perdue avec le servo à 112° ; le braquage à fond (135°) arrive 0,36 s plus tard.
         self.braquage_max_bord_deg_s = 0.0
         self._ligne_au_bord = False
+        # Robot seulement (7 déc., nuit, accord de Mehdi ; 0 = désactivé, comme la simulation) : vitesse du servo selon la
+        # vitesse de la voiture, budget d'accélération latérale de la cuvette (mm/s²). Loi des collègues (branche
+        # portage-python-revues, braquage_max_suivi_selon_vitesse) : vitesse de lacet de la voiture = v · tan(roues) /
+        # empattement, donc un braquage qui tourne à w (rad/s) donne à la cuvette, essieu_cuvette_mm devant l'essieu, une
+        # accélération latérale ~ v · w · essieu_cuvette / empattement ; limite = budget / ce rapport, jamais sous
+        # braquage_max_suivi_deg_s. Quand il est actif, il remplace braquage_max_bord_deg_s (180°/s faisait osciller la
+        # bille au 1er braquage d'un virage, essais de Mehdi du 7 déc.). Valeur : voir conduire.py.
+        self.acceleration_lacet_max_mm_s2 = 0.0
+        self.essieu_cuvette_mm = 137.0       # picar.glb, nœud Plaquette (centre de la cuvette devant l'essieu arrière)
+        # Robot seulement (7 déc., nuit, accord de Mehdi ; 0 = désactivé) : garde anti-zigzag. Un changement de sens du
+        # servo envoyé compte quand l'aller a fait au moins garde_servo_deg en moins de garde_demi_periode_s ;
+        # garde_changements changements en moins de garde_fenetre_s -> vitesse cible plafonnée à garde_vitesse_mm_s
+        # pendant garde_fenetre_s. Règle et valeurs des collègues (branche portage-python-revues, journal
+        # ligne_20261207_220330 à 210 mm/s : allers-retours de 28 à 42° en 0,3 à 0,4 s, bille en résonance). HYPOTHÈSES.
+        self.garde_vitesse_mm_s = 0.0
+        self.garde_servo_deg = 25.0
+        self.garde_demi_periode_s = 0.6
+        self.garde_changements = 2
+        self.garde_fenetre_s = 1.5
+        self._garde_t = 0.0
+        self._garde_ref = None               # (t, angle) du servo au dernier pas dans le sens courant
+        self._garde_ext = None               # (t, angle) du dernier changement de sens
+        self._garde_sens = 0
+        self._garde_changements = []         # instants des changements comptés
+        self._garde_fin = -1.0               # fin du plafond de vitesse
         # Robot seulement (7 déc., soir, accord de Mehdi ; 0 = désactivé, comme la simulation) : mise en forme des
         # changements de vitesse en SUIVI (« input shaping » ZV) : la vitesse envoyée est la moyenne de la vitesse après
         # rampe maintenant et il y a mise_en_forme_s. Chaque changement se fait en deux moitiés séparées d'une
@@ -269,10 +294,14 @@ class Controleur:
             angle = self.reprise.limiter_angle(angle, dt)
         elif self._etat == Etat.SUIVI and self.braquage_max_suivi_deg_s > 0.0:
             v_servo = self.braquage_max_suivi_deg_s
-            if self.braquage_max_bord_deg_s > 0.0 and self._ligne_au_bord:
+            if self.acceleration_lacet_max_mm_s2 > 0.0:
+                v_servo = self.braquage_max_suivi_selon_vitesse()
+            elif self.braquage_max_bord_deg_s > 0.0 and self._ligne_au_bord:
                 v_servo = self.braquage_max_bord_deg_s
             angle = self.reprise.limiter_angle(angle, dt, v_servo)
         self.reprise.memoriser_angle(angle)
+        if self.garde_vitesse_mm_s > 0.0 and self._garde_zigzag(angle, dt):
+            cible = gd.minf(cible, self.garde_vitesse_mm_s)
         if (self.mise_en_forme_s > 0.0 and self._etat == Etat.SUIVI and cible > 0.0
                 and not self._obstacle_a_portee):
             self._v_rampe = self._rampe(self._v_rampe, cible, dt)
@@ -297,6 +326,48 @@ class Controleur:
             self._braquage_moyen = gd.lerpf(self._braquage_moyen, angle_servo - 90.0,
                                             gd.minf(1.0, dt / self.LISSAGE_BRAQUAGE_S))
         return (int(gd.roundf(cmd)), angle_servo)
+
+    def braquage_max_suivi_selon_vitesse(self):
+        """Vitesse maximale du servo (deg/s) qui garde l'accélération latérale de la cuvette sous
+        acceleration_lacet_max_mm_s2 (voir ce réglage) ; jamais sous braquage_max_suivi_deg_s, ni au-dessus de
+        braquage_max_bord_deg_s quand il est donné (sinon, au démarrage, v ~ 0 et le servo sautait de 26° en un pas :
+        tests test_virage_r120_passe_sans_saut_du_servo et test_stanley_se_recentre_sans_zigzag_sur_une_droite)."""
+        v = gd.maxf(gd.absf(self.odo.v_estimee), 20.0)
+        roues_rad_s = self.acceleration_lacet_max_mm_s2 * self.robot.empattement_mm / (self.essieu_cuvette_mm * v)
+        limite = self.robot.roues_vers_servo(gd.rad_to_deg(roues_rad_s))
+        if self.braquage_max_bord_deg_s > 0.0:
+            limite = gd.minf(limite, self.braquage_max_bord_deg_s)
+        return gd.maxf(limite, self.braquage_max_suivi_deg_s)
+
+    def _garde_zigzag(self, angle, dt):
+        """Garde anti-zigzag (voir garde_vitesse_mm_s) : vrai pendant le plafond de vitesse. angle : servo envoyé.
+        En dehors du SUIVI : rien n'est compté et le plafond est levé."""
+        self._garde_t += dt
+        if self._etat != Etat.SUIVI:
+            self._garde_ref = None
+            self._garde_sens = 0
+            self._garde_changements = []
+            self._garde_fin = -1.0
+            return False
+        if self._garde_ref is None:
+            self._garde_ref = self._garde_ext = (self._garde_t, angle)
+        else:
+            d = angle - self._garde_ref[1]
+            if d != 0.0:
+                sens = 1 if d > 0.0 else -1
+                if self._garde_sens != 0 and sens != self._garde_sens:
+                    t, a = self._garde_ref            # extrémum qu'on vient de quitter
+                    if (gd.absf(a - self._garde_ext[1]) >= self.garde_servo_deg
+                            and t - self._garde_ext[0] <= self.garde_demi_periode_s):
+                        self._garde_changements.append(self._garde_t)
+                    self._garde_ext = self._garde_ref
+                self._garde_sens = sens
+                self._garde_ref = (self._garde_t, angle)
+        self._garde_changements = [t for t in self._garde_changements if t > self._garde_t - self.garde_fenetre_s]
+        if len(self._garde_changements) >= self.garde_changements:
+            self._garde_fin = self._garde_t + self.garde_fenetre_s
+            self._garde_changements = []     # plafond de garde_fenetre_s, pas prolongé par les mêmes changements
+        return self._garde_t < self._garde_fin
 
     def _rampe(self, v, cible, dt):
         """Vitesse v rapprochée de cible : accélération de montée ou décélération de freinage."""

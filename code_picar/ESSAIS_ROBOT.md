@@ -1757,6 +1757,37 @@ Rapporter : sorties de virage (combien sur combien d'essais), bille, temps, jour
 virage (ligne perdue à pleine vitesse, 1,8 à 2,8 s) n'est pas réglée par ce changement : c'est l'étape suivante
 (freinage plus tôt).
 
+## Plus vite sans osciller : arrivée sur 4 sondes, servo selon la vitesse, garde anti-zigzag (7 déc., nuit)
+
+Constat (essais de Mehdi à 230 mm/s) : barre d'arrivée ratée 2 fois sur 4, bille qui oscille fort au 1er braquage
+d'un virage, voiture qui zigzague en sortie de virage. Trois changements, robot seulement (accord de Mehdi), chacun
+désactivable :
+
+1. **Arrivée sur 4 sondes voisines** (`ARRIVEE_QUATRE_SONDES`) : `11110` ou `01111` vu un seul pas, voiture alignée
+   juste avant = ARRIVEE. À 230 mm/s la barre de 18 mm passe en un pas (~14 mm par pas) et, de biais, n'allume que
+   4 sondes. Plus strict que la règle des collègues (3 sondes). HYPOTHÈSE : le suivi normal n'allume jamais 4 sondes.
+   `--sans-arrivee-quatre` = comme avant.
+2. **Vitesse du servo selon la vitesse de la voiture** (`SUIVI_SERVO_BUDGET_MM_S2 = 250`, loi des collègues) :
+   l'accélération latérale de la cuvette reste sous 250 mm/s² (HYPOTHÈSE, banc des collègues). Servo à ~97°/s à
+   200 mm/s, ~177°/s à 110 mm/s, borné entre 60 et 180°/s. Remplace les 180°/s fixes au bord, qui donnaient le coup de
+   volant de l'entrée de virage. `--servo-budget 0` = comme avant.
+3. **Garde anti-zigzag** (`GARDE_VITESSE_MM_S = 100`, règle des collègues) : deux changements de sens du servo d'au
+   moins 25°, chaque aller en moins de 0,6 s, en moins de 1,5 s -> vitesse plafonnée à 100 mm/s pendant 1,5 s.
+   HYPOTHÈSES (journal des collègues `ligne_20261207_220330`). `--garde-zigzag 0` = désactivée.
+
+Tests : 939 passent. Seuil de saut du servo dans deux tests de suivi passé de < 10° à 180°/s × pas (10,8°) : au
+démarrage, la loi permet 180°/s au centre (vitesse faible).
+
+```
+git log -1 --oneline
+python3 conduire.py ligne --vitesse-max 200 --reglage robot:deceleration_freinage_mm_s2=110
+python3 conduire.py ligne --vitesse-max 230 --reglage robot:deceleration_freinage_mm_s2=110
+python3 conduire.py ligne --vitesse-max 230 --reglage robot:deceleration_freinage_mm_s2=110 --servo-budget 0 --garde-zigzag 0   # comme avant
+```
+
+Rapporter : arrivée reconnue (combien sur combien), bille à l'entrée des virages, zigzag en sortie, temps, journaux.
+Si la voiture sort des virages (servo trop lent à 230), essayer `--servo-budget 400`.
+
 ## Quoi rapporter après chaque essai
 
 - La commande exacte, la ligne « Fin : … » (ou le message d'erreur) et le fichier `journaux/<mode>_<date>.csv`.

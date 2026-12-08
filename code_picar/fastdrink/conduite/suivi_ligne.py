@@ -105,6 +105,13 @@ class SuiviLigne:
         ## de biais, 11100 pendant un pas (écart > 19 mm, _t_aligne remis à 0), puis 11111 un seul pas, ignoré ; la
         ## voiture a dépassé le bout du ruban et tourné 7,8 s.
         self.arrivee_pas_toleres = 0
+        ## Robot seulement (7 déc., accord de Mehdi ; activé par conduire.py, faux dans la simulation ; demande
+        ## cap_sur_quatre_sondes) : 4 sondes voisines (11110 ou 01111), voiture alignée juste avant = ARRIVEE, comme 5
+        ## sondes. Pourquoi : à 230 mm/s (~14 mm par pas à ~0,06 s), la barre de 18 mm passe sous les sondes en un seul pas
+        ## et, abordée un peu de biais, n'allume que 4 sondes (arrivée ratée 2 essais sur 4 à 230, 7 déc.). Plus strict
+        ## que la règle des collègues (3 sondes et somme des noirceurs, branche portage-python-revues). Le suivi normal
+        ## n'allume jamais plus de 3 sondes (voir cap_sur_quatre_sondes) ; HYPOTHÈSE à vérifier sur la piste réelle.
+        self.arrivee_quatre_sondes = False
         ## Robot seulement (3 déc., accord de Mehdi ; mis à 12 par conduire.py, 19 = valeur d'origine de la simulation) :
         ## écart (mm) à partir duquel une lecture compte « en virage » pour maintien_virage_s. Journal
         ## ligne_20261203_055358, 8,0 à 8,8 s : entrée de virage avec la ligne entre les sondes 2 et 3 (~15 mm), maintien
@@ -278,6 +285,10 @@ class SuiviLigne:
             return self._derniere_sortie              # on garde le cap en attendant la confirmation
         if (self.cap_sur_quatre_sondes and sondes.count(1) == 4 and gd.is_finite(e)
                 and self._aligne_pour_arrivee()):
+            if self.arrivee_quatre_sondes and list(sondes) in ([1, 1, 1, 1, 0], [0, 1, 1, 1, 1]):
+                self._n_cinq += 1                     # barre vue un seul pas, de biais (voir arrivee_quatre_sondes)
+                if self._n_cinq >= self.pas_arrivee:
+                    self.arrivee = True
             return self._derniere_sortie              # barre d'arrivée abordée de biais (4 sondes voisines)
         self._n_cinq = 0
         if gd.is_nan(e):

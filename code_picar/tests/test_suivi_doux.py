@@ -19,6 +19,12 @@ from fastdrink.conduite.reglages import ReglagesRobot  # noqa: E402
 DEMI_BANDE_MM = 9.0          # ruban de 18 mm (guide, section 1)
 
 
+def SAUT_MAX_PAR_PAS(dt):
+    """Saut du servo toléré en un pas : vitesse du bord (180°/s), plafond de la loi selon la vitesse (7 déc., nuit ;
+    avant : < 10°, quand le centre était à 60°/s) ; +1 : arrondi à l'entier."""
+    return conduire.SUIVI_SERVO_BORD_DEG_S * dt + 1.0
+
+
 def controleur(*options):
     c = conduire.controleur_robot(conduire.lire_arguments(["ligne", *options]))
     c.suivi.seuil_paire_entre_sondes = config.SEUIL_PAIRE_ENTRE_SONDES     # comme boucle.py
@@ -108,7 +114,7 @@ def test_zone_morte_ignore_un_petit_ecart():
 
 
 def test_servo_limite_en_suivi():
-    c = controleur("--servo-bord", "0")       # ligne sur la sonde 0 : sinon la limite du bord (test plus bas)
+    c = controleur("--servo-bord", "0", "--servo-budget", "0")   # ligne sur la sonde 0 : sinon la limite du bord (test plus bas)
     pas(c, [0, 0, 1, 0, 0], CENTRE, 5)
     angles = [pas(c, [1, 0, 0, 0, 0], [1.0, 0.1, 0.0, 0.0, 0.0]) for _ in range(10)]
     pas_max = conduire.SUIVI_DOUX_SERVO_DEG_S * 0.06 + 1.0           # +1 : arrondi à l'entier
@@ -165,7 +171,7 @@ def test_virage_r120_passe_sans_saut_du_servo(cote):
             noir.append(min(max((DEMI_BANDE_MM + 9.5 - d) / 19.0, 0.0), 1.0))
         c.suivi.noirceurs = noir
         _, angle = c.calculer([1 if n >= 0.5 else 0 for n in noir], -1.0, dt, True)
-        assert abs(angle - precedent) < 10
+        assert abs(angle - precedent) <= SAUT_MAX_PAR_PAS(dt)
         precedent = angle
         etats.add(c.etat_court())
         t += dt
@@ -197,7 +203,7 @@ def test_stanley_se_recentre_sans_zigzag_sur_une_droite(retard):
             noir.append(min(max((DEMI_BANDE_MM + 9.5 - d) / 19.0, 0.0), 1.0))
         c.suivi.noirceurs = noir
         _, angle = c.calculer([1 if n >= 0.5 else 0 for n in noir], -1.0, dt, True)
-        assert abs(angle - precedent) < 10
+        assert abs(angle - precedent) <= SAUT_MAX_PAR_PAS(dt)
         precedent = angle
         if t > 3.0:
             ecarts.append(abs(o.x_global + r.distance_sondes_mm * math.sin(o.cap_global)))
@@ -302,14 +308,15 @@ def test_barre_d_arrivee_abordee_de_biais():
 
 
 def test_servo_plus_rapide_quand_la_ligne_arrive_au_bord():
-    """Ligne centrée, puis sur la sonde 4 : le servo braque à 180°/s (10,8° par pas) au lieu de 60°/s (3,6°)."""
-    for options, pas_max in (((), 10.8), (("--servo-bord", "0"), 3.6)):
+    """Ligne centrée, puis sur la sonde 4 : le servo braque à 180°/s (10,8° par pas) au lieu de 60°/s (3,6°). Sans le
+    budget d'accélération latérale (--servo-budget 0), qui remplace cette limite du bord."""
+    for options, pas_max in ((("--servo-budget", "0"), 10.8), (("--servo-bord", "0", "--servo-budget", "0"), 3.6)):
         c = controleur(*options)
         a0 = pas(c, [0, 0, 1, 0, 0], CENTRE, 20)
         a1 = pas(c, [0, 0, 0, 0, 1], [0.0, 0.0, 0.0, 0.1, 1.0])
         assert abs(a1 - a0) == pytest.approx(pas_max, abs=1.01), options
     # au centre, la limite reste 60°/s
-    c = controleur()
+    c = controleur("--servo-budget", "0")
     a0 = pas(c, [0, 0, 1, 0, 0], CENTRE, 20)
     a1 = pas(c, [0, 0, 0, 1, 0], [0.0, 0.0, 0.1, 1.0, 0.1])
     assert abs(a1 - a0) <= 3.6 + 1.01
@@ -375,3 +382,77 @@ def test_ligne_revue_assez_longtemps_recalcule_le_cote():
     pas(c, [0, 0, 0, 0, 0], [-0.09, 0.05, -0.15, 0.05, -0.04], 20)
     pas(c, [0, 0, 0, 0, 1], [0.0, 0.0, 0.0, 0.1, 0.9], 6)            # 0,36 s au bord droit : reprise confirmée
     assert pas(c, [0, 0, 0, 0, 0], [0.0, 0.0, 0.0, 0.0, 0.05], 12) > 130   # reperdue à droite : à fond à droite
+
+
+# ----- 7 déc., nuit : arrivée sur 4 sondes, vitesse du servo selon la vitesse, garde anti-zigzag
+
+BARRE_4 = [0.99, 0.94, 0.91, 0.93, 0.05]
+
+
+def test_arrivee_sur_quatre_sondes_voisines_en_un_pas():
+    """À 230 mm/s la barre passe en un pas ; de biais, seules 4 sondes voisines s'allument."""
+    for options, sondes, attendu in (((), [1, 1, 1, 1, 0], "ARRIVEE"), ((), [0, 1, 1, 1, 1], "ARRIVEE"),
+                                     (("--sans-arrivee-quatre",), [1, 1, 1, 1, 0], "SUIVI")):
+        c = controleur(*options)
+        pas(c, [0, 0, 1, 0, 0], CENTRE, 20)
+        pas(c, sondes, BARRE_4 if sondes[0] else BARRE_4[::-1])
+        assert c.nom_etat().startswith(attendu), (options, sondes)
+
+
+def test_quatre_sondes_sans_alignement_ne_font_pas_l_arrivee():
+    """Ligne au bord (virage) juste avant : 4 sondes ne comptent pas comme la barre."""
+    c = controleur()
+    pas(c, [0, 0, 1, 0, 0], CENTRE, 20)
+    pas(c, [1, 1, 0, 0, 0], [1.0, 0.9, 0.1, 0.0, 0.0], 5)
+    pas(c, [1, 1, 1, 1, 0], BARRE_4)
+    assert c.nom_etat().startswith("SUIVI")
+
+
+def test_vitesse_du_servo_selon_la_vitesse_de_la_voiture():
+    """Budget de 250 mm/s² : ~97°/s de servo à 200 mm/s, ~177°/s à 110 ; entre 60 et 180°/s (bord)."""
+    c = controleur()
+    assert c.acceleration_lacet_max_mm_s2 == conduire.SUIVI_SERVO_BUDGET_MM_S2
+    r = c.robot
+
+    def attendu(v):
+        roues = math.degrees(250.0 * r.empattement_mm / (137.0 * v))
+        return min(max(roues * 45.0 / r.angle_roues_max_deg, conduire.SUIVI_DOUX_SERVO_DEG_S),
+                   conduire.SUIVI_SERVO_BORD_DEG_S)
+
+    for v, approx in ((200.0, 97.0), (110.0, 177.0), (600.0, 60.0), (20.0, 180.0)):
+        c.odo.v_estimee = v
+        assert c.braquage_max_suivi_selon_vitesse() == pytest.approx(attendu(v))
+        assert c.braquage_max_suivi_selon_vitesse() == pytest.approx(approx, abs=2.0)
+    assert controleur("--servo-budget", "0").acceleration_lacet_max_mm_s2 == 0.0
+
+
+def _servo_en_zigzag(c, amplitude, demi_periode_s, duree_s, dt=0.06):
+    """Envoie au garde un servo en triangle autour de 90 ; rend vrai si le plafond s'est déclenché."""
+    t, declenche = 0.0, False
+    while t < duree_s:
+        phase = (t / demi_periode_s) % 2.0
+        angle = 90.0 + amplitude * (phase if phase < 1.0 else 2.0 - phase)
+        declenche = c._garde_zigzag(angle, dt) or declenche
+        t += dt
+    return declenche
+
+
+def test_garde_zigzag_plafonne_la_vitesse():
+    """Allers-retours de 30° en 0,3 s : plafond ; 10° ou 1 s par aller : rien (virage normal)."""
+    c = controleur()
+    assert c.nom_etat().startswith("SUIVI")
+    assert c.garde_vitesse_mm_s == conduire.GARDE_VITESSE_MM_S
+    assert _servo_en_zigzag(c, 30.0, 0.3, 1.5)
+    assert not _servo_en_zigzag(controleur(), 10.0, 0.3, 3.0)
+    assert not _servo_en_zigzag(controleur(), 40.0, 1.0, 4.0)
+    assert controleur("--garde-zigzag", "0").garde_vitesse_mm_s == 0.0
+
+
+def test_garde_zigzag_levee_apres_la_fenetre():
+    c = controleur()
+    assert _servo_en_zigzag(c, 30.0, 0.3, 1.5)
+    t = 0.0
+    while t < c.garde_fenetre_s + 0.1:
+        actif = c._garde_zigzag(90.0, 0.06)                    # servo immobile : plus de changement de sens
+        t += 0.06
+    assert not actif

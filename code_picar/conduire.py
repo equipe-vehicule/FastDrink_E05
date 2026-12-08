@@ -181,6 +181,10 @@ CAP_SUR_QUATRE_SONDES = True
 # 200 mm/s : 11100 un pas, puis 11111 un seul pas ignoré, barre ratée). 1 = un pas (0,06 s), plus petite valeur qui
 # couvre ce journal (HYPOTHÈSE) ; --arrivee-pas 0 = comme avant.
 ARRIVEE_PAS_TOLERES = 1
+# Arrivée aussi sur 4 sondes voisines (11110 ou 01111) vues un seul pas, voiture alignée juste avant (7 déc., nuit,
+# accord de Mehdi ; essais à 230 mm/s : barre ratée 2 fois sur 4). Demande CAP_SUR_QUATRE_SONDES. HYPOTHÈSE : le suivi
+# normal n'allume jamais 4 sondes. --sans-arrivee-quatre = 5 sondes seulement (avant).
+ARRIVEE_QUATRE_SONDES = True
 # Arrêt gardé après le recul de dépassement (3 déc., journaux contournement_20261203_044425, 044531, 044630 : faux
 # écho à ~23 cm à chaque fin de recul, le robot repartait en avant ; décision de Mehdi).
 VERROU_ARRET_APRES_RECUL = True
@@ -207,6 +211,17 @@ SUIVI_DOUX_SERVO_DEG_S = 60.0        # comme la reprise douce (reprise:braquage_
 # à fond n'arrive que 0,36 s plus tard (~50 mm). HYPOTHÈSE : 180°/s (10,8° par pas) quand la sonde 0 ou 4 est allumée
 # ou que la ligne est perdue ; 60°/s au centre. Bille non vérifiée. --servo-bord 0 revient à 60°/s partout.
 SUIVI_SERVO_BORD_DEG_S = 180.0
+# Vitesse du servo selon la vitesse de la voiture (7 déc., nuit, accord de Mehdi) : budget d'accélération latérale de la
+# cuvette, en mm/s². Remplace SUIVI_SERVO_BORD_DEG_S quand > 0 (jamais sous SUIVI_DOUX_SERVO_DEG_S). HYPOTHÈSE : 250 =
+# valeur retenue par les collègues sur leur banc hors ligne (branche portage-python-revues), non mesurée ; donne ~97°/s
+# de servo à 200 mm/s, ~180°/s à 110 mm/s. --servo-budget 0 = 60°/s au centre et --servo-bord au bord (avant).
+SUIVI_SERVO_BUDGET_MM_S2 = 250.0
+# Garde anti-zigzag en SUIVI (7 déc., nuit, accord de Mehdi ; sortie de virage où la voiture oscille) : deux
+# changements de sens du servo d'au moins GARDE_SERVO_DEG, chaque aller en moins de 0,6 s, en moins de 1,5 s ->
+# vitesse plafonnée à GARDE_VITESSE_MM_S pendant 1,5 s. Règle et valeurs des collègues (branche portage-python-revues,
+# journal ligne_20261207_220330) : HYPOTHÈSES. --garde-zigzag 0 = désactivée.
+GARDE_VITESSE_MM_S = 100.0
+GARDE_SERVO_DEG = 25.0
 # Mise en forme des changements de vitesse en SUIVI (7 déc., soir, accord de Mehdi) : chaque changement se fait en deux
 # moitiés séparées de ce temps (s), la demi-période de la bille dans la cuvette. Source : mesure de Mehdi le 7 déc.,
 # 5 allers-retours en 5,15 s -> période 1,03 s, demi-période 0,515 s. Effet sur la bille non vérifié.
@@ -309,6 +324,14 @@ def lire_arguments(argv=None):
                          % REGLAGES_ROBOT["fluide:marge_laterale_mm"])
     ap.add_argument("--arrivee-pas", type=int, default=None,
                     help="pas décentrés tolérés juste avant la barre d'arrivée (défaut ARRIVEE_PAS_TOLERES ; 0 = comme avant)")
+    ap.add_argument("--sans-arrivee-quatre", action="store_true",
+                    help="barre d'arrivée reconnue sur 5 sondes seulement (pas sur 11110 / 01111 ; avant le 7 déc.)")
+    ap.add_argument("--servo-budget", type=float, default=None,
+                    help="accélération latérale max de la cuvette (mm/s²) qui fixe la vitesse du servo selon la vitesse "
+                         "(défaut SUIVI_SERVO_BUDGET_MM_S2 ; 0 = 60°/s au centre et --servo-bord au bord)")
+    ap.add_argument("--garde-zigzag", type=float, default=None,
+                    help="vitesse (mm/s) imposée 1,5 s quand le servo fait des allers-retours (défaut "
+                         "GARDE_VITESSE_MM_S ; 0 = désactivée)")
     ap.add_argument("--sans-cap-quatre-sondes", action="store_true",
                     help="suivi qui braque sur 4 sondes allumées (barre d'arrivée de biais ; avant le 3 déc.)")
     ap.add_argument("--suivi-ancien", action="store_true",
@@ -405,6 +428,7 @@ def controleur_robot(args):
     c = creer_controleur(args.mode, args.d_arret, args.d_recul, reglages_essai(args), args.filtre, args.tau, *arriere)
     c.suivi.cap_sur_quatre_sondes = CAP_SUR_QUATRE_SONDES and not args.sans_cap_quatre_sondes
     c.suivi.arrivee_pas_toleres = ARRIVEE_PAS_TOLERES if args.arrivee_pas is None else args.arrivee_pas
+    c.suivi.arrivee_quatre_sondes = ARRIVEE_QUATRE_SONDES and not args.sans_arrivee_quatre
     c.arret.verrou_apres_recul = VERROU_ARRET_APRES_RECUL and not args.sans_verrou_arret
     c.contournement.cote_interieur_virage = args.cote == "virage"
     if args.cote != "virage":
@@ -472,6 +496,9 @@ def regler_suivi_doux(c, args):
     c.suivi.integrale_zone_morte = SUIVI_DOUX_INTEGRALE_ZONE_MORTE
     c.braquage_max_suivi_deg_s = SUIVI_DOUX_SERVO_DEG_S
     c.braquage_max_bord_deg_s = SUIVI_SERVO_BORD_DEG_S if args.servo_bord is None else args.servo_bord
+    c.acceleration_lacet_max_mm_s2 = SUIVI_SERVO_BUDGET_MM_S2 if args.servo_budget is None else args.servo_budget
+    c.garde_vitesse_mm_s = GARDE_VITESSE_MM_S if args.garde_zigzag is None else args.garde_zigzag
+    c.garde_servo_deg = GARDE_SERVO_DEG
     c.mise_en_forme_s = MISE_EN_FORME_VITESSE_S if args.mise_en_forme is None else args.mise_en_forme
     if not any(r.startswith("suivi:kd=") for r in args.reglage):
         c.suivi.kd = SUIVI_DOUX_KD

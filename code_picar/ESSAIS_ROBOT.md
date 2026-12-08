@@ -2127,6 +2127,44 @@ Vitesse de virage, Stanley et entrée de virage inchangés. Aucun changement de 
 - **Angle de braquage plus grand** : changement mécanique.
 - **Mémoire du parcours** : ralentir avant les virages connus d'une tentative précédente. Code nouveau, risqué si la piste change.
 
+## Étape : virage 1 pris tard et écart entre le banc et le robot (8 déc., après 7d53dc2)
+
+**Observation de Mehdi** : au virage 1, toutes les sondes sortent du ruban, puis le robot tourne. Le temps réel est d'environ 26,5 s, contre 25,5 s au banc.
+
+**Journaux 034746, 034650 et 034558 (7d53dc2), virage 1** :
+- Le servo commence à tourner environ 0,25 s avant la perte de la ligne, mais il n'est qu'à 112° au moment de la perte. La butée (135°) n'arrive que 0,3 s plus tard.
+- Il monte d'environ 5° par cycle de 0,06 s, soit à peu près 80 °/s, et non 180 °/s (`servo-bord`).
+- **Cause** : `servo-budget` 200 (accélération latérale permise pour la cuvette) réduit la vitesse du servo quand la voiture va vite (`braquage_max_suivi_selon_vitesse`, `controleur.py`). À 220 mm/s, la limite tombe vers 80 °/s.
+
+**Essais au banc** (40 graines) :
+
+| Variante | Temps banc | Écart en virage | Bille moy./max |
+|---|---|---|---|
+| **7d53dc2** | 25,5 s | 112 mm | 0,32 / 0,41 |
+| Vitesse de virage 110 + budget 250 | 25,1 s | 109 mm | 0,36 / 0,43 |
+| Vitesse de virage 110 | 25,2 s | 112 mm | 0,36 / 0,51 |
+| Budget 300 + vitesse perdue 160 | 24,2 s | 104 mm | 0,45 / 0,73 |
+| Vitesse max 230 + vitesse de virage 110 | 24,6 s | 118 mm | 0,40 / 0,53 |
+
+Sur 10 graines :
+- Avec un servo à pleine vitesse (budget 0), l'écart ne baisse que de 112 à 98 mm, et la bille monte à 0,55.
+- Avec une vitesse max de 260 et un budget de 400, la bille monte à 0,65.
+
+**Écart entre le banc et le robot** (durée jusqu'à ARRIVEE dans les journaux) :
+
+| Réglage | Banc (40 graines) | Robot | Gain banc / robot |
+|---|---|---|---|
+| 2c8d793 | 29,1 s | 27,6 / 27,9 / 28,7 s (033057, 032721, 032156) | — |
+| 7d53dc2 | 25,5 s | 26,1 / 26,7 / 26,0 s (034746, 034650, 034558) | −3,6 s / −1,8 s |
+
+Le banc prédit environ deux fois le gain de temps réel quand on augmente les vitesses. HYPOTHÈSES non vérifiées :
+- le robot n'atteint pas tout à fait 220 mm/s ;
+- l'accélération de montée de 400 mm/s² n'est pas réellement atteinte.
+
+À vérifier : vitesse réelle comparée à la commande, par l'odométrie ou le chronométrage d'une ligne droite connue.
+
+**Décision de Mehdi** : ne pas forcer, garder 7d53dc2.
+
 ## Quoi rapporter après chaque essai
 
 - La commande exacte, la ligne « Fin : … » (ou le message d'erreur) et le fichier `journaux/<mode>_<date>.csv`.

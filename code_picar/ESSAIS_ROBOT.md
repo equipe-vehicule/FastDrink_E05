@@ -2275,6 +2275,50 @@ Aucun nouveau code : l'option existe déjà.
 python3 conduire.py ligne --vitesse-max 230 --servo-budget 230 --reglage suivi:vitesse_virage_mm_s=110 --reglage suivi:maintien_virage_s=1.2 --retour-vitesse 120 --retour-duree 0.7
 ```
 
+## Étape : banc du suivi de la ligne et des accélérations, combinaison 20 verrouillée (8 déc.)
+
+**Constat (essai de la combinaison 337, journaux 054734 et 054822).** Le robot finit en 23,4 et 24,6 s, mais il sort beaucoup plus loin dans les virages : la ligne est perdue 3,3 s par virage, contre environ 2,3 s avant. La commande monte brusquement de 24 à 50 après les virages et, selon Mehdi, la bille oscille fortement dans les virages et pendant les accélérations.
+
+**Banc refait.** Il note maintenant :
+
+- l'écart au ruban en virage (distance des sondes au ruban) ;
+- la durée de ligne perdue en virage ;
+- les à-coups de vitesse (RMS de la variation de la vitesse commandée sur 0,25 s, avec la table commande → vitesse du 1er déc.) ;
+- l'accélération en virage (vitesse × vitesse de lacet).
+
+Le banc reproduit le robot :
+
+- ligne perdue en virage : 2,4-2,8 s au banc contre 2,3 s sur le robot (réglage d65d902), 3,2-3,6 s contre 3,3 s (337) ;
+- à-coups dans le même ordre : 62 contre 51 mm/s² au banc, 77-98 contre 62-74 sur le robot.
+
+Le modèle de bille du banc n'est pas validé (il prédisait 337 plus calme) : il ne sert que de garde-fou.
+
+Le balayage a porté sur 2 500 combinaisons de tous les réglages et des logiques existantes (entrée en deux temps, limite du contre-braquage en sortie, `stanley-v-min`, rattrapage, etc.), puis 1 200 variantes autour des meilleures. Les six meilleures ont été confirmées sur 40 robots tirés au hasard (retard 0,12-0,26 s, braquage 0,82-0,98, servo 220-430 °/s).
+
+| Réglage (banc, 40 robots) | Temps | Écart en virage moy./pire | Oscillation en sortie | Bille moy./pire |
+|---|---|---|---|---|
+| d65d902 + maintien 1,2 | 26,4 s | 130 / 174 mm | 42° | 0,41 / 0,67 |
+| **Combinaison 20** | 26,7 s | 120 / 151 mm | 27° | 0,33 / 0,39 |
+
+Combinaison 20 :
+
+- vitesse-max 200, vitesse-perdue 130, virage 110, maintien 1,2 s, freinage 250, montée 150 ;
+- servo-centre 90, servo-bord 120, servo-budget 200, sans retour rapide ;
+- `stanley-k` 0,4, `stanley-tau` 0,3, `stanley-v-min` 180 ;
+- sortie limitée 0,5 s à 35° ;
+- entrée en deux temps, garde-zigzag et rattrapage au cap désactivés ; mise en forme 0,515.
+
+**Essai sur le robot** (journaux 061642, 061833, 061931, 062019, 062113, 062207) :
+
+- 6 arrivées sur 6 ;
+- ligne perdue 1,8-2,4 s par virage ;
+- oscillation du braquage en sortie de virage 19-29° (43° dans 053303) ;
+- à-coups 48-56 mm/s² RMS.
+
+Selon Mehdi, c'est le meilleur réglage à ce jour en stabilité du suivi de ligne et en temps.
+
+**Décision (Mehdi, 8 déc.).** Réglage verrouillé : `reglages_essai.json` (lu par défaut) et la copie figée `reglages_essai_stable_c20.json`. Commande : `python3 conduire.py ligne`. Retour à l'ancien réglage : `--fichier reglages_essai_stable_7d53dc2.json`. Aucune modification du code du robot. Valeurs non mesurées : HYPOTHÈSES.
+
 ## Quoi rapporter après chaque essai
 
 - La commande exacte, la ligne « Fin : … » (ou le message d'erreur) et le fichier `journaux/<mode>_<date>.csv`.

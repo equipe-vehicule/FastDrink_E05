@@ -671,14 +671,27 @@ def test_fichier_de_reglages_et_priorite_de_la_ligne_de_commande(tmp_path):
 
 
 def test_fichier_reglages_essai_du_depot_est_valide():
+    """Réglage par défaut : combinaison 20 (8 déc.)."""
     args = conduire.lire_arguments(["ligne", "--fichier", conduire.os.path.join(
         conduire.os.path.dirname(conduire.__file__), "reglages_essai.json")])
     c = conduire.controleur_robot(args)
-    assert c.sortie_duree_s == 0.0 and not c.entree_tot
-    assert c.suivi.stanley_k_s == 2 and c.suivi.stanley_tau_cap_s == 0.1
-    assert c.entree_deux_temps_s == 0.0 and args.vitesse_max == 220
-    assert c.suivi.vitesse_virage_mm_s == 90 and args.vitesse_perdue == 130
-    assert c.robot.acceleration_montee_mm_s2 == 400 and c.robot.deceleration_freinage_mm_s2 == 150
+    assert c.sortie_duree_s == 0.5 and not c.entree_tot and c.entree_deux_temps_s == 0.0
+    assert c.suivi.stanley_k_s == 0.4 and c.suivi.stanley_tau_cap_s == 0.3
+    assert args.vitesse_max == 200 and args.vitesse_perdue == 130 and args.stanley_v_min == 180
+    assert c.suivi.vitesse_virage_mm_s == 110
+    assert c.robot.acceleration_montee_mm_s2 == 150 and c.robot.deceleration_freinage_mm_s2 == 250
+
+
+def test_reglage_stable_c20_est_valide():
+    """Copie figée de la combinaison 20 (meilleur réglage sur le robot, 8 déc.)."""
+    args = conduire.lire_arguments(["ligne", "--fichier", conduire.os.path.join(
+        conduire.os.path.dirname(conduire.__file__), "reglages_essai_stable_c20.json")])
+    c = conduire.controleur_robot(args)
+    assert c.sortie_duree_s == 0.5 and not c.entree_tot and c.entree_deux_temps_s == 0.0
+    assert c.suivi.stanley_k_s == 0.4 and c.suivi.stanley_tau_cap_s == 0.3
+    assert args.vitesse_max == 200 and args.vitesse_perdue == 130 and args.stanley_v_min == 180
+    assert c.suivi.vitesse_virage_mm_s == 110
+    assert c.robot.acceleration_montee_mm_s2 == 150 and c.robot.deceleration_freinage_mm_s2 == 250
 
 
 def test_reglage_stable_7d53dc2_est_valide():

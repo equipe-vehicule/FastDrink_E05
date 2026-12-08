@@ -1,0 +1,30 @@
+{
+  "_stable": "COPIE FIGÉE de la combinaison 20 (8 déc.). Ne pas modifier. Utilisation : python3 conduire.py ligne --fichier reglages_essai_stable_c20.json",
+  "_lire": "Options de conduire.py (mêmes noms qu'en ligne de commande) ; la ligne de commande passe avant ce fichier. Signification de chaque option : python3 conduire.py --help.",
+  "_origine": "Combinaison 20 du banc du 8 déc. (écart au ruban, accélérations, bille ; 2 500 combinaisons, confirmée sur 40 robots) : banc 26,7 s, écart en virage 120 mm (130 avant), oscillation en sortie 27° (42 avant), bille 0,33/0,39 (0,41/0,67 avant). Robot (journaux 061642, 061833, 061931, 062019, 062113, 062207) : 6 arrivées sur 6, perte de la ligne 1,8-2,4 s par virage, oscillation en sortie 19-29° (43° dans 053303), meilleur réglage jusqu'ici selon Mehdi (8 déc.). Valeurs non mesurées : HYPOTHÈSES.",
+  "vitesse-max": 200,
+  "vitesse-perdue": 130,
+  "reglages": [
+    "robot:deceleration_freinage_mm_s2=250",
+    "robot:acceleration_montee_mm_s2=150",
+    "suivi:vitesse_virage_mm_s=110",
+    "suivi:maintien_virage_s=1.2"
+  ],
+  "entree-deux-temps": 0,
+  "entree-fraction": 0.5,
+  "entree-vitesse": 110,
+  "entree-tot": false,
+  "sortie-duree": 0.5,
+  "sortie-max": 35,
+  "servo-centre": 90,
+  "servo-bord": 120,
+  "servo-budget": 200,
+  "retour-vitesse": 0,
+  "retour-duree": 0.7,
+  "stanley-k": 0.4,
+  "stanley-tau": 0.3,
+  "stanley-v-min": 180,
+  "mise-en-forme": 0.515,
+  "garde-zigzag": 0,
+  "rattrapage-cap": 0
+}

@@ -86,6 +86,8 @@ class SuiviLigne:
         "arrivee_pas_toleres": int,
         "arrivee_quatre_sondes": bool,
         "seuil_noirceur_seule": float,
+        "seuil_paire_entre_sondes": float,
+        "position_analogique": bool,
         "cote_perte_brut": bool,
         "estimation_apres_perte": bool,
         "confirmation_ligne_s": float,
@@ -142,14 +144,17 @@ class SuiviLigne:
         ## l'écart reste sous ~8 mm (servo à ±14° au plus), donc 12 mm ne freine pas en ligne droite ; à vérifier.
         self.seuil_maintien_virage_mm = 19.0
 
-        ## Robot seulement (pas dans la simulation, où les sondes valent 0 ou 1) : noirceur de chaque sonde
-        ## (0 = fond, 1 = ruban), donnée à chaque pas par la boucle, et seuil sur la somme de deux sondes voisines
-        ## (config.SEUIL_PAIRE_ENTRE_SONDES ; 0 = désactivé). Sert quand aucune sonde ne dépasse son seuil alors que
-        ## le ruban (18 mm) est entre deux sondes (19 mm) : journal ligne_20261201_231624, arrêt au milieu de la ligne.
+        ## Noirceur de chaque sonde (0 = fond, 1 = ruban), donnée à chaque pas par la boucle du robot (étalonnage) ou
+        ## par la simulation (vehicule.gd, tache floue ; étape 3 du portage, 8 déc.), et seuil sur la somme de deux
+        ## sondes voisines (réglage, reglages_algorithmes.json ; 0 = désactivé). HYPOTHÈSE 0,40 (journaux au sol du
+        ## 1er déc.) : ligne entre deux sondes, somme 0,46 à 0,93 ; fond seul, somme 0,33 au plus. Sert quand aucune
+        ## sonde ne dépasse son seuil alors que le ruban (18 mm) est entre deux sondes (19 mm) : journal
+        ## ligne_20261201_231624, arrêt au milieu de la ligne.
         self.noirceurs = None
         self.seuil_paire_entre_sondes = 0.0
-        ## Robot seulement : position de la ligne par le barycentre des noirceurs (config.POSITION_ANALOGIQUE) au lieu
-        ## du milieu des sondes allumées, qui ne prend que les valeurs -38, -28,5, ..., 38 mm.
+        ## Position de la ligne par le barycentre des noirceurs (réglage, reglages_algorithmes.json) au lieu du milieu
+        ## des sondes allumées, qui ne prend que les valeurs -38, -28,5, ..., 38 mm. HYPOTHÈSE (2 déc.) : réduit les
+        ## coups de braquage isolés en ligne droite ; rejoué hors ligne (journaux ligne_20261202_17*).
         self.position_analogique = False
         self.estimee = False              # vrai si la position vient des valeurs brutes (journal : ligne ESTIMEE)
 

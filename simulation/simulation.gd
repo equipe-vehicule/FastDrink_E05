@@ -319,9 +319,11 @@ func _conduire(dt: float) -> void:
 		_compteur_vu = vehicule.compteur_mesures
 		var sondes: Array = vehicule.sondes.duplicate()
 		var sondes_trace: Array = sondes.duplicate() if _trace.actif() else []
+		controleur.suivi.noirceurs = vehicule.noirceurs.duplicate()   # comme robot/boucle.py (etape 3 du portage)
 		var sortie: Dictionary = controleur.calculer(sondes, vehicule.distance_cm, dt, nouvelle)
 		if _trace.actif():
-			_trace.tour(_temps, sondes_trace, vehicule.distance_cm, dt, nouvelle, sortie, controleur)
+			_trace.tour(_temps, sondes_trace, controleur.suivi.noirceurs, vehicule.distance_cm, dt, nouvelle, sortie,
+					controleur)
 		vehicule.commander(int(sortie.get("vitesse", 0)), int(sortie.get("angle", 90)))
 	else:
 		vehicule.commander(entrees.cmd_vitesse, entrees.cmd_angle)

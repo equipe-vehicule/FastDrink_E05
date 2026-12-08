@@ -65,6 +65,8 @@
 		"arrivee_pas_toleres": 1,
 		"arrivee_quatre_sondes": true,
 		"seuil_noirceur_seule": 0.25,
+		"seuil_paire_entre_sondes": 0.4,
+		"position_analogique": true,
 		"cote_perte_brut": true,
 		"estimation_apres_perte": false,
 		"confirmation_ligne_s": 0.3,

@@ -31,14 +31,8 @@ SERVO_SENS = 1                 # -1 si les roues tournent à gauche pour un angl
 # finit ~20 à 27 cm à droite de la ligne (ESSAIS_ROBOT.md, étape 7). 90 = sans correction.
 SERVO_CENTRE_DEG = 88
 SONDES_INVERSEES = False       # True si la sonde 0 du module est à droite
-# Ligne entre deux sondes (aucune au-dessus du seuil) : on l'estime par les valeurs brutes si la somme des noirceurs
-# de deux sondes voisines (0 = fond, 1 = ruban, selon l'étalonnage) dépasse ce seuil. HYPOTHÈSE (journaux au sol du
-# 1er déc.) : ligne entre deux sondes, somme 0,46 à 0,93 ; fond seul, somme 0,33 au plus. 0 = désactivé.
-SEUIL_PAIRE_ENTRE_SONDES = 0.40
-# Position de la ligne par le barycentre des noirceurs (1 à 3 sondes allumées et leurs voisines) au lieu du milieu des
-# sondes allumées. HYPOTHÈSE (2 déc.) : réduit les coups de braquage isolés en ligne droite, dus aux marches de 9,5 mm
-# de la position binaire ; rejoué hors ligne (journaux ligne_20261202_17*), à vérifier sur le robot. False = binaire.
-POSITION_ANALOGIQUE = True
+# SEUIL_PAIRE_ENTRE_SONDES (0,40) et POSITION_ANALOGIQUE (True) : déplacés le 8 déc. dans reglages_algorithmes.json
+# (objet « suivi » : seuil_paire_entre_sondes, position_analogique), lus aussi par la simulation.
 
 # Filtre A (médiane de 3 + exponentiel) : utilisé robot IMMOBILE dans le filtre final
 FILTRE_A_TAU_S = 0.17          # constante de temps de l'exponentiel (s) : alpha = 0,30 à 62 ms

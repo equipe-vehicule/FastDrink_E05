@@ -2,7 +2,8 @@
 ## Recoit les MEMES commandes que le vrai robot (bibliotheque SunFounder) :
 ##   - commande_vitesse : -100 a 100 (bw.speed, le signe donne le sens)
 ##   - angle_servo      : 45 a 135 (fw.turn, 90 = tout droit, > 90 = a droite)
-## et fournit les MEMES mesures : 5 sondes de ligne (0 ou 1) et la distance ultrason en cm.
+## et fournit les MEMES mesures : 5 sondes de ligne (0 ou 1, et leur noirceur 0 = fond, 1 = ruban, comme l'etalonnage
+## du robot, fastdrink/robot/sondes.py) et la distance ultrason en cm.
 ##
 ## Limites du vrai materiel reproduites :
 ##   - le servo tourne a vitesse finie (vitesse_servo_deg_s) : les roues n'atteignent pas l'angle tout de suite ;
@@ -35,7 +36,7 @@ var retard_ultrason_s := 0.0        # retard pur de la mesure livree (s)
 var portee_ultrason := 0.0          # m ; au-dela, la mesure vaut -1 (comme la bibliotheque SunFounder)
 var frequence_ultrason_hz := 0.0    # mesures par seconde (0 = a chaque pas)
 var demi_angle_ultrason_deg := 0.0  # demi-ouverture du cone de l'ultrason
-var rayon_tache_sonde := 0.0        # m, rayon de la zone vue par une sonde
+var sigma_tache_sonde := 0.0        # m, ecart type de la tache gaussienne vue par une sonde (0 = un point)
 var proba_erreur_sonde := 0.0       # probabilite qu'une sonde donne une lecture fausse a chaque mesure
 
 ## Valeurs du robot depuis {cle JSON: valeur} (FichierReglages.lire). Conversion mm -> m par / 1000.0.
@@ -59,7 +60,7 @@ func regler(r: Dictionary) -> void:
 	portee_ultrason = float(r["portee_ultrason_m"])
 	frequence_ultrason_hz = float(r["frequence_ultrason_hz"])
 	demi_angle_ultrason_deg = float(r["demi_angle_ultrason_deg"])
-	rayon_tache_sonde = float(r["rayon_tache_sonde_mm"]) / 1000.0
+	sigma_tache_sonde = float(r["sigma_tache_sonde_mm"]) / 1000.0
 	proba_erreur_sonde = float(r["proba_erreur_sonde"])
 
 # ---------- Etat
@@ -70,6 +71,9 @@ var vitesse := 0.0                       # m/s reelle simulee
 var acceleration := 0.0                  # m/s^2 instantanee
 var distance_parcourue := 0.0            # m
 var sondes := [0, 0, 0, 0, 0]
+## Noirceur de chaque sonde (0 = fond, 1 = centre d'un ruban de LARGEUR_RUBAN_REF_M), non bornee ; sondes = noirceur > 0,5
+## (seuil au milieu de l'etalonnage, comme Etalonnage.binaires du robot).
+var noirceurs := [0.0, 0.0, 0.0, 0.0, 0.0]
 var distance_cm := -1.0                  # derniere mesure livree (cm, -1 = pas d'echo) ; garde entre deux mesures
 ## Nombre de mesures livrees depuis placer() : le programme du robot compare a la valeur vue au tour precedent pour
 ## savoir si distance_cm est NOUVELLE (il tourne a 50 Hz, le capteur a ~16 Hz).
@@ -80,7 +84,10 @@ var en_collision := false
 var consigne_essai := -1.0               # m/s ; >= 0 : remplace la commande (bancs d'essai uniquement)
 
 var _modele: Node3D
-var _rayons_sondes: Array = []           # 5 sondes x 5 rayons (centre + 4 autour)
+var _x_sondes: Array = []                # position laterale (m, repere du vehicule) des 5 sondes
+var _y_sondes := 0.0                     # hauteur des sondes (m, repere du vehicule)
+var _z_sondes := 0.0                     # position longitudinale de la barre de sondes (m, repere du vehicule)
+var _requete_ruban: PhysicsRayQueryParameters3D
 var _rayons_ultrason: Array = []         # cone : eventail de rayons (PAS_CONE_ULTRASON_DEG)
 var _t_ultrason := 0.0
 var _temps := 0.0                        # s depuis placer() (horloge du retard de l'ultrason)
@@ -98,6 +105,18 @@ var _pose := Transform3D()
 
 const COUCHE_OBSTACLES := 1
 const COUCHE_RUBAN := 2
+## Noirceur des sondes (etape 3 du portage, 8 dec.) : HYPOTHESE de modele, reprise de code_picar/analyse/banc_suivi.py
+## (branche portage-python-revues, commit cf93992 ; fichier absent de cette branche). Ecart type cale sur les journaux
+## du robot (1er au 8 dec.) par code_picar/analyse/noirceur_sondes.py (voir reglages_robot.json).
+## Noirceur = part du ruban vue par une tache gaussienne (ecart type sigma_tache_sonde), ramenee a 1 au centre d'un
+## ruban de 18 mm (etalonnage du robot : valeur la plus noire). Calcul : rayons vers le sol le long de lignes en
+## travers de la barre de sondes, tous les PAS_RAYONS_RUBAN_M ; chaque bord du ruban est affine par dichotomie
+## (ETAPES_BORD_RUBAN) ; la part vue est exacte (fonction d'erreur) entre les bords. Trois lignes (quadrature de
+## Gauss-Hermite, ecarts 0 et +-racine(3) sigma vers l'avant, poids 2/3, 1/6, 1/6) pour la tache en 2D.
+const LARGEUR_RUBAN_REF_M := 0.018       # guide, section 1 : ruban de 18 mm
+const PAS_RAYONS_RUBAN_M := 0.002        # choix de calcul (pas une mesure) : pas de la ligne de rayons
+const ETAPES_BORD_RUBAN := 3             # choix de calcul : bord a 2 mm / 2^3 = 0,25 mm pres
+const PORTEE_TACHE_SIGMA := 3.0          # au-dela de 3 ecarts types, la tache ne voit plus rien (0,1 %)
 const COUCHE_VEHICULE := 8   # couche 4
 const PAS_CONE_ULTRASON_DEG := 2.5  # ecart entre rayons du cone de l ultrason (simulation seulement ; 15 deg -> 113 rayons)
 
@@ -118,19 +137,17 @@ func _ready() -> void:
 	forme.shape = plaquette.mesh.create_trimesh_shape()
 	forme.position = plaquette.position
 	add_child(forme)
-	# 5 sondes de ligne : rayons vers le sol qui ne voient que le ruban (couche 2)
-	# Une vraie sonde voit une petite tache, pas un point : 5 rayons par sonde (centre + 4 a rayon_tache_sonde).
-	var decalages := [Vector3.ZERO, Vector3(rayon_tache_sonde, 0, 0), Vector3(-rayon_tache_sonde, 0, 0), Vector3(0, 0, rayon_tache_sonde), Vector3(0, 0, -rayon_tache_sonde)]
+	# 5 sondes de ligne : rayons vers le sol qui ne voient que le ruban (couche 2), voir _lire_noirceurs()
+	_x_sondes.clear()
 	for i in range(1, 6):
-		var groupe := []
-		for dec in decalages:
-			var r := RayCast3D.new()
-			r.position = (racine.get_node("Sonde_%d" % i) as Node3D).position + dec
-			r.target_position = Vector3(0, -0.03, 0)
-			r.collision_mask = COUCHE_RUBAN
-			add_child(r)
-			groupe.append(r)
-		_rayons_sondes.append(groupe)
+		_x_sondes.append((racine.get_node("Sonde_%d" % i) as Node3D).position.x)
+	# HYPOTHESE : barre de sondes droite (les 5 sondes a la hauteur et a la position longitudinale de Sonde_3)
+	var sonde_3 := (racine.get_node("Sonde_3") as Node3D).position
+	_y_sondes = sonde_3.y
+	_z_sondes = sonde_3.z
+	_requete_ruban = PhysicsRayQueryParameters3D.new()
+	_requete_ruban.collision_mask = COUCHE_RUBAN
+	_requete_ruban.exclude = [get_rid()]
 	# Ultrason : cone vers l'avant (-Z) qui voit les obstacles (couche 1), la plus courte distance l'emporte.
 	# Eventail de rayons qui remplit le cone (un rayon tous les PAS_CONE_ULTRASON_DEG en largeur et en hauteur).
 	# Revue 03 (14 nov.) : avant, 5 rayons (axe, +/- demi_angle a gauche, a droite, en haut, en bas) : un obstacle de
@@ -174,6 +191,7 @@ func placer(t: Transform3D) -> void:
 	# precedent (barre d'arrivee 11111) et n'est plus rejouable seul (graine 221733 : bille 0,79 seule, 0,97 en serie)
 	acceleration = 0.0
 	sondes = [0, 0, 0, 0, 0]
+	noirceurs = [0.0, 0.0, 0.0, 0.0, 0.0]
 	distance_cm = -1.0
 	en_collision = false
 	_t_ultrason = 0.0
@@ -243,6 +261,79 @@ func _physics_process(dt: float) -> void:
 	_animer_roues(dt)
 	_lire_capteurs(dt)
 
+## Noirceur des 5 sondes (voir LARGEUR_RUBAN_REF_M). sigma_tache_sonde = 0 : 1 si le ruban est sous le centre, 0 sinon.
+func _lire_noirceurs() -> void:
+	if sigma_tache_sonde <= 0.0:
+		for i in 5:
+			noirceurs[i] = 1.0 if _ruban_sous(_x_sondes[i], 0.0) else 0.0
+		return
+	var portee := PORTEE_TACHE_SIGMA * sigma_tache_sonde
+	var x_min: float = _x_sondes.min() - portee
+	var x_max: float = _x_sondes.max() + portee
+	var n_points := int(ceil((x_max - x_min) / PAS_RAYONS_RUBAN_M)) + 1
+	var pas := (x_max - x_min) / float(n_points - 1)
+	var dz := sqrt(3.0) * sigma_tache_sonde
+	# Approximation : 3 lignes dans le sens de la marche ; un bord du ruban en travers (bout, barre d'arrivee)
+	# fait varier la noirceur par marches (1 ; 0,83 ; 0,17 ; 0) au lieu de continument.
+	var lignes: Array[PackedFloat64Array] = [PackedFloat64Array([0.0, 2.0 / 3.0]), PackedFloat64Array([dz, 1.0 / 6.0]), PackedFloat64Array([-dz, 1.0 / 6.0])]
+	var vu: PackedFloat64Array = [0.0, 0.0, 0.0, 0.0, 0.0]
+	for ligne in lignes:
+		var z: float = ligne[0]
+		# Morceaux de ruban [debut, fin] le long de la ligne, bords affines par dichotomie
+		var debuts: PackedFloat64Array = []
+		var fins: PackedFloat64Array = []
+		var debut := NAN
+		var avant := _ruban_sous(x_min, z)
+		if avant:
+			debut = x_min
+		for k in range(1, n_points):
+			var x := x_min + k * pas
+			var dedans := _ruban_sous(x, z)
+			if dedans != avant:
+				var bord := _bord_ruban(x - pas, x, avant, z)
+				if dedans:
+					debut = bord
+				else:
+					debuts.append(debut)
+					fins.append(bord)
+				avant = dedans
+		if avant:
+			debuts.append(debut)
+			fins.append(x_max)
+		for i in 5:
+			var part := 0.0
+			var x_i: float = _x_sondes[i]
+			for k in debuts.size():
+				part += _repartition((fins[k] - x_i) / sigma_tache_sonde) - _repartition((debuts[k] - x_i) / sigma_tache_sonde)
+			vu[i] += ligne[1] * part
+	var centre := 2.0 * _repartition(LARGEUR_RUBAN_REF_M / 2.0 / sigma_tache_sonde) - 1.0
+	for i in 5:
+		noirceurs[i] = vu[i] / centre
+
+## Vrai si un rayon vertical, au point (x lateral, z longitudinal + barre de sondes) du vehicule, touche le ruban.
+func _ruban_sous(x: float, z: float) -> bool:
+	var depart := _pose * Vector3(x, _y_sondes, _z_sondes + z)
+	_requete_ruban.from = depart
+	_requete_ruban.to = _pose * Vector3(x, _y_sondes - 0.03, _z_sondes + z)
+	return not get_world_3d().direct_space_state.intersect_ray(_requete_ruban).is_empty()
+
+## Bord du ruban entre a (etat etat_a) et b (etat contraire), a PAS_RAYONS_RUBAN_M / 2^ETAPES_BORD_RUBAN pres.
+func _bord_ruban(a: float, b: float, etat_a: bool, z: float) -> float:
+	for _e in ETAPES_BORD_RUBAN:
+		var m := (a + b) / 2.0
+		if _ruban_sous(m, z) == etat_a:
+			a = m
+		else:
+			b = m
+	return (a + b) / 2.0
+
+## Fonction de repartition de la loi normale centree reduite (erf : Abramowitz et Stegun 7.1.26, erreur < 1,5e-7).
+static func _repartition(u: float) -> float:
+	var x := absf(u) / sqrt(2.0)
+	var t := 1.0 / (1.0 + 0.3275911 * x)
+	var erf := 1.0 - (((((1.061405429 * t - 1.453152027) * t) + 1.421413741) * t - 0.284496736) * t + 0.254829592) * t * exp(-x * x)
+	return 0.5 * (1.0 + (erf if u >= 0.0 else -erf))
+
 func _animer_roues(dt: float) -> void:
 	_rotation_roues -= vitesse * dt / rayon_roue
 	for n in _roues:
@@ -251,14 +342,11 @@ func _animer_roues(dt: float) -> void:
 		roue.basis = Basis(Vector3.UP, braquage) * Basis(Vector3.RIGHT, _rotation_roues)
 
 func _lire_capteurs(dt: float) -> void:
+	_lire_noirceurs()
 	for i in 5:
-		var vu := 0
-		for r in _rayons_sondes[i]:
-			(r as RayCast3D).force_raycast_update()
-			if (r as RayCast3D).is_colliding(): vu = 1
 		if proba_erreur_sonde > 0.0 and _alea_sondes.randf() < proba_erreur_sonde:
-			vu = 1 - vu
-		sondes[i] = vu
+			noirceurs[i] = 1.0 - clampf(noirceurs[i], 0.0, 1.0)   # lecture fausse : noirceur inversee, bornee a [0, 1]
+		sondes[i] = 1 if noirceurs[i] > 0.5 else 0
 	_t_ultrason += dt
 	_temps += dt
 	# La periode reelle est un multiple du pas physique : 62,5 ms a 1/240 s (bancs), 66,7 ms a 1/60 s (vitesse_temps 4)

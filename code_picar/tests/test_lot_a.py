@@ -202,7 +202,7 @@ def test_suivi_seuil_maintien_virage():
         s = _suivi()
         s.maintien_virage_s = 0.8
         s.seuil_maintien_virage_mm = seuil
-        s.position_analogique = True                   # comme sur le robot (config.POSITION_ANALOGIQUE)
+        s.position_analogique = True                   # comme dans reglages_algorithmes.json (suivi)
         for _ in range(30):
             s.calculer([0, 0, 1, 0, 0], 0.02)
         s.noirceurs = [0.0, 0.8, 0.2, 0.0, 0.0]          # ligne à -15,2 mm (barycentre)

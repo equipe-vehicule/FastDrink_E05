@@ -20,12 +20,13 @@ const ReglagesAlgorithmes := preload("res://simulation/reglages_algorithmes.gd")
 
 const FORMAT := 1
 const DOSSIER := "res://journaux"
-## Une ligne par tour. Entrees de calculer() : s (5 sondes), d_cm (distance brute, -1 = pas d'echo, AVANT
+## Une ligne par tour. Entrees de calculer() : s (5 sondes), n (noirceurs donnees a suivi.noirceurs avant calculer ;
+## colonne absente des traces d'avant le 8 dec. = null), d_cm (distance brute, -1 = pas d'echo, AVANT
 ## corriger_ultrason_cm), dt (s, AVANT le maxf(dt, 0.001) de calculer), nouvelle (mesure_nouvelle). Sorties :
 ## vitesse, angle (entiers envoyes au vehicule). Apres le tour (pour localiser une divergence) : etat, phase
 ## (contournement par phases, sinon ""), cmd (commande flottante, _commande_envoyee()), v_mm_s (consigne apres rampe),
 ## d_filtre_mm, braquage_moyen, odometrie de manoeuvre (x, y, cap, parcours), globale (x, y, cap), servo_estime.
-const COLONNES := ["t", "s", "d_cm", "dt", "nouvelle", "vitesse", "angle", "etat", "phase", "cmd", "v_mm_s",
+const COLONNES := ["t", "s", "n", "d_cm", "dt", "nouvelle", "vitesse", "angle", "etat", "phase", "cmd", "v_mm_s",
 		"d_filtre_mm", "braquage_moyen", "odo_x", "odo_y", "odo_cap", "odo_parcours", "glob_x", "glob_y", "glob_cap",
 		"servo_estime"]
 ## Champs de ReglagesRobot qui ne sont pas des @export (valeurs physiques, ReglagesRobot.appliquer()).
@@ -65,11 +66,11 @@ func commencer(cas: String, c: Controleur, modele_ideal: bool, frequence_control
 
 
 ## Un tour : entrees passees a calculer() et sortie rendue, puis ce que le controleur pense apres le tour.
-func tour(t: float, sondes: Array, distance_cm: float, dt: float, nouvelle: bool, sortie: Dictionary, c: Controleur) -> void:
+func tour(t: float, sondes: Array, noirceurs: Variant, distance_cm: float, dt: float, nouvelle: bool, sortie: Dictionary, c: Controleur) -> void:
 	if _fichier == null:
 		return
 	var en_phases := c.etat_court() == "CONTOURNEMENT"
-	_ecrire([t, sondes, distance_cm, dt, nouvelle, int(sortie.get("vitesse", 0)), int(sortie.get("angle", 90)),
+	_ecrire([t, sondes, noirceurs, distance_cm, dt, nouvelle, int(sortie.get("vitesse", 0)), int(sortie.get("angle", 90)),
 			c.etat_court(), Contournement.Phase.keys()[c.contournement.phase] if en_phases else "",
 			c._commande_envoyee(), c._v_mm_s, c.distance_filtree_mm, c.braquage_moyen(), c.odo.x, c.odo.y, c.odo.cap,
 			c.odo.parcours, c.odo.x_global, c.odo.y_global, c.odo.cap_global, c.odo.servo_estime])

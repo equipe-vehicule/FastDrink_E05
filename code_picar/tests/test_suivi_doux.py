@@ -14,7 +14,6 @@ import pytest
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
 import conduire  # noqa: E402
-from fastdrink import config  # noqa: E402
 from fastdrink.conduite.reglages import ReglagesRobot  # noqa: E402
 from fastdrink.conduite.suivi_ligne import SuiviLigne  # noqa: E402
 
@@ -53,8 +52,6 @@ def controleur_ancien(*options):
 
 def controleur(*options):
     c = conduire.controleur_robot(conduire.lire_arguments(["ligne", *options]))
-    c.suivi.seuil_paire_entre_sondes = config.SEUIL_PAIRE_ENTRE_SONDES     # comme boucle.py
-    c.suivi.position_analogique = config.POSITION_ANALOGIQUE
     return c
 
 

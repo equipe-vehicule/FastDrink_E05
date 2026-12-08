@@ -40,9 +40,12 @@ func _suite(i: int) -> Dictionary:
 	var ov := {}
 	# Variantes : reglages du robot (noirceurs, paire entre sondes, position analogique) et options desactivees.
 	ov["stanley_servo_par_roue"] = (ReglagesRobot.ANGLE_MAX - 90.0) / c.robot.angle_roues_max_deg
-	if i % 3 != 0:
-		ov["seuil_paire_entre_sondes"] = 0.40     # config.py du robot
-		ov["position_analogique"] = (i % 3 == 1)
+	# i % 3 == 1 : valeurs du JSON (seuil 0,40, position analogique depuis le 8 dec.) ; 0 : desactivees ; 2 : paire seule
+	if i % 3 == 0:
+		ov["seuil_paire_entre_sondes"] = 0.0
+		ov["position_analogique"] = false
+	elif i % 3 == 2:
+		ov["position_analogique"] = false
 	if i % 5 == 4:
 		ov["stanley"] = false
 	if i % 7 == 6:

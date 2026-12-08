@@ -29,6 +29,7 @@ class FauxControleur:
         self._i = -1
         self._t = None
         self.odo = SimpleNamespace()
+        self.suivi = SimpleNamespace(noirceurs=None)
         self.contournement = SimpleNamespace(phase=Phase.ECART)
 
     def calculer(self, sondes, distance_cm, dt, mesure_nouvelle=True):

@@ -4,7 +4,6 @@ Aucun accès direct au matériel : tout passe par le pilote, ce qui permet de te
 """
 import time
 
-from fastdrink import config
 from fastdrink.conduite.controleur import Controleur
 from fastdrink.conduite.reglages import ReglagesEpreuve, regler_controleur
 
@@ -101,8 +100,6 @@ def boucle(controleur, pilote, etalonnage, mode, ecrire=None, duree_s=120.0, apr
     """Conduit jusqu'à la fin du mode ou duree_s. Retourne la raison de la fin. Les moteurs sont arrêtés à la
     sortie, même sur erreur ou Ctrl-C."""
     periode = 1.0 / controleur.robot.frequence_controle_hz
-    controleur.suivi.seuil_paire_entre_sondes = config.SEUIL_PAIRE_ENTRE_SONDES
-    controleur.suivi.position_analogique = config.POSITION_ANALOGIQUE
     if mode == "recul-seul":
         controleur.demarrer_recul(controleur.epreuve.distance_recul_mm)
     fin = Fin(mode, controleur, apres_s)
@@ -118,7 +115,7 @@ def boucle(controleur, pilote, etalonnage, mode, ecrire=None, duree_s=120.0, apr
                 return "durée maximale atteinte"
             analogiques = pilote.sondes.lire_analogiques()
             sondes = etalonnage.binaires(analogiques)
-            controleur.suivi.noirceurs = etalonnage.noirceurs(analogiques)   # ligne entre deux sondes (robot seul)
+            controleur.suivi.noirceurs = etalonnage.noirceurs(analogiques)   # ligne entre deux sondes, position analogique
             distance_cm, nouvelle = (-1.0, True) if mode in ("ligne", "recul-seul") else pilote.lire_distance()
             dt_c = min(dt, DT_MAX_S)
             commande, angle = controleur.calculer(sondes, distance_cm, dt_c, nouvelle)

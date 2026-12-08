@@ -982,7 +982,7 @@ Source : `Claude outputs/AUDIT_INTEGRATION_2026-11-20.md` ; décisions de Mehdi 
 - Lecture : la piste B calme la bille en sortie de virage, mais le maximum global ne baisse pas (il passe à la butée ou en ligne droite), le temps augmente d'environ 20 % et un cas bloque. Réglage laissé à 0. Essai avec `acceleration_montee_mm_s2` 100 au lieu de 240 (sans code) : moyennes en sortie plus basses, maximum inchangé.
 - Vérification après retrait de la piste A : scénarios 16/16 ; références Godot des tests Python régénérées ; tests Python : 867 réussis.
 
-## Traduction des ajouts du robot dans la simulation (8 déc., étapes 1 et 2)
+## Traduction des ajouts du robot dans la simulation (8 déc., étapes 1 à 3)
 
 Source : guide p. 4 (même algorithme en simulation et sur le robot ; E9 de `EXIGENCES.md`). Option A, choisie par Mehdi : les ajouts faits sur le robot (`code_picar/fastdrink/conduite/`, 3-8 déc.) sont traduits en GDScript, avec les mêmes valeurs lues des deux côtés dans `reglages_algorithmes.json` (combinaison 20, meilleur réglage du robot le 8 déc.).
 
@@ -995,3 +995,13 @@ Source : guide p. 4 (même algorithme en simulation et sur le robot ; E9 de `EXI
   - Générateur libre : 4/4 avec ou sans les ajouts, marge de la bille 0,79-0,84.
   - Dans les deux cas, 6 à 24 rattrapages par piste, après 0,6 s sans ligne. HYPOTHÈSE : ils viennent du rattrapage de la simulation (déclenché après 0,6 s, contre 4,5 s sur le robot), pas de l'étape 2.
 
+### Étape 3 : noirceurs des sondes simulées (8 déc., non commitée)
+
+- **Source du modèle** : `code_picar/analyse/banc_suivi.py` (banc Python du suivi, branche `portage-python-revues`, commit cf93992 ; absent de cette branche) ; seuil 0,5 comme `Etalonnage.binaires` du robot. Valeurs : **hypothèses** (`MESURES_ROBOT.md`, tâche #52).
+- **`vehicule.gd`** : chaque sonde voit une tache gaussienne d'écart type `sigma_tache_sonde_mm` = 6 mm (`reglages_robot.json`, remplace `rayon_tache_sonde_mm` = 3). Noirceur = part du ruban vue, ramenée à 1 au centre d'un ruban de 18 mm ; elle peut dépasser 1 (virages, croisements), car elle n'est pas bornée. Calcul : rayons verticaux tous les 2 mm sur trois lignes en travers de la barre des sondes (Gauss-Hermite), bords du ruban affinés à 0,25 mm, part vue entre deux bords exacte (erf). Une lecture fausse (`proba_erreur_sonde`) inverse la noirceur bornée à [0, 1]. Barre de sondes supposée droite. Sondes 0/1 = noirceur > 0,5.
+- **Réglages communs** : `suivi.seuil_paire_entre_sondes` (0,4) et `suivi.position_analogique` (vrai) passent de `code_picar/fastdrink/config.py` à `reglages_algorithmes.json` (mêmes valeurs ; robot et simulation les lisent au même endroit).
+- **Traces** : nouvelle colonne `n` (noirceurs) ; le rejeu Python la donne au contrôleur. Les 9 traces de référence sont régénérées.
+- **Vérification** : syntaxe Godot sans erreur ; tests Python 1031 réussis ; rejeu identique. Noirceurs relevées : au départ 0 / 0,1 / 1,0 / 0,1 / 0, entre deux sondes ≈ 0,54 (0,58 à 0,61 avec 7 mm).
+- **Essais avec 6 mm** : `--banc=4 --modele=ideal` : grille 2/4 (graine 1 ARRET, graine 7920 BLOQUE ; mêmes échecs qu'à l'étape 2), libre 4/4. `--scenarios=tous` : 15/16 ; `courbes_120` échoue (BILLE_TOMBEE), mais échouait déjà à l'étape 2 (BLOQUE, copie de référence de l'étape 2) : pas un nouvel échec.
+- **Changements dans les traces** : `realiste_graine_79191_recul_50` finissait en ARRET, elle arrive maintenant (contournement par phases au lieu de l'arrêt) ; `realiste_epingle_180_retrouver` arrivait, elle finit maintenant en RETROUVER (3100 tours). Cause non examinée ; HYPOTHÈSE : tache plus large (6 mm contre 3 mm), donc ligne vue autrement pendant la recherche. Cette trace utilise une configuration artificielle (`rattrapage:actif=false`, `retrouver:apres_s=1.0`) pour couvrir RETROUVER, qu'elle couvre toujours (3 100 tours) ; avec les réglages normaux, `epingle_180` arrive. L'échec est le même avec 7 mm.
+- **Écart type calé sur le robot (8 déc.)** : la valeur de 7 mm (reprise de `banc_suivi.py`, non revérifiée) contredisait les journaux du 1er déc. `code_picar/analyse/noirceur_sondes.py` relit les journaux du 1er au 8 déc. : ruban centré sous une sonde, la voisine vaut 0,05 à 0,07 (médiane) ; le modèle donne 0,06 à 6 mm. D'où 6 mm : entre deux sondes, 0,54 par sonde, près du seuil, comme sur le robot (deux sondes allumées ou aucune, selon les lectures). Code du robot inchangé (mêmes valeurs lues dans le JSON). Coût du calcul (≈ 180 rayons par pas au lieu de 25) non mesuré.

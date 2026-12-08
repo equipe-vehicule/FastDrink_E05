@@ -163,6 +163,8 @@ def rejouer(controleur, trace, arreter_au_premier_ecart=True):
     """Nourrit controleur (déjà réglé : regler_depuis_entete) avec les entrées de la trace, tour par tour."""
     rapport = Rapport(trace)
     for i, tour in enumerate(trace.tours):
+        n = tour.get("n")                 # noirceurs (colonne absente des traces d'avant le 8 déc.)
+        controleur.suivi.noirceurs = list(n) if n is not None else None
         vitesse, angle = controleur.calculer(list(tour["s"]), tour["d_cm"], tour["dt"], tour["nouvelle"])
         obtenu = observer(controleur, vitesse, angle)
         rapport.tours_rejoues = i + 1

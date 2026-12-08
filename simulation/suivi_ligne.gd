@@ -136,11 +136,17 @@ const INTEGRALE_MAX := 60.0       # anti-windup (mm*s) ; reglage par essais, san
 var stanley_servo_par_roue := 1.0     # degres de servo par degre de roue (45 / angle_roues_max_deg, donne par le Controleur)
 var vitesse_mesuree_mm_s := 0.0       # donnee a chaque pas par le Controleur
 
-## Noirceur de chaque sonde (0 = fond, 1 = ruban), donnee a chaque pas ; null = sondes 0/1 seulement (simulation
-## jusqu'a l'etape 3 du portage). seuil_paire_entre_sondes et position_analogique : robot, fastdrink/config.py.
+## Ligne entre deux sondes (aucune allumee) : estimee par les noirceurs si la somme de deux sondes voisines atteint ce
+## seuil (0 = desactive). HYPOTHESE 0,40 (journaux du robot au sol, 1er dec.) : ligne entre deux sondes, somme 0,46 a
+## 0,93 ; fond seul, 0,33 au plus. Journal ligne_20261201_231624 : arret au milieu de la ligne.
+@export var seuil_paire_entre_sondes: float
+## Position de la ligne par le barycentre des noirceurs (1 a 3 sondes allumees) au lieu du milieu des sondes allumees.
+## HYPOTHESE (robot, 2 dec.) : moins de coups de braquage isoles en ligne droite.
+@export var position_analogique: bool
+
+## Noirceur de chaque sonde (0 = fond, 1 = ruban), donnee a chaque pas : robot (etalonnage), simulation (vehicule.gd,
+## tache floue, etape 3 du portage). null = sondes 0/1 seulement.
 var noirceurs: Variant = null
-var seuil_paire_entre_sondes := 0.0
-var position_analogique := false
 var estimee := false                  # vrai si la position vient des valeurs brutes (journal : ligne ESTIMEE)
 var arrivee := false
 

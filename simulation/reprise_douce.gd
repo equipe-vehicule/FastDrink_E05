@@ -26,8 +26,10 @@ func en_cours(en_suivi: bool, dt: float) -> bool:
 func limiter_vitesse(cible: float) -> float:
 	return vitesse_max_mm_s if cible > vitesse_max_mm_s else cible
 
-func limiter_angle(angle: float, dt: float) -> float:
-	return move_toward(_angle_prec, angle, braquage_max_deg_s * dt)
+## braquage_max : autre vitesse maximale (deg/s ; suivi doux, Controleur.vitesse_servo_suivi) ; < 0 = celle de la reprise.
+func limiter_angle(angle: float, dt: float, braquage_max := -1.0) -> float:
+	var v := braquage_max_deg_s if braquage_max < 0.0 else braquage_max
+	return move_toward(_angle_prec, angle, v * dt)
 
 ## A appeler a chaque pas avec l'angle finalement commande.
 func memoriser_angle(angle: float) -> void:

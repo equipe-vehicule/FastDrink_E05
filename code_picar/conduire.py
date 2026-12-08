@@ -69,7 +69,8 @@ REGLAGES_ROBOT = {
     # 110 au lieu de 150 (3 déc., journaux ligne_20261203_061211 à 061530 : à l'entrée d'un virage, freinage de
     # ~140 à ~50 mm/s et braquage à fond au même moment, bille tombée 1/4 ; à 110 : bille gardée 3/3, 062035 à
     # 062312). Décision de Mehdi, 3 déc.
-    "suivi:vitesse_max_mm_s": 110.0,
+    # Avant le 8 déc. : "suivi:vitesse_max_mm_s": 110.0 (remplacé par la combinaison 20 du fichier d'essai). Valeur (200) dans
+    # reglages_algorithmes.json (objet « suivi ») depuis le 8 déc., commune au robot et à la simulation.
     # HYPOTHÈSES prises larges : à 60 mm/s et 9 mm, le robot se fige en reculant roues braquées (journaux
     # ligne_20261201_235057, 235505) ; à 100 mm/s et 60 mm, plus de blocage (235827 à 235957)
     "rattrapage:vitesse_mm_s": 100.0,
@@ -88,7 +89,8 @@ REGLAGES_ROBOT = {
     # (vaut pour toute la conduite, S compris). Contournement vérifié avec ces valeurs (mêmes journaux que
     # rattrapage:apres_s). HYPOTHÈSES non mesurées sur la bille. Décision de Mehdi, 3 déc.
     "reprise:vitesse_max_mm_s": 60.0,
-    "suivi:maintien_virage_s": 0.8,
+    # Avant le 8 déc. : "suivi:maintien_virage_s": 0.8 (remplacé par la combinaison 20 du fichier d'essai). Valeur (1,2) dans
+    # reglages_algorithmes.json (objet « suivi ») depuis le 8 déc., commune au robot et à la simulation.
     "robot:acceleration_montee_mm_s2": 100.0,
     # Contournement fluide plafonné à la vitesse où la bille tient en suivi (3/3 à 150 mm/s, 0/3 à 220, mêmes journaux
     # que suivi:vitesse_max_mm_s) ; sans plafond, il choisit ~245 mm/s (vérification sur PC du 2 déc.). HYPOTHÈSE :
@@ -177,15 +179,17 @@ BRAQUAGE_RETOUR_DEG = 45.0
 CAP_SORTIE_MAX_DEG = 25.0
 # Cap gardé quand 4 sondes voisines voient la barre d'arrivée (3 déc., journal contournement_20261203_043643 : barre
 # abordée de biais, sondes 11110, coup de volant de 26° et bille projetée vers l'avant ; décision de Mehdi).
-CAP_SUR_QUATRE_SONDES = True
+# Valeur dans reglages_algorithmes.json (objet « suivi », clé cap_sur_quatre_sondes) depuis le 8 déc., commune au robot et à la simulation.
+# --sans-cap-quatre-sondes le désactive.
 # Pas décentrés tolérés juste avant la barre d'arrivée (7 déc., soir, accord de Mehdi ; journal ligne_20261207_232018 à
 # 200 mm/s : 11100 un pas, puis 11111 un seul pas ignoré, barre ratée). 1 = un pas (0,06 s), plus petite valeur qui
 # couvre ce journal (HYPOTHÈSE) ; --arrivee-pas 0 = comme avant.
-ARRIVEE_PAS_TOLERES = 1
+# Valeur dans reglages_algorithmes.json (objet « suivi », clé arrivee_pas_toleres) depuis le 8 déc., commune au robot et à la simulation.
+# --arrivee-pas N le change.
 # Arrivée aussi sur 4 sondes voisines (11110 ou 01111) vues un seul pas, voiture alignée juste avant (7 déc., nuit,
 # accord de Mehdi ; essais à 230 mm/s : barre ratée 2 fois sur 4). Demande CAP_SUR_QUATRE_SONDES. HYPOTHÈSE : le suivi
 # normal n'allume jamais 4 sondes. --sans-arrivee-quatre = 5 sondes seulement (avant).
-ARRIVEE_QUATRE_SONDES = True
+# Valeur dans reglages_algorithmes.json (objet « suivi », clé arrivee_quatre_sondes) depuis le 8 déc., commune au robot et à la simulation.
 # Arrêt gardé après le recul de dépassement (3 déc., journaux contournement_20261203_044425, 044531, 044630 : faux
 # écho à ~23 cm à chaque fin de recul, le robot repartait en avant ; décision de Mehdi).
 VERROU_ARRET_APRES_RECUL = True
@@ -197,107 +201,120 @@ SEUIL_MAINTIEN_VIRAGE_MM = 12.0
 # contournement_20261203_214121 à 214800 : 36 fausses pertes de ligne en suivi (valeurs brutes encore sur la ligne),
 # 9 braquées à fond du mauvais côté, servo qui saute jusqu'à 80° en 0,06 s. Toutes les valeurs sont des HYPOTHÈSES
 # (non mesurées), choisies sur le rejeu hors ligne de ces journaux ; --suivi-ancien revient au suivi d'avant.
-SUIVI_DOUX = True
-SUIVI_DOUX_SEUIL_NOIRCEUR = 0.25     # une sonde à 25 % de noirceur suffit à voir la ligne (fond : sous ~0,1)
-SUIVI_DOUX_TAU_ERREUR_S = 0.1        # passe-bas sur l'écart (~2 pas de la boucle à 16,6 Hz)
+# Valeurs dans reglages_algorithmes.json (objet « suivi » : seuil_noirceur_seule 0,25, cote_perte_brut,
+# constante_erreur_s 0,1 = ~2 pas de la boucle à 16,6 Hz, zone_morte_mm, integrale_zone_morte) depuis le 8 déc.
 # 8 mm depuis le 3 déc. au soir, 3e série (4 avant) : Mehdi ne veut corriger que les vrais virages ; dans un virage de
 # 120 mm l'écart dépasse vite 8 mm (test_virage_r120_passe_sans_saut_du_servo). HYPOTHÈSE à vérifier sur le robot.
 SUIVI_DOUX_ZONE_MORTE_MM = 8.0       # écart ignoré : alignement « pas au millimètre près » (ruban de 18 mm)
 # Ligne droite calme (3 déc. au soir, 3e série ; voir SuiviLigne.integrale_zone_morte) : terme I vidé dans la zone
 # morte. --suivi-ancien l'enlève aussi.
-SUIVI_DOUX_INTEGRALE_ZONE_MORTE = True
-SUIVI_DOUX_SERVO_DEG_S = 60.0        # comme la reprise douce (reprise:braquage_max_deg_s) ; 3,6° par pas
+# Avant le 8 déc. : SUIVI_DOUX_SERVO_DEG_S = 60.0        # comme la reprise douce (reprise:braquage_max_deg_s) ; 3,6° par pas
+# Valeur dans reglages_algorithmes.json (objet « controleur », clé braquage_max_suivi_deg_s) depuis le 8 déc., commune au robot et à la simulation.
 # Servo plus rapide quand la ligne arrive au bord (7 déc., soir, accord de Mehdi). Journal ligne_20261207_222416
 # (150 mm/s) : à 60°/s (3,6° par pas), la ligne est perdue à l'entrée du virage avec le servo à 112°, et le braquage
 # à fond n'arrive que 0,36 s plus tard (~50 mm). HYPOTHÈSE : 180°/s (10,8° par pas) quand la sonde 0 ou 4 est allumée
 # ou que la ligne est perdue ; 60°/s au centre. Bille non vérifiée. --servo-bord 0 revient à 60°/s partout.
-SUIVI_SERVO_BORD_DEG_S = 180.0
+# Avant le 8 déc. : SUIVI_SERVO_BORD_DEG_S = 180.0
+# Valeur dans reglages_algorithmes.json (objet « controleur », clé braquage_max_bord_deg_s) depuis le 8 déc., commune au robot et à la simulation.
 # Vitesse du servo selon la vitesse de la voiture (7 déc., nuit, accord de Mehdi) : budget d'accélération latérale de la
 # cuvette, en mm/s². Remplace SUIVI_SERVO_BORD_DEG_S quand > 0 (jamais sous SUIVI_DOUX_SERVO_DEG_S). HYPOTHÈSE : 250 =
 # valeur retenue par les collègues sur leur banc hors ligne (branche portage-python-revues), non mesurée ; donne ~97°/s
 # de servo à 200 mm/s, ~180°/s à 110 mm/s. --servo-budget 0 = 60°/s au centre et --servo-bord au bord (avant).
-SUIVI_SERVO_BUDGET_MM_S2 = 250.0
+# Avant le 8 déc. : SUIVI_SERVO_BUDGET_MM_S2 = 250.0
+# Valeur dans reglages_algorithmes.json (objet « controleur », clé acceleration_lacet_max_mm_s2) depuis le 8 déc., commune au robot et à la simulation.
 # Garde anti-zigzag en SUIVI (7 déc., nuit, accord de Mehdi ; sortie de virage où la voiture oscille) : deux
 # changements de sens du servo d'au moins GARDE_SERVO_DEG, chaque aller en moins de 0,6 s, en moins de 1,5 s ->
 # vitesse plafonnée à GARDE_VITESSE_MM_S pendant 1,5 s. Règle et valeurs des collègues (branche portage-python-revues,
 # journal ligne_20261207_220330) : HYPOTHÈSES. --garde-zigzag 0 = désactivée.
-GARDE_VITESSE_MM_S = 100.0
-GARDE_SERVO_DEG = 25.0
+# Avant le 8 déc. : GARDE_VITESSE_MM_S = 100.0
+# Valeur dans reglages_algorithmes.json (objet « controleur », clé garde_vitesse_mm_s) depuis le 8 déc., commune au robot et à la simulation.
+# Avant le 8 déc. : GARDE_SERVO_DEG = 25.0
+# Valeur dans reglages_algorithmes.json (objet « controleur », clé garde_servo_deg) depuis le 8 déc., commune au robot et à la simulation.
 # Mise en forme des changements de vitesse en SUIVI (7 déc., soir, accord de Mehdi) : chaque changement se fait en deux
 # moitiés séparées de ce temps (s), la demi-période de la bille dans la cuvette. Source : mesure de Mehdi le 7 déc.,
 # 5 allers-retours en 5,15 s -> période 1,03 s, demi-période 0,515 s. Effet sur la bille non vérifié.
 # --mise-en-forme 0 la désactive (comme avant).
-MISE_EN_FORME_VITESSE_S = 0.515
+# Avant le 8 déc. : MISE_EN_FORME_VITESSE_S = 0.515
+# Valeur dans reglages_algorithmes.json (objet « controleur », clé mise_en_forme_s) depuis le 8 déc., commune au robot et à la simulation.
 # Braquage en deux temps à l'entrée d'un virage (8 déc., accord de Mehdi) : quand la ligne arrive au bord après une
 # droite, la moitié du braquage pendant ENTREE_DEUX_TEMPS_S (même demi-période de la bille que ci-dessus), puis le
 # braquage complet. Modèle de bille rejoué sur les journaux du 8 déc. : marge à l'entrée 0,45 -> ~0,25 ; non vérifié
 # sur le robot. ENTREE_REARMEMENT_S : durée minimale sans ligne au bord avant d'armer (HYPOTHÈSE : 1 s, pour ne pas
 # agir sur les corrections en sortie de virage). --entree-deux-temps 0 la désactive.
-ENTREE_DEUX_TEMPS_S = 0.515
-ENTREE_REARMEMENT_S = 1.0
+# Avant le 8 déc. : ENTREE_DEUX_TEMPS_S = 0.515
+# Valeur dans reglages_algorithmes.json (objet « controleur », clé entree_deux_temps_s) depuis le 8 déc., commune au robot et à la simulation.
+# Avant le 8 déc. : ENTREE_REARMEMENT_S = 1.0
+# Valeur dans reglages_algorithmes.json (objet « controleur », clé entree_rearmement_s) depuis le 8 déc., commune au robot et à la simulation.
 # Part du braquage au 1er temps (8 déc., accord de Mehdi). 0,5 annule exactement l'oscillation lancée (ZV). Plus grand :
 # la voiture braque plus tôt et sort moins loin, la bille garde une oscillation de |2 x part - 1| de celle d'un braquage
 # d'un coup. Modèle de bille rejoué à 0,65 : marge à l'entrée 0,21-0,30 (0,16-0,24 à 0,5 ; 0,44-0,47 sans les deux
 # temps). --entree-fraction pour l'essayer sur le robot.
-ENTREE_FRACTION = 0.5
-SUIVI_DOUX_KD = 0.04                 # moitié de reglages_algorithmes.json (0,08) : la dérivée amplifiait le bruit
+# Avant le 8 déc. : ENTREE_FRACTION = 0.5
+# Valeur dans reglages_algorithmes.json (objet « controleur », clé entree_fraction) depuis le 8 déc., commune au robot et à la simulation.
+# Avant le 8 déc. : SUIVI_DOUX_KD = 0.04                 # moitié de reglages_algorithmes.json (0,08) : la dérivée amplifiait le bruit
+# Valeur dans reglages_algorithmes.json (objet « suivi », clé kd) depuis le 8 déc., commune au robot et à la simulation.
 # Suivi réactif (7 déc., demande de Mehdi : le robot met du temps à se recentrer et ralentit à chaque correction).
 # Journaux contournement_20261207_185608 et 185714 (SUIVI) : angle à 90° pendant 68 % du suivi, correction seulement
 # quand une sonde latérale s'allume (écart 12 à 19 mm), puis commande à 18 (60 mm/s) ~1,5 s par correction : lent 50 %
 # du temps. --suivi-lent revient aux valeurs du 3 déc. (zone morte 8 mm, seuil de maintien 12 mm).
-SUIVI_REACTIF = True
 # HYPOTHÈSE : bruit de la position estimée sur les passages centrés ~ ±3 à 5 mm (valeurs brutes, étalonnage inconnu).
-SUIVI_REACTIF_ZONE_MORTE_MM = 4.0
+# Valeur dans reglages_algorithmes.json (objet « suivi », clé zone_morte_mm (4,0)) depuis le 8 déc., commune au robot et à la simulation.
 # 19 mm = valeur par défaut de SuiviLigne (simulation) : ralentir seulement quand la ligne est sous une sonde latérale.
-SUIVI_REACTIF_SEUIL_MAINTIEN_MM = 19.0
+# Valeur dans reglages_algorithmes.json (objet « suivi », clé seuil_maintien_virage_mm (19,0)) depuis le 8 déc., commune au robot et à la simulation.
 # Loi de Stanley (7 déc., accord de Mehdi ; détail dans SuiviLigne.stanley). Journaux ligne_20261207_195742 (130 mm/s)
 # et 195956 (150 mm/s) : zigzag d'une période de ~2,2 s autour de la ligne. --sans-stanley revient au PID réactif.
-SUIVI_STANLEY = True
+# Valeur dans reglages_algorithmes.json (objet « suivi », clé stanley) depuis le 8 déc., commune au robot et à la simulation.
 # HYPOTHÈSE : même raideur que le PID (kp 1,8° de servo par mm) à 130 mm/s : 1,8 × 130 / (57,3 × 45 / 33,3) ≈ 3,0.
-SUIVI_STANLEY_K_S = 3.0
-SUIVI_STANLEY_GAIN_CAP = 1.0         # loi de Stanley d'origine (Hoffmann et al., 2007)
+# Valeur de départ 3,0 ; 0,4 depuis la combinaison 20 du 8 déc. (reglages_algorithmes.json, stanley_k_s).
+# Valeur dans reglages_algorithmes.json (objet « suivi », clé stanley_gain_cap (1,0 : loi de Stanley d'origine, Hoffmann et al., 2007)) depuis le 8 déc., commune au robot et à la simulation.
 # HYPOTHÈSE : ~3 pas de boucle (16,6 Hz). Essai PC (droite, écart initial 10 mm, cap 8°, bruit 1,5 mm, retard 1-2
 # pas) : 0,1 s → ±2-3° de servo sur le bruit ; 0,2 s → ±1,5° et écart ≤ 3 mm ; 0,3 s → écart plus grand.
-SUIVI_STANLEY_TAU_CAP_S = 0.2
+# 0,3 depuis la combinaison 20 du 8 déc. (reglages_algorithmes.json, stanley_tau_cap_s).
 # Plancher de v dans la loi (7 déc., soir, accord de Mehdi). Journaux ligne_20261207_202835 et 202943 : à la reprise
 # de la ligne après un virage de ~120 mm (commande 18, ~60 mm/s), Stanley braquait ~2,2 fois plus fort qu'à 130 mm/s
 # et le servo (60°/s) balançait de ±25° pendant ~3 s. HYPOTHÈSE : 130 mm/s, vitesse où la ligne droite est bonne ;
 # en dessous, la loi ne réagit pas plus fort qu'en ligne droite. Avant : 60 mm/s.
-SUIVI_STANLEY_V_MIN_MM_S = 130.0
+# 180 depuis la combinaison 20 du 8 déc. (reglages_algorithmes.json, stanley_v_min_mm_s).
 # Reprise franche (7 déc., soir, accord de Mehdi ; détail dans SuiviLigne.estimation_apres_perte). Journal
 # ligne_20261207_204814 : ligne perdue dans un virage à droite, positions estimées par le bruit des valeurs brutes
 # (sondes 00000), servo de 133 à 43°, voiture sortie du virage. Une fois la ligne perdue, seule une sonde allumée la
 # rend. --reprise-estimee revient à l'ancien comportement.
-REPRISE_FRANCHE = True
+# Valeur dans reglages_algorithmes.json (objet « suivi », clé estimation_apres_perte (false = reprise franche)) depuis le 8 déc., commune au robot et à la simulation.
 # Confirmation de la ligne revue (7 déc., soir, accord de Mehdi ; détail dans SuiviLigne.confirmation_ligne_s) : ligne
 # revue moins de ça (s) puis reperdue -> côté de la perte précédente gardé. HYPOTHÈSE : 0,3 s, valeur de la branche des
 # collègues (portage-python-revues) ; journal ligne_20261208_000737 : fausse reprise de 0,06 s ; reprises normales vues
 # au moins 0,24 s sur la sonde du bord. --confirmation 0 la désactive.
-CONFIRMATION_LIGNE_S = 0.3
+# Valeur dans reglages_algorithmes.json (objet « suivi », clé confirmation_ligne_s (0,3)) depuis le 8 déc., commune au robot et à la simulation.
 # Virages plus rapides sans oscillation en sortie (7 déc., soir, accord de Mehdi). Journaux ligne_20261207_214806 à
 # 220906 : dans les virages R120, la ligne est perdue 4,2 à 6,2 s à 60 mm/s (braquage à fond, 67 à 100° tournés). Avec
 # suivi:vitesse_virage_mm_s=90 : perte 2,7 à 3,7 s, mais oscillation de 4 à 8 s à la sortie (220552, 220645), car cette
 # vitesse vaut aussi pour la reprise. HYPOTHÈSE : 90 mm/s seulement tant qu'aucune sonde ne voit la ligne, puis
 # vitesse de virage (60). Bille non vérifiée. --vitesse-perdue 0 revient à vitesse_virage_mm_s.
-SUIVI_VITESSE_PERDUE_MM_S = 90.0
+# 130 depuis la combinaison 20 du 8 déc. (reglages_algorithmes.json, vitesse_perdue_mm_s).
 # Freinage pendant le 1er temps du braquage d'entrée (8 déc., accord de Mehdi ; journaux 013813 et 013910 : la voiture
 # sort plus loin du virage). HYPOTHÈSE : même vitesse que la ligne perdue (celle du virage qui suit). --entree-vitesse 0
 # la désactive.
-ENTREE_VITESSE_MM_S = SUIVI_VITESSE_PERDUE_MM_S
+# Avant le 8 déc. : ENTREE_VITESSE_MM_S = 90.0             # ancienne vitesse de la ligne perdue (avant c20)
+# Valeur dans reglages_algorithmes.json (objet « controleur », clé entree_vitesse_mm_s) depuis le 8 déc., commune au robot et à la simulation.
 # Déclenchement plus tôt du braquage d'entrée sur s1/s3 sans s2 (8 déc., accord de Mehdi). Désactivé par défaut ;
 # --entree-tot ou reglages_essai.json pour l'essayer.
 # Sortie de virage (8 déc., accord de Mehdi ; journaux 014843 et 015002 : la voiture contre-braque à ~53, dépasse la
 # ligne puis revient). HYPOTHÈSES : pendant 1 s après le retour de la ligne, contre-braquage limité à 25° de 90.
 # --sortie-duree 0 la désactive.
-SORTIE_DUREE_S = 1.0
-SORTIE_MAX_DEG = 25.0
+# Avant le 8 déc. : SORTIE_DUREE_S = 1.0
+# Valeur dans reglages_algorithmes.json (objet « controleur », clé sortie_duree_s) depuis le 8 déc., commune au robot et à la simulation.
+# Avant le 8 déc. : SORTIE_MAX_DEG = 25.0
+# Valeur dans reglages_algorithmes.json (objet « controleur », clé sortie_max_deg) depuis le 8 déc., commune au robot et à la simulation.
 # Retour du servo après une longue perte (8 déc., accord de Mehdi ; journaux 034746 à 045105 : au retour de la ligne
 # le servo revient de 128 à 60 deg/s, la voiture traverse la ligne puis contre-braque à ~45-55). Désactivé par défaut.
 # HYPOTHÈSES tirées du banc seulement (banc B2, 30 graines, b230 v110 : dépassement 73 % -> 3 %, bille en sortie
 # 0,36 -> 0,28) : 120 deg/s pendant 0,7 s après une perte de plus de 1 s. --retour-vitesse 120 --retour-duree 0.7.
-RETOUR_VITESSE_DEG_S = 0.0
-RETOUR_DUREE_S = 0.7
-RETOUR_PERTE_MIN_S = 1.0
+# Avant le 8 déc. : RETOUR_VITESSE_DEG_S = 0.0
+# Valeur dans reglages_algorithmes.json (objet « controleur », clé retour_vitesse_deg_s) depuis le 8 déc., commune au robot et à la simulation.
+# Avant le 8 déc. : RETOUR_DUREE_S = 0.7
+# Valeur dans reglages_algorithmes.json (objet « controleur », clé retour_duree_s) depuis le 8 déc., commune au robot et à la simulation.
+# Avant le 8 déc. : RETOUR_PERTE_MIN_S = 1.0
+# Valeur dans reglages_algorithmes.json (objet « controleur », clé retour_perte_min_s) depuis le 8 déc., commune au robot et à la simulation.
 # Fichier de réglages d'essai (8 déc., demande de Mehdi : changer les réglages sur le Pi avec nano, sans longues
 # commandes). Lu par défaut ; les options de la ligne de commande passent avant lui. --sans-fichier l'ignore.
 FICHIER_REGLAGES = os.path.join(os.path.dirname(os.path.abspath(__file__)), "reglages_essai.json")
@@ -357,69 +374,69 @@ def lire_arguments(argv=None):
                          "centrage (mm ; défaut %.0f ; plus petit = passe plus près)"
                          % REGLAGES_ROBOT["fluide:marge_laterale_mm"])
     ap.add_argument("--arrivee-pas", type=int, default=None,
-                    help="pas décentrés tolérés juste avant la barre d'arrivée (défaut ARRIVEE_PAS_TOLERES ; 0 = comme avant)")
+                    help="pas décentrés tolérés juste avant la barre d'arrivée (défaut : reglages_algorithmes.json, suivi:arrivee_pas_toleres ; 0 = comme avant)")
     ap.add_argument("--sans-arrivee-quatre", action="store_true",
                     help="barre d'arrivée reconnue sur 5 sondes seulement (pas sur 11110 / 01111 ; avant le 7 déc.)")
     ap.add_argument("--servo-budget", type=float, default=None,
                     help="accélération latérale max de la cuvette (mm/s²) qui fixe la vitesse du servo selon la vitesse "
-                         "(défaut SUIVI_SERVO_BUDGET_MM_S2 ; 0 = 60°/s au centre et --servo-bord au bord)")
+                         "(défaut : controleur:acceleration_lacet_max_mm_s2 ; 0 = 60°/s au centre et --servo-bord au bord)")
     ap.add_argument("--garde-zigzag", type=float, default=None,
-                    help="vitesse (mm/s) imposée 1,5 s quand le servo fait des allers-retours (défaut "
-                         "GARDE_VITESSE_MM_S ; 0 = désactivée)")
+                    help="vitesse (mm/s) imposée 1,5 s quand le servo fait des allers-retours (défaut : "
+                         "controleur:garde_vitesse_mm_s ; 0 = désactivée)")
     ap.add_argument("--sans-cap-quatre-sondes", action="store_true",
                     help="suivi qui braque sur 4 sondes allumées (barre d'arrivée de biais ; avant le 3 déc.)")
     ap.add_argument("--suivi-ancien", action="store_true",
                     help="suivi d'avant le 3 déc. au soir (sans fausses pertes corrigées, filtre, zone morte ni "
-                         "limite de vitesse du servo ; kd du JSON)")
+                         "limite de vitesse du servo ni autres ajouts du contrôleur ; kd 0,08)")
     ap.add_argument("--suivi-lent", action="store_true",
                     help="suivi doux du 3 déc. (zone morte 8 mm, maintien de vitesse dès 12 mm d'écart)")
     ap.add_argument("--sans-stanley", action="store_true",
                     help="PID réactif du 7 déc. après-midi (commit 19e3d85) au lieu de la loi de Stanley")
     ap.add_argument("--vitesse-perdue", type=float, default=None,
-                    help="vitesse (mm/s) quand aucune sonde ne voit la ligne (défaut SUIVI_VITESSE_PERDUE_MM_S ; "
+                    help="vitesse (mm/s) quand aucune sonde ne voit la ligne (défaut : reglages_algorithmes.json, suivi:vitesse_perdue_mm_s ; "
                          "0 = vitesse de virage)")
     ap.add_argument("--confirmation", type=float, default=None,
-                    help="ligne revue moins de ça (s) puis reperdue : côté de la perte précédente gardé (défaut "
-                         "CONFIRMATION_LIGNE_S ; 0 = désactivée)")
+                    help="ligne revue moins de ça (s) puis reperdue : côté de la perte précédente gardé (défaut : "
+                         "reglages_algorithmes.json, suivi:confirmation_ligne_s ; 0 = désactivée)")
     ap.add_argument("--mise-en-forme", type=float, default=None,
-                    help="demi-période de la bille (s) pour la mise en forme de la vitesse en suivi (défaut "
-                         "MISE_EN_FORME_VITESSE_S ; 0 = désactivée)")
+                    help="demi-période de la bille (s) pour la mise en forme de la vitesse en suivi (défaut : "
+                         "controleur:mise_en_forme_s ; 0 = désactivée)")
     ap.add_argument("--entree-deux-temps", type=float, default=None,
-                    help="durée (s) de la moitié du braquage à l'entrée d'un virage (défaut ENTREE_DEUX_TEMPS_S ; "
+                    help="durée (s) de la moitié du braquage à l'entrée d'un virage (défaut : controleur:entree_deux_temps_s ; "
                          "0 = désactivée)")
     ap.add_argument("--entree-fraction", type=float, default=None,
-                    help="part du braquage au 1er temps de l'entrée de virage (défaut ENTREE_FRACTION = 0,5)")
+                    help="part du braquage au 1er temps de l'entrée de virage (défaut : controleur:entree_fraction)")
     ap.add_argument("--entree-vitesse", type=float, default=None,
-                    help="vitesse (mm/s) pendant le 1er temps du braquage d'entrée (défaut ENTREE_VITESSE_MM_S ; "
+                    help="vitesse (mm/s) pendant le 1er temps du braquage d'entrée (défaut : controleur:entree_vitesse_mm_s ; "
                          "0 = pas de freinage)")
     ap.add_argument("--entree-tot", action="store_true",
                     help="braquage d'entrée déclenché dès s1 ou s3 sans s2 (fin au retour sur s2)")
     ap.add_argument("--sortie-duree", type=float, default=None,
-                    help="durée (s) de la limite du contre-braquage après le retour de la ligne (défaut "
-                         "SORTIE_DUREE_S ; 0 = désactivée)")
+                    help="durée (s) de la limite du contre-braquage après le retour de la ligne (défaut : "
+                         "controleur:sortie_duree_s ; 0 = désactivée)")
     ap.add_argument("--sortie-max", type=float, default=None,
-                    help="contre-braquage maximal (deg autour de 90) en sortie de virage (défaut SORTIE_MAX_DEG)")
+                    help="contre-braquage maximal (deg autour de 90) en sortie de virage (défaut : controleur:sortie_max_deg)")
     ap.add_argument("--retour-vitesse", type=float, default=None,
                     help="vitesse max du servo (deg/s) juste après le retour de la ligne, après une longue perte "
-                         "(défaut RETOUR_VITESSE_DEG_S ; 0 = désactivée)")
+                         "(défaut : controleur:retour_vitesse_deg_s ; 0 = désactivée)")
     ap.add_argument("--retour-duree", type=float, default=None,
-                    help="durée (s) de --retour-vitesse après le retour de la ligne (défaut RETOUR_DUREE_S)")
+                    help="durée (s) de --retour-vitesse après le retour de la ligne (défaut : controleur:retour_duree_s)")
     ap.add_argument("--servo-centre", type=float, default=None,
-                    help="vitesse du servo (deg/s) quand la ligne est au centre (défaut SUIVI_DOUX_SERVO_DEG_S)")
+                    help="vitesse du servo (deg/s) quand la ligne est au centre (défaut : controleur:braquage_max_suivi_deg_s)")
     ap.add_argument("--servo-bord", type=float, default=None,
-                    help="vitesse du servo (deg/s) quand la ligne est au bord ou perdue (défaut "
-                         "SUIVI_SERVO_BORD_DEG_S ; 0 = même vitesse qu'au centre)")
+                    help="vitesse du servo (deg/s) quand la ligne est au bord ou perdue (défaut : "
+                         "controleur:braquage_max_bord_deg_s ; 0 = même vitesse qu'au centre)")
     ap.add_argument("--rattrapage-cap", type=float, default=None,
                     help="rattrapage après ça de degrés tournés sans ligne (défaut RATTRAPAGE_APRES_CAP_DEG ; "
                          "0 = après rattrapage:apres_s seulement)")
     ap.add_argument("--reprise-estimee", action="store_true",
                     help="après une perte, accepter la ligne estimée par les valeurs brutes (avant le 7 déc. au soir)")
     ap.add_argument("--stanley-k", type=float, default=None,
-                    help="gain de Stanley sur l'écart, 1/s (défaut SUIVI_STANLEY_K_S) ; plus grand = recentre plus vite")
+                    help="gain de Stanley sur l'écart, 1/s (défaut : reglages_algorithmes.json, suivi:stanley_k_s) ; plus grand = recentre plus vite")
     ap.add_argument("--stanley-tau", type=float, default=None,
-                    help="filtre du cap estimé, s (défaut SUIVI_STANLEY_TAU_CAP_S) ; plus grand = moins nerveux")
+                    help="filtre du cap estimé, s (défaut : reglages_algorithmes.json, suivi:stanley_tau_cap_s) ; plus grand = moins nerveux")
     ap.add_argument("--stanley-v-min", type=float, default=None,
-                    help="vitesse minimale dans la loi de Stanley, mm/s (défaut SUIVI_STANLEY_V_MIN_MM_S) ; plus "
+                    help="vitesse minimale dans la loi de Stanley, mm/s (défaut : reglages_algorithmes.json, suivi:stanley_v_min_mm_s) ; plus "
                          "grand = reprise de la ligne plus douce au ralenti")
     ap.add_argument("--sans-seuil-maintien", action="store_true",
                     help="maintien de vitesse en virage déclenché à 19 mm d'écart (avant le 3 déc. au matin)")
@@ -512,29 +529,42 @@ def controleur_robot(args):
     """Contrôleur du robot : réglages validés, filtre, retard du moteur et marche arrière du robot (options comprises)."""
     arriere = (None, None) if args.table_avant_seule else (TABLE_ARRIERE_ROBOT, RETARD_DEPART_ARRIERE_S)
     c = creer_controleur(args.mode, args.d_arret, args.d_recul, reglages_essai(args), args.filtre, args.tau, *arriere)
-    c.suivi.cap_sur_quatre_sondes = CAP_SUR_QUATRE_SONDES and not args.sans_cap_quatre_sondes
-    c.suivi.arrivee_pas_toleres = ARRIVEE_PAS_TOLERES if args.arrivee_pas is None else args.arrivee_pas
-    c.suivi.arrivee_quatre_sondes = ARRIVEE_QUATRE_SONDES and not args.sans_arrivee_quatre
+    # Suivi : valeurs de reglages_algorithmes.json (communes avec la simulation) ; les options ne servent qu'aux essais.
+    if args.sans_cap_quatre_sondes:
+        c.suivi.cap_sur_quatre_sondes = False
+    if args.arrivee_pas is not None:
+        c.suivi.arrivee_pas_toleres = args.arrivee_pas
+    if args.sans_arrivee_quatre:
+        c.suivi.arrivee_quatre_sondes = False
     c.arret.verrou_apres_recul = VERROU_ARRET_APRES_RECUL and not args.sans_verrou_arret
     c.contournement.cote_interieur_virage = args.cote == "virage"
     if args.cote != "virage":
         c.contournement.cote_par_defaut = 1 if args.cote == "droite" else -1
-    if not args.sans_seuil_maintien:
-        c.suivi.seuil_maintien_virage_mm = SEUIL_MAINTIEN_VIRAGE_MM
-    c.suivi.vitesse_perdue_mm_s = SUIVI_VITESSE_PERDUE_MM_S if args.vitesse_perdue is None else args.vitesse_perdue
+    if args.vitesse_perdue is not None:
+        c.suivi.vitesse_perdue_mm_s = args.vitesse_perdue
     c.rattrapage.apres_cap_deg = RATTRAPAGE_APRES_CAP_DEG if args.rattrapage_cap is None else args.rattrapage_cap
     if c.rattrapage.apres_cap_deg > 0.0 and not any(r.startswith("rattrapage:apres_s=") for r in args.reglage):
         c.rattrapage.apres_s = RATTRAPAGE_FILET_S
-    if SUIVI_DOUX and not args.suivi_ancien:
+    if args.suivi_ancien:
+        suivi_d_origine(c.suivi)
+        controleur_d_origine(c)
+        if not args.sans_seuil_maintien:
+            c.suivi.seuil_maintien_virage_mm = SEUIL_MAINTIEN_VIRAGE_MM
+    else:
         regler_suivi_doux(c, args)
-        c.suivi.estimation_apres_perte = not (REPRISE_FRANCHE and not args.reprise_estimee)
-        c.suivi.confirmation_ligne_s = CONFIRMATION_LIGNE_S if args.confirmation is None else args.confirmation
-        if SUIVI_REACTIF and not args.suivi_lent:
-            c.suivi.zone_morte_mm = SUIVI_REACTIF_ZONE_MORTE_MM
+        if args.reprise_estimee:
+            c.suivi.estimation_apres_perte = True
+        if args.confirmation is not None:
+            c.suivi.confirmation_ligne_s = args.confirmation
+        if args.suivi_lent:
+            c.suivi.zone_morte_mm = SUIVI_DOUX_ZONE_MORTE_MM
             if not args.sans_seuil_maintien:
-                c.suivi.seuil_maintien_virage_mm = SUIVI_REACTIF_SEUIL_MAINTIEN_MM
-            if SUIVI_STANLEY and not args.sans_stanley:
-                regler_stanley(c, args)
+                c.suivi.seuil_maintien_virage_mm = SEUIL_MAINTIEN_VIRAGE_MM
+            c.suivi.stanley = False
+        elif args.sans_stanley:
+            c.suivi.stanley = False
+        else:
+            regler_stanley(c, args)
     if not args.sans_croisement:
         c.fluide.croisement_deg = CROISEMENT_DEG
         c.fluide.croisement_max_mm = CROISEMENT_MAX_MM
@@ -563,41 +593,53 @@ def controleur_robot(args):
 
 
 def regler_stanley(c, args):
-    """Loi de Stanley (SUIVI_STANLEY) ; --stanley-k et --stanley-tau pour les essais sur le robot."""
+    """Loi de Stanley (valeurs : reglages_algorithmes.json) ; --stanley-k, --stanley-tau et --stanley-v-min pour les
+    essais sur le robot."""
     s = c.suivi
-    s.stanley = True
-    s.stanley_servo_par_roue = 45.0 / c.robot.angle_roues_max_deg
-    s.stanley_k_s = SUIVI_STANLEY_K_S if args.stanley_k is None else args.stanley_k
-    s.stanley_tau_cap_s = SUIVI_STANLEY_TAU_CAP_S if args.stanley_tau is None else args.stanley_tau
-    s.stanley_gain_cap = SUIVI_STANLEY_GAIN_CAP
-    s.stanley_v_min_mm_s = SUIVI_STANLEY_V_MIN_MM_S if args.stanley_v_min is None else args.stanley_v_min
+    if args.stanley_k is not None:
+        s.stanley_k_s = args.stanley_k
+    if args.stanley_tau is not None:
+        s.stanley_tau_cap_s = args.stanley_tau
+    if args.stanley_v_min is not None:
+        s.stanley_v_min_mm_s = args.stanley_v_min
+
+
+def suivi_d_origine(s):
+    """--suivi-ancien : suivi de ligne d'avant le 3 déc. (PID seul, sans suivi doux, reprise franche, confirmation ni
+    loi de Stanley)."""
+    s.seuil_noirceur_seule = 0.0
+    s.cote_perte_brut = False
+    s.constante_erreur_s = 0.0
+    s.zone_morte_mm = 0.0
+    s.integrale_zone_morte = False
+    s.estimation_apres_perte = True
+    s.confirmation_ligne_s = 0.0
+    s.stanley = False
+    s.kd = 0.08     # valeur de reglages_algorithmes.json avant le 8 déc. (0,04 depuis, suivi doux)
+
+
+def controleur_d_origine(c):
+    """--suivi-ancien : contrôleur sans les ajouts du suivi doux (valeurs de la classe Controleur : désactivés)."""
+    for cle in ("braquage_max_suivi_deg_s", "braquage_max_bord_deg_s", "acceleration_lacet_max_mm_s2",
+                "garde_vitesse_mm_s", "mise_en_forme_s", "entree_deux_temps_s", "entree_vitesse_mm_s",
+                "sortie_duree_s", "sortie_max_deg", "retour_vitesse_deg_s", "retour_duree_s"):
+        setattr(c, cle, 0.0)
+    c.entree_tot = False
 
 
 def regler_suivi_doux(c, args):
-    """Suivi doux du robot (voir SUIVI_DOUX). --reglage suivi:kd=... garde la priorité sur SUIVI_DOUX_KD."""
-    c.suivi.seuil_noirceur_seule = SUIVI_DOUX_SEUIL_NOIRCEUR
-    c.suivi.cote_perte_brut = True
-    c.suivi.constante_erreur_s = SUIVI_DOUX_TAU_ERREUR_S
-    c.suivi.zone_morte_mm = SUIVI_DOUX_ZONE_MORTE_MM
-    c.suivi.integrale_zone_morte = SUIVI_DOUX_INTEGRALE_ZONE_MORTE
-    c.braquage_max_suivi_deg_s = SUIVI_DOUX_SERVO_DEG_S if args.servo_centre is None else args.servo_centre
-    c.braquage_max_bord_deg_s = SUIVI_SERVO_BORD_DEG_S if args.servo_bord is None else args.servo_bord
-    c.acceleration_lacet_max_mm_s2 = SUIVI_SERVO_BUDGET_MM_S2 if args.servo_budget is None else args.servo_budget
-    c.garde_vitesse_mm_s = GARDE_VITESSE_MM_S if args.garde_zigzag is None else args.garde_zigzag
-    c.garde_servo_deg = GARDE_SERVO_DEG
-    c.mise_en_forme_s = MISE_EN_FORME_VITESSE_S if args.mise_en_forme is None else args.mise_en_forme
-    c.entree_deux_temps_s = ENTREE_DEUX_TEMPS_S if args.entree_deux_temps is None else args.entree_deux_temps
-    c.entree_rearmement_s = ENTREE_REARMEMENT_S
-    c.entree_fraction = ENTREE_FRACTION if args.entree_fraction is None else args.entree_fraction
-    c.entree_vitesse_mm_s = ENTREE_VITESSE_MM_S if args.entree_vitesse is None else args.entree_vitesse
-    c.entree_tot = args.entree_tot
-    c.sortie_duree_s = SORTIE_DUREE_S if args.sortie_duree is None else args.sortie_duree
-    c.sortie_max_deg = SORTIE_MAX_DEG if args.sortie_max is None else args.sortie_max
-    c.retour_vitesse_deg_s = RETOUR_VITESSE_DEG_S if args.retour_vitesse is None else args.retour_vitesse
-    c.retour_duree_s = RETOUR_DUREE_S if args.retour_duree is None else args.retour_duree
-    c.retour_perte_min_s = RETOUR_PERTE_MIN_S
-    if not any(r.startswith("suivi:kd=") for r in args.reglage):
-        c.suivi.kd = SUIVI_DOUX_KD
+    """Suivi doux du robot : valeurs dans reglages_algorithmes.json (objets « suivi » et « controleur ») depuis le
+    8 déc. ; les options de la ligne de commande (ou reglages_essai.json) ne servent qu'aux essais."""
+    for attr, opt in (("braquage_max_suivi_deg_s", "servo_centre"), ("braquage_max_bord_deg_s", "servo_bord"),
+                      ("acceleration_lacet_max_mm_s2", "servo_budget"), ("garde_vitesse_mm_s", "garde_zigzag"),
+                      ("mise_en_forme_s", "mise_en_forme"), ("entree_deux_temps_s", "entree_deux_temps"),
+                      ("entree_fraction", "entree_fraction"), ("entree_vitesse_mm_s", "entree_vitesse"),
+                      ("sortie_duree_s", "sortie_duree"), ("sortie_max_deg", "sortie_max"),
+                      ("retour_vitesse_deg_s", "retour_vitesse"), ("retour_duree_s", "retour_duree")):
+        if getattr(args, opt) is not None:
+            setattr(c, attr, getattr(args, opt))
+    if args.entree_tot:
+        c.entree_tot = True
 
 
 def regler_court(c, args):

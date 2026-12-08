@@ -981,3 +981,17 @@ Source : `Claude outputs/AUDIT_INTEGRATION_2026-11-20.md` ; décisions de Mehdi 
 
 - Lecture : la piste B calme la bille en sortie de virage, mais le maximum global ne baisse pas (il passe à la butée ou en ligne droite), le temps augmente d'environ 20 % et un cas bloque. Réglage laissé à 0. Essai avec `acceleration_montee_mm_s2` 100 au lieu de 240 (sans code) : moyennes en sortie plus basses, maximum inchangé.
 - Vérification après retrait de la piste A : scénarios 16/16 ; références Godot des tests Python régénérées ; tests Python : 867 réussis.
+
+## Traduction des ajouts du robot dans la simulation (8 déc., étapes 1 et 2)
+
+Source : guide p. 4 (même algorithme en simulation et sur le robot ; E9 de `EXIGENCES.md`). Option A, choisie par Mehdi : les ajouts faits sur le robot (`code_picar/fastdrink/conduite/`, 3-8 déc.) sont traduits en GDScript, avec les mêmes valeurs lues des deux côtés dans `reglages_algorithmes.json` (combinaison 20, meilleur réglage du robot le 8 déc.).
+
+- **Étape 1, suivi de ligne** (`suivi_ligne.gd`) : loi de Stanley, suivi doux, reprise franche, confirmation de la ligne, arrivée sur 4 sondes, noirceurs. Objet « suivi » du JSON (kd 0,04, vitesse_max 200, vitesse_virage 110, maintien_virage_s 1,2…). Les noirceurs ne sont pas encore fournies par `vehicule.gd` (étape 3) : en simulation, les options qui en dépendent restent sans effet.
+- **Étape 2, contrôleur** (`controleur.gd`, `reprise_douce.gd`) : vitesse du servo selon la vitesse de la voiture (centre 90 °/s, bord 120 °/s, budget latéral 200 mm/s²), mise en forme de la vitesse en deux moitiés (0,515 s), entrée de virage en deux temps, limite du contre-braquage en sortie (35°, 0,5 s), retour du servo après une longue perte, garde anti-zigzag. 20 clés ajoutées à l'objet « controleur ». La combinaison 20 laisse à 0 la garde, l'entrée en deux temps et le retour du servo.
+- **Restent côté robot** : les rampes du robot (`robot:acceleration_montee_mm_s2` 150, `robot:deceleration_freinage_mm_s2` 250, dans `code_picar/reglages_essai.json`). Dans le JSON commun, elles changeraient l'arrêt devant l'obstacle de la simulation ; décision de Mehdi à prendre.
+- **Vérification** : le contrôleur Python rejoue les 7 traces Godot régénérées, plus 2 traces qui activent tous les ajouts, sans écart au tour près (`code_picar/PORTAGE.md`). Sonde du suivi régénérée. Tests Python : 1031 réussis.
+- **Essais ciblés** (`--banc=4 --modele=ideal`) :
+  - Générateur grille (coins à 90°) : c20 avec les ajouts donne 2/4 (2 ARRET), contre 1/4 sans les ajouts de l'étape 2 (essai de l'étape 1), et 2/4 aussi en désactivant seulement le servo, la mise en forme et la sortie.
+  - Générateur libre : 4/4 avec ou sans les ajouts, marge de la bille 0,79-0,84.
+  - Dans les deux cas, 6 à 24 rattrapages par piste, après 0,6 s sans ligne. HYPOTHÈSE : ils viennent du rattrapage de la simulation (déclenché après 0,6 s, contre 4,5 s sur le robot), pas de l'étape 2.
+

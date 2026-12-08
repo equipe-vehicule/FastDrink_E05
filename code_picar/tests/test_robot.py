@@ -190,8 +190,10 @@ def test_reglages_valides_du_robot_par_defaut():
     # réglages validés sur le robot (ESSAIS_ROBOT.md, 2 déc.) pris sans option ; une option les remplace
     args = conduire.lire_arguments(["arret"])
     c = creer_controleur("arret", essai=conduire.reglages_essai(args), filtre=args.filtre, tau_s=args.tau)
-    assert (c.suivi.vitesse_max_mm_s, c.rattrapage.vitesse_mm_s, c.rattrapage.glissement_max_mm) == (110, 100, 60)
-    assert (c.rattrapage.apres_s, c.reprise.vitesse_max_mm_s, c.suivi.maintien_virage_s) == (4.5, 60, 0.8)
+    # suivi:vitesse_max_mm_s (110 avant) et suivi:maintien_virage_s (0,8 avant) : combinaison 20 de
+    # reglages_algorithmes.json depuis le 8 déc. (200 et 1,2), communs au robot et à la simulation.
+    assert (c.suivi.vitesse_max_mm_s, c.rattrapage.vitesse_mm_s, c.rattrapage.glissement_max_mm) == (200, 100, 60)
+    assert (c.rattrapage.apres_s, c.reprise.vitesse_max_mm_s, c.suivi.maintien_virage_s) == (4.5, 60, 1.2)
     assert c.robot.acceleration_montee_mm_s2 == 100
     assert (c.robot.filtre_ultrason, c.robot.constante_temps_moteur_s) == ("final", 0.08)
     args = conduire.lire_arguments(["ligne", "--vitesse-max", "220", "--reglage", "rattrapage:vitesse_mm_s=60",

@@ -78,6 +78,25 @@ class SuiviLigne:
         ## vitesse est remontée dès la sortie du précédent (poussée latérale v² / R). Robot : la bille oscille le plus en
         ## sortie de virage (Mehdi). Valeur de départ : une période de la bille (1,2 Hz, simulation, non mesurée).
         "maintien_virage_s": float,
+        # ----- Ajouts du robot (1er au 8 déc.), communs au robot et à la simulation depuis le 8 déc. (combinaison 20,
+        # valeurs dans reglages_algorithmes.json ; justification de chacun dans __init__ ci-dessous)
+        "seuil_maintien_virage_mm": float,
+        "vitesse_perdue_mm_s": float,
+        "cap_sur_quatre_sondes": bool,
+        "arrivee_pas_toleres": int,
+        "arrivee_quatre_sondes": bool,
+        "seuil_noirceur_seule": float,
+        "cote_perte_brut": bool,
+        "estimation_apres_perte": bool,
+        "confirmation_ligne_s": float,
+        "constante_erreur_s": float,
+        "zone_morte_mm": float,
+        "integrale_zone_morte": bool,
+        "stanley": bool,
+        "stanley_k_s": float,
+        "stanley_gain_cap": float,
+        "stanley_tau_cap_s": float,
+        "stanley_v_min_mm_s": float,
     }
 
     def __init__(self):
@@ -94,6 +113,10 @@ class SuiviLigne:
         self.saut_max_mm = 0.0
         self.maintien_virage_s = 0.0
         self.arrivee = False
+        # Ajouts ci-dessous : nés sur le robot (1er au 8 déc.). Depuis le 8 déc. au soir, leurs valeurs viennent de
+        # reglages_algorithmes.json (combinaison 20) et sont les mêmes dans la simulation (suivi_ligne.gd, traduction
+        # ligne à ligne). Les mentions « robot seulement / réglé par conduire.py / comme la simulation » qui suivent
+        # décrivent l'historique. Les valeurs par défaut de la classe restent « désactivé » (rejeu des traces Godot).
         ## Robot seulement (3 déc., accord de Mehdi ; activé par conduire.py, faux dans la simulation) : 4 sondes voisines
         ## allumées alors que la voiture suivait la ligne bien centrée depuis aligne_avant_arrivee_s = barre d'arrivée
         ## abordée un peu de biais ; on garde le cap comme pour 5 sondes (sans compter pour l'ARRIVEE). Journal
@@ -187,7 +210,7 @@ class SuiviLigne:
         self.stanley_gain_cap = 0.0        # gain sur le cap estimé (1 = loi de Stanley d'origine)
         self.stanley_tau_cap_s = 0.0       # passe-bas sur la vitesse de glissement de la ligne
         self.stanley_v_min_mm_s = 0.0      # évite la division par une vitesse nulle au départ
-        self.stanley_servo_par_roue = 1.0  # degrés de servo par degré de roue (45 / angle_roues_max_deg)
+        self.stanley_servo_par_roue = 1.0  # degrés de servo par degré de roue (45 / angle_roues_max_deg, donné par le Controleur)
         self.vitesse_mesuree_mm_s = 0.0
         # Robot seulement (conduire.py, 7 déc.) : vitesse quand aucune sonde ne voit la ligne (virage plus serré que la
         # voiture, braquage à fond). 0 = vitesse_virage_mm_s, comme la simulation. Séparée de vitesse_virage_mm_s, qui

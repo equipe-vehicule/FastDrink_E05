@@ -4,6 +4,13 @@ Mis à jour le 20 novembre 2026 (corrections de l'audit : obstacles debout seule
 
 ## 0. Où en est le projet et ce qu'il reste à faire (état au 20 novembre 2026)
 
+### Mise à jour du 8 décembre (branche essai/suivi-ligne, traduction des ajouts du robot, non commitée)
+
+- Étapes 1 (suivi de ligne) et 2 (contrôleur) faites : `suivi_ligne.gd` et `controleur.gd` ont les ajouts du robot. Les valeurs de la combinaison 20 sont dans `reglages_algorithmes.json`, communes au robot et à la simulation. Le rejeu Python des traces Godot est identique ; 1031 tests réussis. Détail : `LISEZMOI_SIMULATION.md`, dernière section.
+- Banc de 4 pistes, modèle idéal : grille 2/4 (2 ARRET), libre 4/4. Beaucoup de rattrapages (après 0,6 s sans ligne, contre 4,5 s sur le robot) : à examiner.
+- À décider par Mehdi : rampes du robot (montée 150, freinage 250) dans le JSON commun ou non.
+- Reste : étape 3 (noirceurs des sondes simulées, `vehicule.gd`), étape 4 (arrêt, contournements court et fluide, récupération dont `retrouver_apres_fluide`, filtre « final » de l'ultrason, `ultrason.en_mouvement`).
+
 ### Mise à jour du 2 décembre (branche essai/suivi-ligne)
 
 - **Position analogique, robot seulement** (`config.POSITION_ANALOGIQUE`, hypothèse) : contre les oscillations en ligne droite. Simulation inchangée (écart noté). Rejeu hors ligne encourageant ; à essayer sur le robot avec la bille.

@@ -91,6 +91,28 @@ class Controleur:
         # plus pour un obstacle passager (main), sans mesure ; a verifier sur le robot. Raison : sur le robot, un faux
         # echo persistant sous 40 mm gelait la manoeuvre indefiniment (relecture du portage, 14 nov.).
         "arret_urgence_max_s": float,   # arrêt d'urgence continu (écho sous distance_securite_mm) au-delà de ça : la manœuvre se termine
+        # Ajouts du robot (3-8 déc.), partagés avec la simulation depuis le 8 déc. (étape 2 de la traduction) ; origine
+        # et justification de chaque valeur : commentaires de __init__ ci-dessous. 0 = désactivé.
+        "braquage_max_suivi_deg_s": float,      # vitesse du servo en SUIVI, ligne au centre
+        "braquage_max_bord_deg_s": float,       # vitesse du servo en SUIVI, ligne au bord ou perdue
+        "acceleration_lacet_max_mm_s2": float,  # budget latéral de la cuvette (vitesse du servo selon la vitesse)
+        "essieu_cuvette_mm": float,             # centre de la cuvette devant l'essieu arrière (picar.glb)
+        "garde_vitesse_mm_s": float,            # garde anti-zigzag : vitesse plafond (0 = désactivée)
+        "garde_servo_deg": float,
+        "garde_demi_periode_s": float,
+        "garde_changements": int,
+        "garde_fenetre_s": float,
+        "mise_en_forme_s": float,               # changements de vitesse en deux moitiés (demi-période de la bille)
+        "entree_deux_temps_s": float,           # braquage en deux temps à l'entrée d'un virage
+        "entree_rearmement_s": float,
+        "entree_fraction": float,
+        "entree_vitesse_mm_s": float,
+        "entree_tot": bool,
+        "sortie_duree_s": float,                # limite du contre-braquage en sortie de virage
+        "sortie_max_deg": float,
+        "retour_vitesse_deg_s": float,          # retour du servo après une longue perte
+        "retour_duree_s": float,
+        "retour_perte_min_s": float,
     }
 
     def __init__(self):
@@ -563,7 +585,8 @@ class Controleur:
 
     def _etat_suivi(self, sondes, d_mm, dt):
         """Suivi de ligne, avec arrêt (ou contournement) devant un obstacle situé sur le chemin."""
-        self.suivi.vitesse_mesuree_mm_s = self._vitesse_odometrie_mm_s()  # loi de Stanley (robot)
+        self.suivi.vitesse_mesuree_mm_s = self._vitesse_odometrie_mm_s()  # loi de Stanley
+        self.suivi.stanley_servo_par_roue = (ReglagesRobot.ANGLE_MAX - 90.0) / self.robot.angle_roues_max_deg
         r = self.suivi.calculer(sondes, dt)
         if (self.suivi.ligne == constantes.Ligne.PERDUE and self.suivi.temps_sans_ligne() > self.retrouver.apres_s
                 and self.memoire.ligne):

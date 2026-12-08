@@ -66,4 +66,4 @@ def test_odometrie_de_manoeuvre_pas_a_pas(chemin):
             "tour %d (%s) : godot %r python %r" % (i, tour["etat"], attendu, resultats)
         n += 1
     # Traces sans manoeuvre odometrique (suivi, rattrapage ou RETROUVER seulement) : rien a comparer.
-    assert n > 0 or any(nom in chemin for nom in ("virage_serre", "parcours_fourni", "epingle_180_retrouver"))
+    assert n > 0 or any(nom in chemin for nom in ("virage_serre", "parcours_fourni", "epingle_180_retrouver", "epingle_180_ajouts"))

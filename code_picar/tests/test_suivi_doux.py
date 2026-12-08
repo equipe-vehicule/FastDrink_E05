@@ -4,6 +4,7 @@ vitesse du servo limitée en SUIVI (conduire.py, SUIVI_DOUX ; --suivi-ancien rev
 Le virage en boucle fermée utilise un monde cinématique simple (la pose de l'odométrie est la vérité) et une noirceur
 de sonde linéaire sur 19 mm autour du bord du ruban : HYPOTHÈSES du test, pas des mesures.
 """
+import json
 import math
 import os
 import sys
@@ -18,12 +19,36 @@ from fastdrink.conduite.reglages import ReglagesRobot  # noqa: E402
 from fastdrink.conduite.suivi_ligne import SuiviLigne  # noqa: E402
 
 DEMI_BANDE_MM = 9.0          # ruban de 18 mm (guide, section 1)
+with open(os.path.join(os.path.dirname(__file__), "..", "..", "reglages_algorithmes.json"), encoding="utf-8") as f:
+    _JSON = json.load(f)
+SUIVI_JSON = _JSON["suivi"]                 # valeurs du suivi communes au robot et à la simulation (8 déc.)
+CONTROLEUR_JSON = _JSON["controleur"]       # ajouts du contrôleur, communs depuis le 8 déc. (étape 2)
+# Valeurs de conduire.py avant le 8 déc. (étape 2 de la traduction : depuis, reglages_algorithmes.json, objet
+# « controleur », combinaison 20). Les tests qui essaient ces ajouts les redonnent en options.
+ANCIEN_SUIVI_DOUX_SERVO_DEG_S = 60.0
+ANCIEN_SUIVI_SERVO_BORD_DEG_S = 180.0
+ANCIEN_SUIVI_SERVO_BUDGET_MM_S2 = 250.0
+ANCIEN_SUIVI_DOUX_KD = 0.04
+ANCIEN_GARDE_VITESSE_MM_S = 100.0
+ANCIEN_MISE_EN_FORME_VITESSE_S = 0.515
+ANCIEN_ENTREE_DEUX_TEMPS_S = 0.515
+ANCIEN_ENTREE_VITESSE_MM_S = 90.0
 
 
 def SAUT_MAX_PAR_PAS(dt):
     """Saut du servo toléré en un pas : vitesse du bord (180°/s), plafond de la loi selon la vitesse (7 déc., nuit ;
     avant : < 10°, quand le centre était à 60°/s) ; +1 : arrondi à l'entier."""
-    return conduire.SUIVI_SERVO_BORD_DEG_S * dt + 1.0
+    return ANCIEN_SUIVI_SERVO_BORD_DEG_S * dt + 1.0
+
+
+# Options qui redonnent ces anciennes valeurs (une option tapée après passe avant).
+ANCIENNES_OPTIONS = ("--servo-centre", "60", "--servo-bord", "180", "--servo-budget", "250", "--garde-zigzag", "100",
+                     "--entree-deux-temps", "0.515", "--entree-vitesse", "90")
+
+
+def controleur_ancien(*options):
+    """Contrôleur avec les valeurs de conduire.py d'avant le 8 déc. : les tests du mécanisme restent valables."""
+    return controleur(*ANCIENNES_OPTIONS, *options)
 
 
 def controleur(*options):
@@ -35,19 +60,20 @@ def controleur(*options):
 
 def test_reglages_par_defaut_et_retour_a_l_ancien():
     c = controleur()
-    assert c.suivi.seuil_noirceur_seule == conduire.SUIVI_DOUX_SEUIL_NOIRCEUR
+    assert c.suivi.seuil_noirceur_seule == SUIVI_JSON["seuil_noirceur_seule"]
     assert c.suivi.cote_perte_brut
-    assert c.suivi.zone_morte_mm == conduire.SUIVI_REACTIF_ZONE_MORTE_MM          # suivi réactif (7 déc.)
-    assert c.suivi.seuil_maintien_virage_mm == conduire.SUIVI_REACTIF_SEUIL_MAINTIEN_MM
+    assert c.suivi.zone_morte_mm == SUIVI_JSON["zone_morte_mm"]         # suivi réactif (7 déc.)
+    assert c.suivi.seuil_maintien_virage_mm == SUIVI_JSON["seuil_maintien_virage_mm"]
     lent = controleur("--suivi-lent")                                            # suivi doux du 3 déc.
     assert lent.suivi.zone_morte_mm == conduire.SUIVI_DOUX_ZONE_MORTE_MM
     assert lent.suivi.seuil_maintien_virage_mm == conduire.SEUIL_MAINTIEN_VIRAGE_MM
-    assert c.braquage_max_suivi_deg_s == conduire.SUIVI_DOUX_SERVO_DEG_S
-    assert c.suivi.kd == conduire.SUIVI_DOUX_KD
+    assert c.braquage_max_suivi_deg_s == CONTROLEUR_JSON["braquage_max_suivi_deg_s"]
+    assert c.suivi.kd == SUIVI_JSON["kd"] == ANCIEN_SUIVI_DOUX_KD
+    assert controleur_ancien().braquage_max_suivi_deg_s == ANCIEN_SUIVI_DOUX_SERVO_DEG_S
     a = controleur("--suivi-ancien")
     assert a.suivi.seuil_noirceur_seule == 0.0 and not a.suivi.cote_perte_brut
     assert a.suivi.constante_erreur_s == 0.0 and a.suivi.zone_morte_mm == 0.0
-    assert a.braquage_max_suivi_deg_s == 0.0 and a.suivi.kd != conduire.SUIVI_DOUX_KD
+    assert a.braquage_max_suivi_deg_s == 0.0 and a.suivi.kd != ANCIEN_SUIVI_DOUX_KD
     assert controleur("--reglage", "suivi:kd=0.1").suivi.kd == 0.1      # --reglage garde la priorité
     assert c.suivi.integrale_zone_morte and not a.suivi.integrale_zone_morte
     assert c.suivi.stanley and not controleur("--sans-stanley").suivi.stanley and not a.suivi.stanley
@@ -115,10 +141,10 @@ def test_zone_morte_ignore_un_petit_ecart():
 
 
 def test_servo_limite_en_suivi():
-    c = controleur("--servo-bord", "0", "--servo-budget", "0")   # ligne sur la sonde 0 : sinon la limite du bord (test plus bas)
+    c = controleur_ancien("--servo-bord", "0", "--servo-budget", "0")   # ligne sur la sonde 0 : sinon la limite du bord (test plus bas)
     pas(c, [0, 0, 1, 0, 0], CENTRE, 5)
     angles = [pas(c, [1, 0, 0, 0, 0], [1.0, 0.1, 0.0, 0.0, 0.0]) for _ in range(10)]
-    pas_max = conduire.SUIVI_DOUX_SERVO_DEG_S * 0.06 + 1.0           # +1 : arrondi à l'entier
+    pas_max = ANCIEN_SUIVI_DOUX_SERVO_DEG_S * 0.06 + 1.0           # +1 : arrondi à l'entier
     precedent = 90
     for a in angles:
         assert abs(a - precedent) <= pas_max
@@ -215,9 +241,9 @@ def test_stanley_se_recentre_sans_zigzag_sur_une_droite(retard):
 
 def test_stanley_ne_braque_pas_plus_fort_au_ralenti():
     """Journaux 202835 et 202943 : à ~60 mm/s, après un virage, Stanley braquait ~2,2 fois plus qu'à 130 mm/s et le
-    servo balançait. Sous le plancher (SUIVI_STANLEY_V_MIN_MM_S), la réponse à un écart est celle du plancher."""
+    servo balançait. Sous le plancher (suivi:stanley_v_min_mm_s), la réponse à un écart est celle du plancher."""
     reponses = []
-    for v in (60.0, conduire.SUIVI_STANLEY_V_MIN_MM_S):
+    for v in (60.0, SUIVI_JSON["stanley_v_min_mm_s"]):
         s = controleur().suivi
         s.vitesse_mesuree_mm_s = v
         reponses.append(s._braquage_stanley(10.0, 0.06))
@@ -233,7 +259,7 @@ def test_reprise_franche_garde_le_braquage_apres_une_perte():
         pas(c, [0, 0, 0, 1, 0], [0.0, 0.0, 0.1, 1.0, 0.1], 6)       # ligne qui part à droite (virage à droite)
         pas(c, [0, 0, 0, 0, 0], [0.0, 0.0, 0.3, 0.25, 0.0], 2)     # entre les sondes 2 et 3 (~ +9 mm)
         a_perdue = pas(c, [0, 0, 0, 0, 0], [0.0] * 5, 30)           # ligne perdue, braquage à droite gardé
-        assert c.suivi.nom_ligne() == "PERDUE" and a_perdue > 95
+        assert c.suivi.nom_ligne() == "PERDUE" and a_perdue > 90       # à droite (94 avec stanley_k_s 0,4, c20)
         angle = pas(c, [0, 0, 0, 0, 0], [0.0, 0.2, 0.35, 0.0, 0.0], 25)   # bruit : paire 1-2 (~ -7 mm)
         if garde:
             assert c.suivi.nom_ligne() == "PERDUE" and angle == a_perdue
@@ -256,9 +282,9 @@ def test_vitesse_ligne_perdue_puis_vitesse_de_virage_en_sortie():
     c = controleur()
     perdre_a_droite(c)
     assert c.suivi.nom_ligne() == "PERDUE"
-    assert c.suivi._derniere_sortie.y == conduire.SUIVI_VITESSE_PERDUE_MM_S
+    assert c.suivi._derniere_sortie.y == SUIVI_JSON["vitesse_perdue_mm_s"]
     pas(c, [0, 0, 0, 1, 0], [0.0, 0.0, 0.1, 1.0, 0.1])                 # ligne revue, décentrée
-    assert c.suivi._derniere_sortie.y <= c.suivi.vitesse_virage_mm_s < conduire.SUIVI_VITESSE_PERDUE_MM_S
+    assert c.suivi._derniere_sortie.y <= c.suivi.vitesse_virage_mm_s < SUIVI_JSON["vitesse_perdue_mm_s"]
     a = controleur("--vitesse-perdue", "0")                             # comportement d'avant
     perdre_a_droite(a)
     assert a.suivi._derniere_sortie.y == a.suivi.vitesse_virage_mm_s
@@ -312,12 +338,12 @@ def test_servo_plus_rapide_quand_la_ligne_arrive_au_bord():
     """Ligne centrée, puis sur la sonde 4 : le servo braque à 180°/s (10,8° par pas) au lieu de 60°/s (3,6°). Sans le
     budget d'accélération latérale (--servo-budget 0), qui remplace cette limite du bord."""
     for options, pas_max in ((("--servo-budget", "0"), 10.8), (("--servo-bord", "0", "--servo-budget", "0"), 3.6)):
-        c = controleur(*options)
+        c = controleur_ancien(*options)
         a0 = pas(c, [0, 0, 1, 0, 0], CENTRE, 20)
         a1 = pas(c, [0, 0, 0, 0, 1], [0.0, 0.0, 0.0, 0.1, 1.0])
         assert abs(a1 - a0) == pytest.approx(pas_max, abs=1.01), options
     # au centre, la limite reste 60°/s
-    c = controleur("--servo-budget", "0")
+    c = controleur_ancien("--servo-budget", "0")
     a0 = pas(c, [0, 0, 1, 0, 0], CENTRE, 20)
     a1 = pas(c, [0, 0, 0, 1, 0], [0.0, 0.0, 0.1, 1.0, 0.1])
     assert abs(a1 - a0) <= 3.6 + 1.01
@@ -338,7 +364,7 @@ def _vitesses_apres_echelon(c, obstacle=False, dt=0.02):
 
 def test_mise_en_forme_de_la_vitesse_en_deux_moities():
     c = controleur()
-    assert c.mise_en_forme_s == conduire.MISE_EN_FORME_VITESSE_S
+    assert c.mise_en_forme_s == ANCIEN_MISE_EN_FORME_VITESSE_S
     sans = controleur("--mise-en-forme", "0")
     assert sans.mise_en_forme_s == 0.0
     v = _vitesses_apres_echelon(c)
@@ -411,38 +437,38 @@ def test_quatre_sondes_sans_alignement_ne_font_pas_l_arrivee():
 
 def test_vitesse_du_servo_selon_la_vitesse_de_la_voiture():
     """Budget de 250 mm/s² : ~97°/s de servo à 200 mm/s, ~177°/s à 110 ; entre 60 et 180°/s (bord)."""
-    c = controleur()
-    assert c.acceleration_lacet_max_mm_s2 == conduire.SUIVI_SERVO_BUDGET_MM_S2
+    c = controleur_ancien()
+    assert c.acceleration_lacet_max_mm_s2 == ANCIEN_SUIVI_SERVO_BUDGET_MM_S2
     r = c.robot
 
     def attendu(v):
         roues = math.degrees(250.0 * r.empattement_mm / (137.0 * v))
-        return min(max(roues * 45.0 / r.angle_roues_max_deg, conduire.SUIVI_DOUX_SERVO_DEG_S),
-                   conduire.SUIVI_SERVO_BORD_DEG_S)
+        return min(max(roues * 45.0 / r.angle_roues_max_deg, ANCIEN_SUIVI_DOUX_SERVO_DEG_S),
+                   ANCIEN_SUIVI_SERVO_BORD_DEG_S)
 
     for v, approx in ((200.0, 97.0), (110.0, 177.0), (600.0, 60.0), (20.0, 180.0)):
         c.odo.v_estimee = v
         assert c.braquage_max_suivi_selon_vitesse() == pytest.approx(attendu(v))
         assert c.braquage_max_suivi_selon_vitesse() == pytest.approx(approx, abs=2.0)
-    assert controleur("--servo-budget", "0").acceleration_lacet_max_mm_s2 == 0.0
+    assert controleur_ancien("--servo-budget", "0").acceleration_lacet_max_mm_s2 == 0.0
 
 
 def test_budget_du_servo_ne_fait_que_ralentir():
     """Journaux du 8 déc. (011331, 011433) : le budget montait le servo à 180°/s au centre à basse vitesse
     (oscillations en sortie de virage). Il doit seulement réduire : centre <= 60, bord <= 180 et ~97 à 200 mm/s."""
-    c = controleur()
+    c = controleur_ancien()
     for v in (20.0, 110.0, 200.0, 600.0):
         c.odo.v_estimee = v
         c._ligne_au_bord = False
-        assert c.vitesse_servo_suivi() <= conduire.SUIVI_DOUX_SERVO_DEG_S + 1e-9
+        assert c.vitesse_servo_suivi() <= ANCIEN_SUIVI_DOUX_SERVO_DEG_S + 1e-9
         c._ligne_au_bord = True
         assert c.vitesse_servo_suivi() == pytest.approx(
-            min(conduire.SUIVI_SERVO_BORD_DEG_S, c.braquage_max_suivi_selon_vitesse()))
+            min(ANCIEN_SUIVI_SERVO_BORD_DEG_S, c.braquage_max_suivi_selon_vitesse()))
     c.odo.v_estimee = 200.0
     assert c.vitesse_servo_suivi() == pytest.approx(97.0, abs=2.0)
     c.odo.v_estimee = 20.0
     c._ligne_au_bord = False
-    assert c.vitesse_servo_suivi() == pytest.approx(conduire.SUIVI_DOUX_SERVO_DEG_S)
+    assert c.vitesse_servo_suivi() == pytest.approx(ANCIEN_SUIVI_DOUX_SERVO_DEG_S)
 
 
 def _entree(c, bord, angle, dt=0.06, revenue=None):
@@ -457,22 +483,22 @@ def _entree(c, bord, angle, dt=0.06, revenue=None):
 
 def test_entree_de_virage_braque_en_deux_temps():
     """Après une droite, ligne au bord, butée demandée (135) : moitié (112,5) pendant 0,515 s, puis 135."""
-    c = controleur()
-    assert c.entree_deux_temps_s == conduire.ENTREE_DEUX_TEMPS_S
+    c = controleur_ancien()
+    assert c.entree_deux_temps_s == ANCIEN_ENTREE_DEUX_TEMPS_S
     for _ in range(20):                          # 1,2 s de droite
         _entree(c, False, 90.0)
     t, angles = 0.0, []
     while t < 1.0:
         angles.append((t, _entree(c, True, 135.0)))
         t += 0.06
-    assert all(a == pytest.approx(112.5) for (tt, a) in angles if tt < conduire.ENTREE_DEUX_TEMPS_S - 0.07)
-    assert all(a == 135.0 for (tt, a) in angles if tt > conduire.ENTREE_DEUX_TEMPS_S + 0.07)
+    assert all(a == pytest.approx(112.5) for (tt, a) in angles if tt < ANCIEN_ENTREE_DEUX_TEMPS_S - 0.07)
+    assert all(a == 135.0 for (tt, a) in angles if tt > ANCIEN_ENTREE_DEUX_TEMPS_S + 0.07)
 
 
 def test_entree_sans_retour_en_arriere_ni_rearmement_trop_tot():
     """Servo déjà à 120 quand la ligne touche le bord : il y reste (pas de recul à 112,5). Ligne au bord 0,3 s
     après la fin : pas de nouveau braquage en deux temps (sortie de virage)."""
-    c = controleur()
+    c = controleur_ancien()
     for _ in range(20):
         _entree(c, False, 90.0)
     c.reprise.memoriser_angle(120.0)
@@ -482,12 +508,12 @@ def test_entree_sans_retour_en_arriere_ni_rearmement_trop_tot():
     for _ in range(5):
         _entree(c, False, 90.0)
     assert _entree(c, True, 60.0) == 60.0
-    assert controleur("--entree-deux-temps", "0").entree_deux_temps_s == 0.0
+    assert controleur_ancien("--entree-deux-temps", "0").entree_deux_temps_s == 0.0
 
 
 def test_entree_en_deux_temps_inactive_hors_suivi():
     """Hors SUIVI ou pendant la reprise douce : angle inchangé et rien d'armé."""
-    c = controleur()
+    c = controleur_ancien()
     for _ in range(20):
         _entree(c, False, 90.0)
     c._ligne_au_bord = True
@@ -508,17 +534,17 @@ def _servo_en_zigzag(c, amplitude, demi_periode_s, duree_s, dt=0.06):
 
 def test_garde_zigzag_plafonne_la_vitesse():
     """Allers-retours de 30° en 0,3 s : plafond ; 10° ou 1 s par aller : rien (virage normal)."""
-    c = controleur()
+    c = controleur_ancien()
     assert c.nom_etat().startswith("SUIVI")
-    assert c.garde_vitesse_mm_s == conduire.GARDE_VITESSE_MM_S
+    assert c.garde_vitesse_mm_s == ANCIEN_GARDE_VITESSE_MM_S
     assert _servo_en_zigzag(c, 30.0, 0.3, 1.5)
-    assert not _servo_en_zigzag(controleur(), 10.0, 0.3, 3.0)
-    assert not _servo_en_zigzag(controleur(), 40.0, 1.0, 4.0)
-    assert controleur("--garde-zigzag", "0").garde_vitesse_mm_s == 0.0
+    assert not _servo_en_zigzag(controleur_ancien(), 10.0, 0.3, 3.0)
+    assert not _servo_en_zigzag(controleur_ancien(), 40.0, 1.0, 4.0)
+    assert controleur_ancien("--garde-zigzag", "0").garde_vitesse_mm_s == 0.0
 
 
 def test_garde_zigzag_levee_apres_la_fenetre():
-    c = controleur()
+    c = controleur_ancien()
     assert _servo_en_zigzag(c, 30.0, 0.3, 1.5)
     t = 0.0
     while t < c.garde_fenetre_s + 0.1:
@@ -529,7 +555,7 @@ def test_garde_zigzag_levee_apres_la_fenetre():
 
 def _vitesse_apres_entree(*args):
     """Vitesse après rampe (mm/s) 0,4 s après l'arrivée de la ligne au bord, en roulant à 160 mm/s demandés."""
-    c = controleur(*args)
+    c = controleur_ancien(*args)
     c._v_mm_s = c._v_rampe = 160.0
     for _ in range(20):                          # 1,2 s de droite
         c._ligne_au_bord = False
@@ -543,7 +569,7 @@ def _vitesse_apres_entree(*args):
 def test_entree_de_virage_freine_pendant_le_premier_temps():
     """Pendant le 1er temps du braquage d'entrée, la vitesse visée tombe à ENTREE_VITESSE_MM_S (90) ;
     --entree-vitesse 0 : pas de freinage."""
-    assert conduire.ENTREE_VITESSE_MM_S == conduire.SUIVI_VITESSE_PERDUE_MM_S
+    assert ANCIEN_ENTREE_VITESSE_MM_S == 90.0
     assert _vitesse_apres_entree() < 150.0
     assert _vitesse_apres_entree("--entree-vitesse", "0") == pytest.approx(160.0)
 
@@ -639,7 +665,9 @@ def test_retour_rapide_survit_a_une_lecture_sans_sonde():
     """Journaux 050809 et 051020 : sortie du virage 1, ligne revenue sur s4 (00001, 00001), puis une lecture sans
     sonde où la ligne est estimée entre s3 et s4 (00000, ESTIMEE), puis 00010. Le retour rapide doit rester actif ;
     une vraie perte (PERDUE) l'annule."""
-    c = controleur("--retour-vitesse", "120", "--retour-duree", "0.7")
+    # --vitesse-perdue 90 (ancien défaut) : à 130 mm/s (c20), le budget du servo selon la vitesse
+    # passe sous 180 deg/s et le test ne verrait plus le passage de 180 à 120.
+    c = controleur_ancien("--retour-vitesse", "120", "--retour-duree", "0.7", "--vitesse-perdue", "90")
     vide, s4 = [0.0] * 5, [0.0, 0.0, 0.0, 0.0, 1.0]
     pas(c, [0, 0, 0, 0, 1], s4, 5)
     pas(c, [0, 0, 0, 0, 0], vide, 25)                    # 1,5 s de perte
@@ -677,9 +705,34 @@ def test_fichier_reglages_essai_du_depot_est_valide():
     c = conduire.controleur_robot(args)
     assert c.sortie_duree_s == 0.5 and not c.entree_tot and c.entree_deux_temps_s == 0.0
     assert c.suivi.stanley_k_s == 0.4 and c.suivi.stanley_tau_cap_s == 0.3
-    assert args.vitesse_max == 200 and args.vitesse_perdue == 130 and args.stanley_v_min == 180
-    assert c.suivi.vitesse_virage_mm_s == 110
+    # Valeurs de la combinaison 20 : reglages_algorithmes.json depuis le 8 déc. (étapes 1 et 2 de la traduction).
+    assert c.suivi.vitesse_max_mm_s == 200 and c.suivi.kd == 0.04
+    assert c.suivi.vitesse_perdue_mm_s == 130 and c.suivi.stanley_v_min_mm_s == 180
+    assert c.suivi.vitesse_virage_mm_s == 110 and c.suivi.maintien_virage_s == 1.2
     assert c.robot.acceleration_montee_mm_s2 == 150 and c.robot.deceleration_freinage_mm_s2 == 250
+    assert (c.braquage_max_suivi_deg_s, c.braquage_max_bord_deg_s, c.acceleration_lacet_max_mm_s2) == (90, 120, 200)
+    assert (c.mise_en_forme_s, c.garde_vitesse_mm_s, c.sortie_max_deg, c.entree_vitesse_mm_s) == (0.515, 0, 35, 110)
+
+
+def _reglages_effectifs(c):
+    """Valeurs effectives du contrôleur et de ses modules (nombres, booléens, textes)."""
+    vus = {}
+    for nom, obj in [("c", c)] + [(n, getattr(c, n)) for n in ("suivi", "robot", "reprise", "rattrapage", "fluide")]:
+        for cle, v in vars(obj).items():
+            if not cle.startswith("_") and isinstance(v, (bool, int, float, str)):
+                vus[nom + "." + cle] = v
+    return vus
+
+
+def test_fichier_reglages_essai_donne_la_combinaison_20():
+    """Le fichier allégé (8 déc., étape 2) + reglages_algorithmes.json = la copie figée de la combinaison 20."""
+    dossier = conduire.os.path.dirname(conduire.__file__)
+    actuel = conduire.controleur_robot(conduire.lire_arguments(
+        ["ligne", "--fichier", conduire.os.path.join(dossier, "reglages_essai.json")]))
+    fige = conduire.controleur_robot(conduire.lire_arguments(
+        ["ligne", "--fichier", conduire.os.path.join(dossier, "reglages_essai_stable_c20.json")]))
+    a, b = _reglages_effectifs(actuel), _reglages_effectifs(fige)
+    assert {k: (a[k], b.get(k)) for k in a if a[k] != b.get(k)} == {}
 
 
 def test_reglage_stable_c20_est_valide():

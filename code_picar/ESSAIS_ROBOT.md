@@ -1806,6 +1806,48 @@ Comparaison : même commande avec `--servo-budget 0` (comportement d'avant 69ff5
 
 **À regarder ensuite** : à l'entrée de chaque virage, la ligne est perdue 2 à 2,5 s braquée en butée (même journaux) ; à comparer avec les journaux d'avant 69ff583.
 
+## Étape : braquage d'entrée de virage en deux temps (8 déc.)
+
+**Constat** (Mehdi, 3 essais avec 088b82c) : la bille tombe au premier virage. La sortie est bonne, mais l'entrée est trop brusque. Dans les journaux `ligne_20261208_012335`, `012724` et `012819`, la ligne passe au bord (s0 ou s4). Le servo part alors en butée à 180°/s.
+
+**Ce qui change** (`controleur.py`, `_entree_en_deux_temps` ; réglage dans `conduire.py`) : on applique au servo la même mise en forme en deux temps (ZV) que pour la vitesse.
+
+- **Déclenchement** : en SUIVI, hors reprise douce, quand la ligne arrive au bord après au moins 1 s sans bord.
+- **Pendant 0,515 s** (demi-période de la bille mesurée par Mehdi) : angle = 90 + ½ (cible − 90), sans jamais revenir en arrière.
+- **Ensuite** : braquage complet, avec les limites de vitesse du servo habituelles.
+- **Réarmement après 1 s** : HYPOTHÈSE (non mesurée).
+- **Nouveaux réglages** : `ENTREE_DEUX_TEMPS_S = 0.515` et `ENTREE_REARMEMENT_S = 1.0`. L'option `--entree-deux-temps 0` désactive la mise en forme pour comparer.
+- Contournement et simulation Godot : non touchés. Tests : 943 réussis.
+
+**Rejeu sur le modèle de bille des collègues** (`bille_journaux.rejouer`, en boucle ouverte, sans la ligne). La marge va de 0 à 1 ; 1 veut dire que la bille est au bord.
+
+| Journal | Pire marge avant | Pire marge après |
+|---|---|---|
+| 012335 | 0,49 (14,7 s, 2e virage) | 0,50 (même endroit : aucun gain) |
+| 012724 | 0,45 (8,3 s) | 0,36 |
+| 012819 | 0,45 (8,1 s) | 0,31 |
+| 011433 | 0,51 (13,9 s) | 0,37 |
+
+**Limites** :
+
+- **Modèle en boucle ouverte.** Sur le robot, braquer moins fort au début peut élargir la trajectoire et faire perdre la ligne plus longtemps.
+- **Pas de gain au 2e virage de 012335.** La ligne glisse de s2 à s1 puis à s0. Le pire moment vient ensuite, ligne PERDUE et servo en butée (14,5 à 15 s).
+
+**Essai à faire** (vérifier d'abord `git log -1 --oneline` sur le Pi) :
+
+```
+python3 conduire.py ligne --vitesse-max 200 --reglage robot:deceleration_freinage_mm_s2=110
+```
+
+**Comparaison** : même commande avec `--entree-deux-temps 0`.
+
+**À rapporter** :
+
+- la bille tombe ou non, et à quel virage ;
+- l'entrée paraît plus douce ou non ;
+- le robot élargit le virage ou perd la ligne plus longtemps ;
+- les noms des journaux.
+
 ## Quoi rapporter après chaque essai
 
 - La commande exacte, la ligne « Fin : … » (ou le message d'erreur) et le fichier `journaux/<mode>_<date>.csv`.

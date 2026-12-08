@@ -154,6 +154,19 @@ class Controleur:
         self._historique_rampe = []          # [(temps, vitesse après rampe)] sur mise_en_forme_s
         self._t_forme = 0.0
         self._obstacle_a_portee = False      # _approche_obstacle : un écho est sur le chemin à ce pas
+        # Robot seulement (8 déc., accord de Mehdi ; 0 = désactivé, comme la simulation) : braquage en deux temps à
+        # l'entrée d'un virage (« input shaping » ZV sur le servo). Quand la ligne arrive au bord (sonde extérieure ou
+        # perdue) après au moins entree_rearmement_s sans bord, le servo ne fait que la moitié du braquage demandé
+        # (autour de 90) pendant entree_deux_temps_s, puis le braquage complet : l'oscillation de la bille lancée par la
+        # 1re moitié est annulée par la 2e. Constat : journaux de Mehdi du 8 déc. (012335, 012724, 012819 ; pire marge
+        # de la bille à l'entrée du 1er virage) ; modèle de bille des collègues rejoué sur ces journaux : marge à
+        # l'entrée 0,45 -> 0,22-0,28. Jamais de retour en arrière du servo. Pas pendant la reprise douce (contournement
+        # inchangé). Valeurs : voir conduire.py.
+        self.entree_deux_temps_s = 0.0
+        self.entree_rearmement_s = 1.0
+        self._t_entree = 0.0
+        self._entree_debut = -1.0            # instant du début du braquage en deux temps (< 0 : aucun)
+        self._t_sans_bord = 0.0              # durée en SUIVI sans ligne au bord
 
         # ----- Modules (leurs réglages s'écrivent par ex. controleur.suivi.kp = 2.0,
         # controleur.epreuve.distance_recul_mm = 150)
@@ -291,11 +304,16 @@ class Controleur:
             self._t_etat += dt
             self._t_urgence = 0.0
         angle = gd.clampf(angle, ReglagesRobot.ANGLE_MIN, ReglagesRobot.ANGLE_MAX)
-        if self.reprise.en_cours(self._etat == Etat.SUIVI, dt):
+        en_suivi = self._etat == Etat.SUIVI
+        if self.reprise.en_cours(en_suivi, dt):
             cible = self.reprise.limiter_vitesse(cible)
             angle = self.reprise.limiter_angle(angle, dt)
-        elif self._etat == Etat.SUIVI and self.braquage_max_suivi_deg_s > 0.0:
-            angle = self.reprise.limiter_angle(angle, dt, self.vitesse_servo_suivi())
+            self._entree_en_deux_temps(angle, False, dt)
+        else:
+            if self.entree_deux_temps_s > 0.0:
+                angle = self._entree_en_deux_temps(angle, en_suivi, dt)
+            if en_suivi and self.braquage_max_suivi_deg_s > 0.0:
+                angle = self.reprise.limiter_angle(angle, dt, self.vitesse_servo_suivi())
         self.reprise.memoriser_angle(angle)
         if self.garde_vitesse_mm_s > 0.0 and self._garde_zigzag(angle, dt):
             cible = gd.minf(cible, self.garde_vitesse_mm_s)
@@ -384,6 +402,31 @@ class Controleur:
                 and cible * v >= 0.0):
             acceleration = self.robot.acceleration_montee_mm_s2   # accélération (en avant ou en arrière)
         return gd.move_toward(v, cible, acceleration * dt)
+
+    def _entree_en_deux_temps(self, angle, actif, dt):
+        """Braquage en deux temps à l'entrée d'un virage (voir entree_deux_temps_s). actif : SUIVI hors reprise."""
+        if not actif:
+            self._entree_debut = -1.0
+            self._t_sans_bord = 0.0
+            return angle
+        self._t_entree += dt
+        if self._entree_debut >= 0.0 and (not self._ligne_au_bord
+                                          or self._t_entree - self._entree_debut >= self.entree_deux_temps_s):
+            self._entree_debut = -1.0                 # fin : 2e moitié (ou ligne revenue vers le centre)
+        if self._entree_debut < 0.0:
+            if not self._ligne_au_bord:
+                self._t_sans_bord += dt
+                return angle
+            if self._t_sans_bord < self.entree_rearmement_s:
+                self._t_sans_bord = 0.0
+                return angle
+            self._entree_debut = self._t_entree       # entrée de virage après une droite
+            self._t_sans_bord = 0.0
+        moitie = 90.0 + 0.5 * (angle - 90.0)
+        prec = self.reprise._angle_prec
+        if (prec - 90.0) * (angle - 90.0) > 0.0 and gd.absf(prec - 90.0) > gd.absf(moitie - 90.0):
+            return gd.minf(prec, angle) if angle > 90.0 else gd.maxf(prec, angle)   # pas de retour en arrière
+        return moitie
 
     def _mettre_en_forme(self, v_rampe, dt):
         """Moyenne de v_rampe maintenant et il y a mise_en_forme_s (la plus ancienne valeur connue au début)."""

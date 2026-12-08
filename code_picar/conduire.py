@@ -227,6 +227,13 @@ GARDE_SERVO_DEG = 25.0
 # 5 allers-retours en 5,15 s -> période 1,03 s, demi-période 0,515 s. Effet sur la bille non vérifié.
 # --mise-en-forme 0 la désactive (comme avant).
 MISE_EN_FORME_VITESSE_S = 0.515
+# Braquage en deux temps à l'entrée d'un virage (8 déc., accord de Mehdi) : quand la ligne arrive au bord après une
+# droite, la moitié du braquage pendant ENTREE_DEUX_TEMPS_S (même demi-période de la bille que ci-dessus), puis le
+# braquage complet. Modèle de bille rejoué sur les journaux du 8 déc. : marge à l'entrée 0,45 -> ~0,25 ; non vérifié
+# sur le robot. ENTREE_REARMEMENT_S : durée minimale sans ligne au bord avant d'armer (HYPOTHÈSE : 1 s, pour ne pas
+# agir sur les corrections en sortie de virage). --entree-deux-temps 0 la désactive.
+ENTREE_DEUX_TEMPS_S = 0.515
+ENTREE_REARMEMENT_S = 1.0
 SUIVI_DOUX_KD = 0.04                 # moitié de reglages_algorithmes.json (0,08) : la dérivée amplifiait le bruit
 # Suivi réactif (7 déc., demande de Mehdi : le robot met du temps à se recentrer et ralentit à chaque correction).
 # Journaux contournement_20261207_185608 et 185714 (SUIVI) : angle à 90° pendant 68 % du suivi, correction seulement
@@ -350,6 +357,9 @@ def lire_arguments(argv=None):
     ap.add_argument("--mise-en-forme", type=float, default=None,
                     help="demi-période de la bille (s) pour la mise en forme de la vitesse en suivi (défaut "
                          "MISE_EN_FORME_VITESSE_S ; 0 = désactivée)")
+    ap.add_argument("--entree-deux-temps", type=float, default=None,
+                    help="durée (s) de la moitié du braquage à l'entrée d'un virage (défaut ENTREE_DEUX_TEMPS_S ; "
+                         "0 = désactivée)")
     ap.add_argument("--servo-bord", type=float, default=None,
                     help="vitesse du servo (deg/s) quand la ligne est au bord ou perdue (défaut "
                          "SUIVI_SERVO_BORD_DEG_S ; 0 = même vitesse qu'au centre)")
@@ -500,6 +510,8 @@ def regler_suivi_doux(c, args):
     c.garde_vitesse_mm_s = GARDE_VITESSE_MM_S if args.garde_zigzag is None else args.garde_zigzag
     c.garde_servo_deg = GARDE_SERVO_DEG
     c.mise_en_forme_s = MISE_EN_FORME_VITESSE_S if args.mise_en_forme is None else args.mise_en_forme
+    c.entree_deux_temps_s = ENTREE_DEUX_TEMPS_S if args.entree_deux_temps is None else args.entree_deux_temps
+    c.entree_rearmement_s = ENTREE_REARMEMENT_S
     if not any(r.startswith("suivi:kd=") for r in args.reglage):
         c.suivi.kd = SUIVI_DOUX_KD
 

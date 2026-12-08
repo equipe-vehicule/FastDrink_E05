@@ -444,6 +444,54 @@ def test_budget_du_servo_ne_fait_que_ralentir():
     assert c.vitesse_servo_suivi() == pytest.approx(conduire.SUIVI_DOUX_SERVO_DEG_S)
 
 
+def _entree(c, bord, angle, dt=0.06):
+    """Un pas du braquage en deux temps, en SUIVI hors reprise ; mémorise l'angle comme le contrôleur."""
+    c._ligne_au_bord = bord
+    a = c._entree_en_deux_temps(angle, True, dt)
+    c.reprise.memoriser_angle(a)
+    return a
+
+
+def test_entree_de_virage_braque_en_deux_temps():
+    """Après une droite, ligne au bord, butée demandée (135) : moitié (112,5) pendant 0,515 s, puis 135."""
+    c = controleur()
+    assert c.entree_deux_temps_s == conduire.ENTREE_DEUX_TEMPS_S
+    for _ in range(20):                          # 1,2 s de droite
+        _entree(c, False, 90.0)
+    t, angles = 0.0, []
+    while t < 1.0:
+        angles.append((t, _entree(c, True, 135.0)))
+        t += 0.06
+    assert all(a == pytest.approx(112.5) for (tt, a) in angles if tt < conduire.ENTREE_DEUX_TEMPS_S - 0.07)
+    assert all(a == 135.0 for (tt, a) in angles if tt > conduire.ENTREE_DEUX_TEMPS_S + 0.07)
+
+
+def test_entree_sans_retour_en_arriere_ni_rearmement_trop_tot():
+    """Servo déjà à 120 quand la ligne touche le bord : il y reste (pas de recul à 112,5). Ligne au bord 0,3 s
+    après la fin : pas de nouveau braquage en deux temps (sortie de virage)."""
+    c = controleur()
+    for _ in range(20):
+        _entree(c, False, 90.0)
+    c.reprise.memoriser_angle(120.0)
+    assert _entree(c, True, 135.0) == 120.0
+    for _ in range(12):
+        _entree(c, True, 135.0)
+    for _ in range(5):
+        _entree(c, False, 90.0)
+    assert _entree(c, True, 60.0) == 60.0
+    assert controleur("--entree-deux-temps", "0").entree_deux_temps_s == 0.0
+
+
+def test_entree_en_deux_temps_inactive_hors_suivi():
+    """Hors SUIVI ou pendant la reprise douce : angle inchangé et rien d'armé."""
+    c = controleur()
+    for _ in range(20):
+        _entree(c, False, 90.0)
+    c._ligne_au_bord = True
+    assert c._entree_en_deux_temps(135.0, False, 0.06) == 135.0
+    assert _entree(c, True, 135.0) == 135.0      # désarmé : il faut de nouveau une droite
+
+
 def _servo_en_zigzag(c, amplitude, demi_periode_s, duree_s, dt=0.06):
     """Envoie au garde un servo en triangle autour de 90 ; rend vrai si le plafond s'est déclenché."""
     t, declenche = 0.0, False

@@ -63,6 +63,12 @@ VITESSE_RECUL_MM_S = 90.0
 # arrivée 6/6 après (et 6/6 sur la piste du 8 déc.).                                          (--recul-ancien)
 RECUL_DROIT_ZONE_MM = 30.0
 RECUL_DROIT_CAP_DEG = 6.0
+# Jeu ajouté autour de la boîte quand la droite vue avant elle est trop courte pour mesurer le cap (sortie de virage
+# serré) : la voiture peut être de travers de ~4° sans qu'on le sache. 9 déc. soir (Hugo, journal 204605 : boîte 2
+# touchée, sans doute plus près de la sortie de l'épingle que 44 cm). Simulateur, boîte 2 à 30 cm : collision 5/6
+# sans, arrivée 6/6 avec 40 mm ; à 35 et 44 cm 6/6 ; à 20-25 cm la voiture touche la boîte dans le virage même
+# (avant de pouvoir s'arrêter), rien à faire au contournement.                         (--marge-incertaine)
+MARGE_INCERTAINE_MM = 40.0
 
 DOSSIER_JOURNAUX = os.path.join(os.path.dirname(os.path.abspath(__file__)), "journaux")
 # Filtre de l'ultrason sur le robot : FiltreFinal (décision de Mehdi du 1er déc., ESSAIS_ROBOT.md ; validé à l'arrêt
@@ -95,7 +101,11 @@ REGLAGES_ROBOT = {
     # 4,5 s : aucun, bille stable (journaux ligne_20261203_063855, 064007, 064059 ; 2,2 à 4,8 s sans ligne au 2e
     # virage, marge faible). HYPOTHÈSE : sur une autre piste, rouler longtemps sans ligne pourrait faire croiser un
     # autre bout de ruban. Contournement vérifié (contournement_20261203_064757, 065154, 065304). Décision de Mehdi.
-    "rattrapage:apres_s": 4.5,
+    # 6 s au lieu de 4,5 (9 déc. soir, Hugo, journal contournement_20261209_204605) : dans l'épingle de 180° R20 de
+    # la piste de l'évaluation, la voiture a tourné de 135° en 4,5 s sans voir la ligne, puis a reculé (4,5 s de
+    # rattrapage) alors qu'il lui manquait ~45° pour être dans l'axe de la sortie : ~9 s perdues. Simulateur : 84-87 s
+    # au lieu de 90, aucun rattrapage (avec MARGE_INCERTAINE_MM). Revenir : --reglage rattrapage:apres_s=4.5
+    "rattrapage:apres_s": 6.0,
     # Sortie de virage plus douce (3 déc., journaux ligne_20261203_052826 à 055358) : vitesse plafonnée à 60 au lieu
     # de 100 mm/s pendant la reprise douce (vaut aussi après le contournement), vitesse de virage gardée 0,8 s
     # (~une oscillation de la bille, calculée) après le virage, montée en vitesse limitée à 100 au lieu de 240 mm/s²
@@ -333,6 +343,9 @@ def lire_arguments(argv=None):
     ap.add_argument("--recul-ancien", action="store_true",
                     help="devant une boîte : recul toujours braqué et voiture supposée centrée si la droite est trop "
                          "courte (avant le 9 déc. après-midi)")
+    ap.add_argument("--marge-incertaine", type=float, default=MARGE_INCERTAINE_MM, metavar="MM",
+                    help="jeu ajouté autour de la boîte quand la voiture sort d'un virage serré (défaut %.0f ; 0 = "
+                         "avant le 9 déc. soir)" % MARGE_INCERTAINE_MM)
     ap.add_argument("--sans-cap-depart", action="store_true",
                     help="contournement court : S de sortie symétrique, cap de départ ignoré (avant le 3 déc. au soir)")
     ap.add_argument("--sans-reprise-retour", action="store_true",
@@ -397,6 +410,7 @@ def controleur_robot(args):
         c.recul.zone_droite_mm = RECUL_DROIT_ZONE_MM
         c.recul.cap_droit_deg = RECUL_DROIT_CAP_DEG
         c.pose_par_les_sondes = True
+    c.marge_incertaine_mm = args.marge_incertaine
     if args.vitesse_perdue < 0.0:
         raise SystemExit("--vitesse-perdue doit être >= 0")
     c.suivi.vitesse_perdue_mm_s = args.vitesse_perdue

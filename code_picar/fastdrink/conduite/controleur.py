@@ -97,6 +97,9 @@ class Controleur:
         # ----- Réglages propres au contrôleur
         self.contournement_fluide = False
         self.pose_par_les_sondes = False     # robot seulement (conduire.py) : voir _pose_par_rapport_a_la_ligne
+        # Robot seulement (conduire.py) : jeu ajouté au contournement court quand la droite vue avant la boîte est trop
+        # courte pour mesurer le cap (sortie de virage serré). 9 déc. soir, journal 204605 : boîte 2 touchée.
+        self.marge_incertaine_mm = 0.0
         self.recul_fin_ligne_mm = 0.0
         self.hors_ligne_apres_s = 0.0
         self.portee_hors_ligne_mm = 0.0
@@ -465,7 +468,14 @@ class Controleur:
         """Contournement depuis l'arrêt, d_mm devant l'ultrason : fluide si la trajectoire prévue passe sans toucher
         l'obstacle (ContournementFluide.choisir), sinon par phases."""
         pose = self._pose_par_rapport_a_la_ligne()
-        if self.contournement_fluide and self.fluide.choisir(d_mm, self._cote_contournement(), pose.x, pose.y):
+        jeu = getattr(self.fluide, "jeu_mm", None)
+        incertain = self.marge_incertaine_mm > 0.0 and jeu is not None and not self.memoire.droite_mesurable()
+        if incertain:
+            self.fluide.jeu_mm = jeu + self.marge_incertaine_mm   # cap inconnu (sortie de virage serré) : plus large
+        passe = self.contournement_fluide and self.fluide.choisir(d_mm, self._cote_contournement(), pose.x, pose.y)
+        if incertain:
+            self.fluide.jeu_mm = jeu
+        if passe:
             self._demarrer_fluide(d_mm)
             return
         if self.contournement_fluide:

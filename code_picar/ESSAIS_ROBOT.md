@@ -1661,3 +1661,17 @@ Simulateur, graines 1 à 6 : piste de l'évaluation, collision 3/3 avec le code 
 bille montée à 45 % du bord au plus. Option 1 (contourner par l'extérieur après un virage) essayée puis abandonnée : pas
 robuste dans le simulateur. Limite : avec un servo biaisé de 2° ou une vitesse réelle 10 % plus faible que l'estimée,
 le contournement court touche des boîtes dans le simulateur, déjà avec le code du matin. À confirmer sur la voiture.
+
+## Épingle sans marche arrière et marge en sortie de virage (9 déc. soir, Hugo)
+
+Journal `contournement_20261209_204605` : recul roues droites vu aux deux boîtes ; boîte 2 touchée au contournement
+(Hugo : elle est sans doute plus près de la sortie de l'épingle que 44 cm) ; dans l'épingle, 135° tournés en 4,5 s sans
+ligne puis rattrapage (marche arrière) de 4,5 s, ~9 s perdues. À 47 s, objet venu vers la voiture à ~1 m/s (98 -> 4 cm
+en 1 s, puis disparu) : arrêt et contournement d'un obstacle absent, comportement normal.
+Changements (robot seulement) : `rattrapage:apres_s` 4,5 -> 6 s ; jeu du contournement court + 40 mm quand la droite
+avant la boîte est trop courte pour mesurer le cap (`Controleur.marge_incertaine_mm`, `--marge-incertaine`, 0 = avant).
+Simulateur, graines 1 à 6 : boîte 2 à 44 cm 6/6 (84-101 s, 90 avant), à 35 cm 6/6, à 30 cm 6/6 (1/6 avant), à 20-25 cm
+collision dans le virage même (la voiture sort trop large pour s'arrêter avant) ; piste du 8 déc. 6/6 ; aucun
+rattrapage dans l'épingle. Une tentative de mesurer le cap pendant le recul (pente de l'écart lu) a été abandonnée :
+erreur jusqu'à ~8° (sondes par paliers). Servo biaisé de +0,5 à +1° : collisions dans le simulateur, déjà avec l'ancien
+code (dès la boîte 1). À confirmer sur la voiture.

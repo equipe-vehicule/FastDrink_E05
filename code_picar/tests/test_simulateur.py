@@ -30,6 +30,15 @@ def test_piste_evaluation_par_la_gauche():
         assert resume["chute_bille"] is None
 
 
+def test_boite_2_pres_de_l_epingle():
+    """9 déc. soir (journal 204605) : boîte 2 plus près de la sortie de l'épingle (30 cm) ; marge si cap inconnu."""
+    resume, pas, _, _ = simulateur.simuler(
+        "contournement", ["--vitesse-max", "230", "--reglage", "suivi:vitesse_virage_mm_s=110"],
+        simulateur.PISTE_DEFAUT.replace("D440", "D300"), t_max=150, graine=1)
+    assert resume["raison"] == "ARRIVEE" and resume["collision"] is None, resume
+    assert "RATTRAPAGE" not in resume["etats"]
+
+
 def test_piste_ligne_seule():
     resume, _, _, _ = simulateur.simuler("ligne", ["--vitesse-max", "230"], "D800 V+45R200 D600 A")
     assert resume["raison"] == "ARRIVEE"

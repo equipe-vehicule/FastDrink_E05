@@ -65,6 +65,10 @@ class ContournementCourt:
         # lieu de la boîte élargie de la tolérance de centrage et du jeu. Le retour peut commencer avant que la voiture
         # ait dépassé la boîte. < 0 = comportement d'avant (même marge partout).
         self.marge_retour_mm = -1.0
+        # droite_min_mm (essai robot du 9 déc., demande de Mehdi : la marge de retour ne changeait rien à l'œil, car elle
+        # n'ajoute de droite que si le retour toucherait la boîte) : longueur droite minimale, parallèle à la ligne,
+        # entre la fin de la sortie et le début du retour, quoi que fasse la boîte. 0 = comportement d'avant.
+        self.droite_min_mm = 0.0
         # servo_droit_deg (essai robot du 9 déc., demande de Mehdi : voiture pas parallèle à la ligne en longeant la
         # boîte) : angle du servo pour aller tout droit, mesuré en suivi juste avant la boîte (Controleur,
         # servo_droit_mesure). Tout le plan est joué autour de cet angle au lieu de 90, et l'odométrie de la manœuvre
@@ -228,6 +232,7 @@ class ContournementCourt:
                    self.jeu_mm, longueur, longueur / self.vitesse_mm_s, self.vitesse_mm_s, largeur,
                    points[-1][1] + self._robot.avant_voiture_mm() - y_fin_boite)
                 + (" ; marge de retour %.0f mm" % self.marge_retour_mm if self.marge_retour_mm >= 0.0 else "")
+                + (" ; droite minimale %.0f mm" % self.droite_min_mm if self.droite_min_mm > 0.0 else "")
                 + ("" if self._gains_neutres() else " ; gains de cap droite %.2f / gauche %.2f"
                    % (self.gain_cap_droite, self.gain_cap_gauche)))
 
@@ -415,7 +420,7 @@ class ContournementCourt:
             retour = self._s_forme(self.braquage_retour_deg, -ecart)
         self._avant_retour_calcule = sum(p[0] for p in sortie)
         y_face = (d_capteur_mm + self._robot.longueur_avant_mm) * gd.cos(cap0)
-        b = 0.0
+        b = max(0.0, self.droite_min_mm)
         while b <= self.DROITE_MAX_MM:
             plan = sortie + ([(b, 0.0, 0.0)] if b > 0.0 else []) + retour
             contact = self._premier_contact(plan, x0, cap0, y_face)

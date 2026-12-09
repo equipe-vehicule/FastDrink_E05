@@ -477,6 +477,9 @@ def lire_arguments(argv=None):
     ap.add_argument("--marge-retour", type=float, default=-1.0, metavar="MM",
                     help="contournement court : pendant le S de retour, marge exigée depuis la boîte réelle (sans "
                          "tolérance ni jeu) ; le retour commence plus tôt (défaut -1 = même marge que la sortie)")
+    ap.add_argument("--longe-boite", type=float, default=0.0, metavar="MM",
+                    help="contournement court : longueur droite minimale (voiture parallèle à la ligne) entre la sortie "
+                         "et le retour, pour longer la boîte (défaut 0 = seulement si le retour toucherait la boîte)")
     ap.add_argument("--servo-droit-mesure", action="store_true",
                     help="contournement court : plan joué autour du servo moyen mesuré en suivi sur les ~300 derniers "
                          "mm avant la boîte (centre réel du servo) au lieu de 90 ; ignoré s'il est à plus de 3 deg "
@@ -722,6 +725,7 @@ def regler_court(c, args):
     k.reprise_ecart_max_mm = args.reprise_ecart_max
     k.surplus_ecart_mm = args.surplus_ecart
     k.marge_retour_mm = args.marge_retour
+    k.droite_min_mm = args.longe_boite
     k.gain_cap_droite = args.gain_cap_droite
     k.gain_cap_gauche = args.gain_cap_gauche
     c.servo_droit_mesure = args.servo_droit_mesure

@@ -1654,6 +1654,14 @@ réelle pendant le contournement (journaux rejoués) : 0,25-0,28, les pics vienn
 | `--vitesse-max 230` | 0 | 8 mm (médiane 32) | 21,4 s | 0,43 |
 | `--vitesse-max 230 --vitesse-contour 130` | 0 | 8 mm | 20,7 s | 0,47 |
 
+**Contournement étalonné, validé sur le robot (8 déc. au soir ; journaux `contournement_20261209_000237` à `002413`,
+horloge du Pi)** : 14 essais complets (5 fichiers vides : arrêt au démarrage), `--d-arret 100 --d-recul 150`, surtout
+`--vitesse-max 240`. **Aucun contact avec la boîte (observation de l'équipe), `ARRIVEE` 14/14.** Facteur de distance
+mesuré à l'approche : 0,99 à 1,11 ; écart de l'essieu (odométrie) 138 à 183 mm ; distance filtrée à l'arrêt 117 à
+139 mm ; 18,1 à 19,5 s à 240 mm/s. Bille (modèle, commandes rejouées) : 0,25 à 0,44 à 240 mm/s ; 0,47 à 0,58 avec
+`--braquage-recherche 50`. `001051` : 70,7 s, ligne reprise de biais après le S (cap -46°), tour complet du parcours
+puis 2e contournement de la même boîte, arrivée quand même (bille 0,59) : à surveiller.
+
 **À faire sur le robot (dans cet ordre, 3 essais chacun, noter bille, temps, rattrapages)** :
 
 1. `python3 verifier_materiel.py etalonner`, puis piste avec virages : `python3 conduire.py ligne` (suivi rapide) et

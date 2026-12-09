@@ -37,3 +37,12 @@ def test_bille_au_repos_et_freinage_brutal():
         y += v * 0.006
         b2.avancer(0.0, y, 0.0, 0.006)
     assert b2.tombee
+
+
+def test_piste_evaluation_boite_apres_le_virage_de_180():
+    """Boîte 44 cm après le virage de 180° R20 : contournement court (plus l'ancien qui partait vers l'autre ligne
+    droite) et pas de collision jusqu'au 3e obstacle."""
+    resume, pas, piste, robot = simulateur.simuler(
+        "contournement", ["--vitesse-max", "230", "--reglage", "suivi:vitesse_virage_mm_s=110"], t_max=60.0)
+    assert resume["collision"] is None
+    assert "CONTOURNEMENT" not in resume["etats"]

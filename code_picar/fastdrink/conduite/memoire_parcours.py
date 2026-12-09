@@ -127,17 +127,36 @@ class MemoireParcours:
                 return sens.normalized()
         return Vec2(gd.sin(self._odo.cap_global), gd.cos(self._odo.cap_global))
 
+    COUPURE_MM = 60.0             # deux points mémorisés plus loin que ça : la ligne avait été perdue entre eux
+    DROITE_MIN_MM = 80.0          # moins de ligne vue depuis la coupure : direction prise sur le cap de la voiture
+
+    def _debut_depuis_coupure(self):
+        i = len(self.ligne) - 1
+        while i > 0 and self.ligne[i].distance_to(self.ligne[i - 1]) <= self.COUPURE_MM:
+            i -= 1
+        return i
+
     def derniere_droite(self):
         """Direction de la dernière partie DROITE de la ligne, orientée dans le sens de marche : moindres carrés
         (axe principal) sur les derniers points, en remontant tant que tous restent à moins de tolerance_droite_mm de
         la droite ajustée (au-delà, la ligne tournait : ces points sont dans le virage précédent).
         sens_ligne() (2 points à 100 mm, sondes à +/- 9,5 mm près) se trompe jusqu'à ~10 deg. Obstacle juste après un
         virage (banc du 12 nov., graine 7920) : un ajustement sur 400 mm mélangeait virage et droite.
-        Retourne [centre, direction] : un point de la droite (centre des points retenus) et sa direction unitaire."""
-        retenus = self.ligne[gd.maxi(0, len(self.ligne) - 2):]
-        meilleure = self.sens_ligne()
-        for k in range(5, gd.mini(self.points_direction_max, len(self.ligne)) + 1):
-            pts = self.ligne[len(self.ligne) - k:]
+        Retourne [centre, direction] : un point de la droite (centre des points retenus) et sa direction unitaire.
+        9 déc. (Hugo, simulateur, boîte 44 cm après le virage de 180° R20) : la ligne avait été perdue dans le virage ;
+        les points d'avant la perte (de l'autre côté du virage) donnaient un cap de 17° et un écart de 100 mm, le
+        contournement court refusait et l'ancien partait vers l'autre ligne droite. On n'utilise plus que les points
+        vus depuis la dernière coupure (deux points à plus de COUPURE_MM) ; s'ils couvrent moins de
+        DROITE_MIN_MM, la voiture est supposée dans l'axe de la ligne (elle vient de s'y recaler)."""
+        ligne = self.ligne[self._debut_depuis_coupure():]
+        if len(ligne) < 2 or ligne[-1].distance_to(ligne[0]) < self.DROITE_MIN_MM:
+            if not ligne:
+                ligne = self.ligne[-1:]
+            return [self._centre(ligne), Vec2(gd.sin(self._odo.cap_global), gd.cos(self._odo.cap_global))]
+        retenus = ligne[gd.maxi(0, len(ligne) - 2):]
+        meilleure = (ligne[-1] - ligne[gd.maxi(0, len(ligne) - 6)]).normalized()
+        for k in range(5, gd.mini(self.points_direction_max, len(ligne)) + 1):
+            pts = ligne[len(ligne) - k:]
             d = self._axe_principal(pts)
             if self._ecart_max(pts, d) > self.tolerance_droite_mm:
                 break

@@ -547,8 +547,8 @@ class Controleur:
         mm, > 0 = à droite de la ligne ; cap en rad, > 0 = vers la droite). Calculée avec l'odométrie globale, sans
         les sondes : juste même si la ligne n'est plus sous les sondes (voiture arrêtée de travers en sortie de
         virage, graine 71272)."""
-        if len(self.memoire.ligne) < 6:
-            return Vec2.ZERO
+        if len(self.memoire.ligne) < 6 or not self.memoire.droite_mesurable():
+            return Vec2.ZERO               # trop peu de ligne vue depuis la dernière perte (9 déc.) : dans l'axe
         d = self.memoire.derniere_droite()
         centre = d[0]
         sens = d[1]

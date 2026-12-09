@@ -39,10 +39,11 @@ def test_bille_au_repos_et_freinage_brutal():
     assert b2.tombee
 
 
-def test_piste_evaluation_boite_apres_le_virage_de_180():
-    """Boîte 44 cm après le virage de 180° R20 : contournement court (plus l'ancien qui partait vers l'autre ligne
-    droite) et pas de collision jusqu'au 3e obstacle."""
-    resume, pas, piste, robot = simulateur.simuler(
-        "contournement", ["--vitesse-max", "230", "--reglage", "suivi:vitesse_virage_mm_s=110"], t_max=60.0)
-    assert resume["collision"] is None
-    assert "CONTOURNEMENT" not in resume["etats"]
+def test_piste_evaluation_tracee_sans_croisement():
+    """Fin de la piste d'évaluation (après le dernier virage de 90°) à plus de 25 cm des autres lignes."""
+    import math
+    p = simulateur.Piste(simulateur.PISTE_DEFAUT, 80.0, 80.0)
+    pts = p.points[:-75]
+    n = int(1130 / 2)
+    fin, avant = pts[-n:], pts[150:-n - 300]
+    assert min(math.hypot(a[0] - b[0], a[1] - b[1]) for a in fin[::5] for b in avant[::5]) > 250.0

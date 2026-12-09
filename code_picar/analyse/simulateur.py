@@ -44,10 +44,10 @@ from fastdrink.robot.boucle import Fin  # noqa: E402
 # Piste de l'évaluation (cotes données par Hugo le 9 déc.) : 85 cm, boîte 8 × 8, 97 cm, virage 180° R20, 44 cm, boîte,
 # 130 cm, virage 150° R17, 50 cm, boîte, 60 cm, slalom 30° / 60° / 60° R17, 30 cm, virage 90° R17, 45 cm, boîte, 60 cm.
 # Sens des virages d'après la photo (9 déc.) : 180° à gauche, puis tout à droite sauf le 2e virage du slalom.
-# Avec un dernier virage de 90°, la fin rejoignait le début de la piste : virage porté à 160° pour que la fin
-# « remonte » la piste avec 60 cm entre la dernière boîte et l'arrivée, à ~31 cm de toute autre ligne (demande de
-# Hugo, 9 déc.). HYPOTHÈSE : tracé recalé à la main, pas mesuré.
-PISTE_DEFAUT = ("D850 O D970 V-180R200 D440 O D1300 V+150R170 D500 O D600 V+30R170 V-60R170 V+60R170 D300 V+160R170 "
+# Avec ces cotes, la fin rejoignait le début de la piste : centre du dernier virage (90°) remonté en allongeant la
+# droite d'avant (30 -> 80 cm), pour que la fin, perpendiculaire à la 2e ligne droite, passe au-delà du virage de
+# 180° (~30 cm), avec 60 cm entre la dernière boîte et l'arrivée (demande de Hugo, 9 déc.). Tracé recalé à la main.
+PISTE_DEFAUT = ("D850 O D970 V-180R200 D440 O D1300 V+150R170 D500 O D600 V+30R170 V-60R170 V+60R170 D800 V+90R170 "
                 "D450 O D600 A")
 # Piste proche de celle des journaux du 8 déc. (contournement_20261208_223847), longueurs estimées.
 PISTE_ESSAI_8DEC = "D1250 V+ D450 V- D450 O D900 A"

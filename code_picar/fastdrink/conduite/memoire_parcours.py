@@ -128,13 +128,19 @@ class MemoireParcours:
         return Vec2(gd.sin(self._odo.cap_global), gd.cos(self._odo.cap_global))
 
     COUPURE_MM = 60.0             # deux points mémorisés plus loin que ça : la ligne avait été perdue entre eux
-    DROITE_MIN_MM = 80.0          # moins de ligne vue depuis la coupure : direction prise sur le cap de la voiture
+    DROITE_MIN_MM = 40.0          # moins de ligne vue depuis la coupure : direction prise sur le cap de la voiture
+    #                               (3 points sur 50 mm donnent déjà le cap à ~2° près dans le simulateur, 9 déc.)
 
     def _debut_depuis_coupure(self):
         i = len(self.ligne) - 1
         while i > 0 and self.ligne[i].distance_to(self.ligne[i - 1]) <= self.COUPURE_MM:
             i -= 1
         return i
+
+    def droite_mesurable(self):
+        """Assez de ligne vue depuis la dernière perte pour en mesurer la direction (DROITE_MIN_MM)."""
+        ligne = self.ligne[self._debut_depuis_coupure():]
+        return len(ligne) >= 2 and max(q.distance_to(ligne[0]) for q in ligne) >= self.DROITE_MIN_MM
 
     def derniere_droite(self):
         """Direction de la dernière partie DROITE de la ligne, orientée dans le sens de marche : moindres carrés
@@ -147,9 +153,10 @@ class MemoireParcours:
         les points d'avant la perte (de l'autre côté du virage) donnaient un cap de 17° et un écart de 100 mm, le
         contournement court refusait et l'ancien partait vers l'autre ligne droite. On n'utilise plus que les points
         vus depuis la dernière coupure (deux points à plus de COUPURE_MM) ; s'ils couvrent moins de
-        DROITE_MIN_MM, la voiture est supposée dans l'axe de la ligne (elle vient de s'y recaler)."""
+        DROITE_MIN_MM, la voiture est supposée dans l'axe de la ligne. Les points vus pendant le recul ne servent pas
+        (odométrie en marche arrière moins juste : cap faux de 28° sur la piste du 8 déc.)."""
         ligne = self.ligne[self._debut_depuis_coupure():]
-        if len(ligne) < 2 or ligne[-1].distance_to(ligne[0]) < self.DROITE_MIN_MM:
+        if len(ligne) < 2 or max(q.distance_to(ligne[0]) for q in ligne) < self.DROITE_MIN_MM:
             if not ligne:
                 ligne = self.ligne[-1:]
             return [self._centre(ligne), Vec2(gd.sin(self._odo.cap_global), gd.cos(self._odo.cap_global))]

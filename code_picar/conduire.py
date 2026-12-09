@@ -16,6 +16,7 @@ import sys
 
 from fastdrink.conduite.reglages import ReglagesEpreuve
 from fastdrink.conduite.contournement_court import ContournementCourt
+from fastdrink.conduite.filtre_bille import FiltreBille
 from fastdrink.robot.boucle import ENTETES, FILTRES, MODES, boucle, creer_controleur
 from fastdrink.robot.pilote import ouvrir_pilote
 from fastdrink.robot.sondes import Etalonnage
@@ -258,7 +259,9 @@ SUIVI_RAPIDE_VITESSE_PERDUE_MM_S = 70.0
 # butée mécanique des roues n'est pas mesurée (servo qui force = roues qui ne bougent plus). Gardé à 45 par défaut.
 SUIVI_RAPIDE_BRAQUAGE_RECHERCHE_DEG = 45.0
 # Arrivée à 3 sondes voisines (reprise de la branche essai/suivi-ligneHugo, 7 déc. ; SuiviLigne.arrivee_sondes_min),
-# en OPTION seulement (--arrivee-3-sondes). Rejouée sur ~400 journaux du robot (8 déc.) : elle se serait déclenchée avant
+# PAR DÉFAUT depuis le 9 déc. (demande de l'équipe ; --arrivee-5-sondes pour l'enlever). Recompté le 9 déc. (position
+# de l'odométrie) : sur ~400 journaux, déclenchée au vrai trait avant l'arrivée enregistrée dans 30 journaux, mais
+# ailleurs sur le parcours (0,6 à 3,6 m avant le trait) dans 12. Version du 8 déc. : Rejouée sur ~400 journaux du robot (8 déc.) : elle se serait déclenchée avant
 # le vrai trait dans 44 journaux (ligne traversée de biais à la sortie du contournement et dans les virages, sondes
 # 00111 / 11100 servo à 123-135°) ; banc hors ligne : fausse arrivée dans 7 passages sur 8 sur la piste R120. La règle
 # par défaut (5 sondes, ou 3 sondes et noirceur >= 3,5, voiture alignée 0,5 s) a vu l'arrivée à tous les essais du 8 déc.
@@ -305,6 +308,28 @@ COMMANDE_ROUES_LEVEES = 30     # commande basse, comme VITESSE_DEFAUT de mesures
 FICHIER_REGLAGES_ROBOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "reglages_robot_reel.json")
 
 
+# Bille sûre (9 déc., audit des contournements du 8 déc. au soir : bille tombée à chaque essai). Période d'oscillation
+# de la bille pour FiltreBille (--bille-sure). Modèle : 0,86 s (1,16 Hz) ; 1,11 s (0,9 Hz, valeur de la mise en forme
+# du suivi rapide) : côté long, plus sûr si la vraie bille est plus lente que le modèle. HYPOTHÈSE à mesurer : pousser
+# la bille au bord de la cuvette, robot immobile, et compter les allers-retours sur 5 s (vidéo).
+PERIODE_BILLE_S = 1.0 / 0.9
+JEU_MIN_BILLE_SURE_MM = 35.0
+# S avec --bille-sure (banc hors ligne du 9 déc. : 6 parcours, 6 robots imparfaits, 10 % d'échos faux comme les journaux
+# du 8 déc., bille peu amortie) : rampes de braquage de 0,8 s (proches de la période de la bille : peu d'à-coup de
+# lacet) à 80 mm/s, soit des rampes de 64 mm, presque aussi courtes qu'à 110 mm/s et 0,5 s (55 mm) : S aussi serré.
+# Jeu 50 (35 au plus juste) : 0 contact sur 36, au moins 11 mm ; jeu 35 à 60 mm/s : 1 contact par parcours.
+BILLE_SURE_COURT = {"vitesse_contour": (COURT_VITESSE_MM_S, 80.0), "transition": (COURT_TRANSITION_S, 0.8),
+                    "jeu": (COURT_JEU_MM, 50.0)}
+
+
+def regler_court_bille_sure(args):
+    """--bille-sure : réglages du S de BILLE_SURE_COURT, sauf ceux changés en ligne de commande (valeur différente
+    du défaut)."""
+    for nom, (defaut, valeur) in BILLE_SURE_COURT.items():
+        if getattr(args, nom) == defaut:
+            setattr(args, nom, valeur)    # jeu validé sur le robot le 8 déc. au soir (14 essais sans contact)
+
+
 def lire_arguments(argv=None):
     ap = argparse.ArgumentParser(description="Conduite du PiCar-S FastDrink")
     ap.add_argument("mode", choices=MODES)
@@ -321,8 +346,11 @@ def lire_arguments(argv=None):
     ap.add_argument("--arrivee-alignee", action="store_true",
                     help="trait d'arrivée accepté seulement voiture alignée depuis 0,5 s (avant le 9 déc.)")
     ap.add_argument("--arrivee-3-sondes", action="store_true",
-                    help="trait d'arrivée reconnu dès 3 sondes voisines, sans voiture alignée (règle d'Hugo du 7 déc.) ; "
-                         "risque d'arrêt avant le trait si la ligne est traversée de biais (sortie du contournement, virages)")
+                    help="trait d'arrivée reconnu dès 3 sondes voisines (défaut depuis le 9 déc. ; gardée pour les anciennes "
+                         "commandes)")
+    ap.add_argument("--arrivee-5-sondes", action="store_true",
+                    help="trait d'arrivée seulement à 5 sondes (moins de risque d'arrêt avant le trait quand la ligne est "
+                         "traversée de biais, sortie du contournement et virages)")
     ap.add_argument("--braquage-recherche", type=float, default=SUIVI_RAPIDE_BRAQUAGE_RECHERCHE_DEG, metavar="DEG",
                     help="braquage du servo pendant la recherche de la ligne perdue (deg depuis le centre, 45 à %.0f ; "
                          "défaut %.0f ; plus grand = tourne plus serré pour retrouver la ligne, bille plus secouée ; "
@@ -373,6 +401,15 @@ def lire_arguments(argv=None):
     ap.add_argument("--suivi-ancien", action="store_true",
                     help="suivi d'avant le 3 déc. au soir (sans fausses pertes corrigées, filtre, zone morte ni "
                          "limite de vitesse du servo ; kd du JSON)")
+    ap.add_argument("--bille-sure", action="store_true",
+                    help="vitesse filtrée pour la bille dans TOUS les états (approche, arrêt, recul, S, reprise) : deux "
+                         "moyennes glissantes d'une période de la bille (filtre_bille.py, audit du 9 déc.)")
+    ap.add_argument("--periode-bille", type=float, default=PERIODE_BILLE_S, metavar="S",
+                    help="--bille-sure : période d'oscillation de la bille (défaut %.2f s ; plus long = plus sûr, plus "
+                         "lent ; à mesurer sur la cuvette réelle)" % PERIODE_BILLE_S)
+    ap.add_argument("--jeu-min", type=float, metavar="MM",
+                    help="contournement court : jeu adaptatif, de --jeu jusqu'à ce jeu (pas de 5 mm) si le S ne passe "
+                         "pas (défaut : jeu fixe ; 35 avec --bille-sure)")
     ap.add_argument("--suivi-lent", action="store_true",
                     help="suivi doux du 3 déc. (zone morte 8 mm, maintien de vitesse dès 12 mm d'écart)")
     ap.add_argument("--suivi-reactif", action="store_true",
@@ -529,7 +566,7 @@ def controleur_robot(args, essai=None):
     if not 45.0 <= args.braquage_recherche <= BRAQUAGE_RECHERCHE_MAX_DEG:
         raise SystemExit("--braquage-recherche doit être entre 45 et %.0f" % BRAQUAGE_RECHERCHE_MAX_DEG)
     c.suivi.braquage_recherche_deg = args.braquage_recherche
-    if args.arrivee_3_sondes:
+    if not args.arrivee_5_sondes:
         c.suivi.arrivee_sondes_min = ARRIVEE_SONDES_MIN
     c.suivi.arrivee_cinq_sans_alignement = ARRIVEE_CINQ_SANS_ALIGNEMENT and not args.arrivee_alignee
     if args.vitesse_perdue is not None:
@@ -537,7 +574,20 @@ def controleur_robot(args, essai=None):
             raise SystemExit("--vitesse-perdue doit être > 0 mm/s")
         c.suivi.vitesse_perdue_mm_s = args.vitesse_perdue
     if args.contournement == "court":
+        if args.bille_sure:
+            regler_court_bille_sure(args)
         regler_court(c, args)
+    if args.bille_sure:
+        if not 0.3 <= args.periode_bille <= 3.0:
+            raise SystemExit("--periode-bille doit être entre 0,3 et 3 s")
+        c.filtre_bille = FiltreBille(args.periode_bille)
+        c.recul.inertie = c._inertie_filtre_mm
+        c.facteur_robuste = True
+        c.pose_plausible_max = (80.0, 0.5)
+        if args.jeu_min is None and isinstance(c.fluide, ContournementCourt):
+            c.fluide.jeu_min_mm = JEU_MIN_BILLE_SURE_MM
+    if args.jeu_min is not None and isinstance(c.fluide, ContournementCourt):
+        c.fluide.jeu_min_mm = args.jeu_min
     return c
 
 

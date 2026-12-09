@@ -54,6 +54,7 @@ from .rattrapage import Rattrapage
 from .recul_ligne import ReculLigne
 from .reglages import ReglagesEpreuve, ReglagesRobot
 from .reprise_douce import RepriseDouce
+from .filtre_bille import FiltreBille  # noqa: F401  (créé par conduire.py)
 from .retrouver_ligne import RetrouverLigne
 from .suivi_ligne import SuiviLigne
 
@@ -124,6 +125,10 @@ class Controleur:
         # fréquence propre de la bille du modèle (1,16 Hz : cuvette R140, bille R7,5), non mesurée sur la cuvette réelle.
         self.frequence_bille_hz = 0.0
         self._consignes = []                # (temps, vitesse cible) des pas passés, pour la mise en forme
+        # Robot seulement (9 déc., --bille-sure ; None = désactivé) : FiltreBille sur la vitesse dans TOUS les états
+        # (approche, arrêt, recul, changements de sens, S, reprise), avec l'arrêt et le recul qui en tiennent compte
+        # (filtre_bille.py). Remplace alors la mise en forme et les rampes ci-dessus. Arrêt d'urgence : sans filtre.
+        self.filtre_bille = None
         self._t_consignes = 0.0
         # Robot seulement, suivi rapide (0 = désactivé, comme la simulation) : décélération (mm/s²) en SUIVI sans
         # obstacle sur le chemin (vitesse qui baisse à l'entrée d'un virage) ; devant un obstacle, celle du robot
@@ -145,6 +150,12 @@ class Controleur:
         # lieu de ~0,91 : S trop court, écart de 96 à 129 mm au lieu de ~155, boîte touchée (235453 à 235957). Le servo
         # droit tiré du suivi (-2,3 à +3,9° d'un essai à l'autre) était trop bruité : retiré.
         self.etalonner_contournement = False
+        self.facteur_robuste = False          # 9 déc. : échos aberrants écartés (Theil-Sen, _facteur_approche)
+        # 9 déc. (--bille-sure ; None = comme avant) : (écart mm, cap rad) au-delà desquels la pose par rapport à la
+        # ligne est fausse (banc : ligne droite de 600 mm après un S de virages, « dernière droite » prise dans la
+        # courbe -> 273 mm et 83° alors que la voiture venait de reculer sur la ligne, S refusé, ARRET). Le recul suit
+        # la ligne : on part alors de la ligne, dans son axe.
+        self.pose_plausible_max = None
         self.facteur_odometrie = 1.0          # journal : dernier facteur mesuré
         self._dernier_brut_mm = -1.0
         self._approche = []                   # [(avance odométrie mm, distance brute mm)] pendant l'approche
@@ -280,6 +291,8 @@ class Controleur:
         if self._en_manoeuvre() and cible > 0.0 and d_mm >= 0.0 and d_mm < self.contournement.distance_securite_mm:
             cible = 0.0
             self._t_urgence += dt            # compte la durée de l'arrêt ; _verifier_duree_manoeuvre() y met fin au tour suivant
+            if self.filtre_bille is not None:
+                self.filtre_bille.reinitialiser(0.0)   # obstacle imprévu tout près : la boîte passe avant la bille
         else:
             self._t_etat += dt
             self._t_urgence = 0.0
@@ -296,6 +309,14 @@ class Controleur:
         elif self._etat == Etat.SUIVI and self.braquage_max_suivi_deg_s > 0.0:
             angle = self.reprise.limiter_angle(angle, dt, self.braquage_max_suivi_deg_s)
         self.reprise.memoriser_angle(angle)
+        if self.filtre_bille is not None:
+            self._v_mm_s = self.filtre_bille.avancer(cible, dt)
+        else:
+            self._rampe_vitesse(cible, dt)
+        return self._envoyer(angle, somme, n, dt)
+
+    def _rampe_vitesse(self, cible, dt):
+        """Vitesse sans FiltreBille : rampes et mise en forme du suivi rapide (avant le 9 déc.)."""
         acceleration = self.robot.deceleration_freinage_mm_s2
         # Arrêt au trait d'arrivée (robot, suivi rapide) : freinage doux et mis en forme comme en suivi. Journaux du 7 déc. au
         # soir à 200-210 mm/s : arrêt brusque au trait, bille à 0,45-0,51 dans le modèle (213055, 214252).
@@ -311,6 +332,8 @@ class Controleur:
         else:
             self._consignes = []
         self._v_mm_s = gd.move_toward(self._v_mm_s, cible, acceleration * dt)
+
+    def _envoyer(self, angle, somme, n, dt):
         # commande entière réellement envoyée (zone morte comprise) ; même valeur pour l'odométrie
         cmd = self._commande_envoyee()
         angle_servo = int(gd.roundf(angle))
@@ -339,6 +362,10 @@ class Controleur:
         # Banc hors ligne : freinage laissé immédiat (mise en forme des montées seules) -> bille jusqu'à 0,81 sous fort
         # bruit ; mise en forme symétrique -> 0,45. Freiner d'un coup avant un virage excite la bille.
         return 0.5 * cible + 0.5 * self._consignes[0][1]
+
+    def _inertie_filtre_mm(self):
+        """Distance encore parcourue par la vitesse mise en forme si la consigne passe à 0 (0 sans FiltreBille)."""
+        return self.filtre_bille.distance_restante() if self.filtre_bille is not None else 0.0
 
     def braquage_max_suivi_selon_vitesse(self):
         """Suivi rapide : vitesse maximale du servo (deg/s) pour acceleration_lacet_max_mm_s2 à la vitesse estimée
@@ -438,7 +465,7 @@ class Controleur:
             cible = gd.minf(cible, self.vitesse_approche_obstacle_mm_s)
         if d_chemin >= 0.0:
             cible = self.arret.limiter(d_chemin, cible, self.epreuve.distance_arret_mm,
-                                       self.odo.distance_glissement_mm())
+                                       self.odo.distance_glissement_mm() + self._inertie_filtre_mm())
         else:
             self.arret.relacher()
         if self.arret.arrete or self.arret.en_recul:
@@ -551,6 +578,10 @@ class Controleur:
         """Contournement depuis l'arrêt, d_mm devant l'ultrason : fluide si la trajectoire prévue passe sans toucher
         l'obstacle (ContournementFluide.choisir), sinon par phases."""
         pose = self._pose_par_rapport_a_la_ligne()
+        if (self.pose_plausible_max is not None and (gd.absf(pose.x) > self.pose_plausible_max[0]
+                                                     or gd.absf(pose.y) > self.pose_plausible_max[1])):
+            self._noter_repli("pose_douteuse")
+            pose = Vec2.ZERO
         if self.etalonner_contournement:
             self._etalonner_contournement()
         if self.contournement_fluide and self.fluide.choisir(d_mm, self._cote_contournement(), pose.x, pose.y):
@@ -572,7 +603,7 @@ class Controleur:
 
     def _etalonner_contournement(self):
         """Facteur de distance en marche avant donné au contournement court (voir etalonner_contournement)."""
-        self.facteur_odometrie = _facteur_approche(self._approche)
+        self.facteur_odometrie = _facteur_approche(self._approche, self.facteur_robuste)
         if hasattr(self.fluide, "facteur_distance"):
             self.fluide.facteur_distance = self.facteur_odometrie
 
@@ -629,6 +660,8 @@ class Controleur:
             self._sens_a_surveiller_mm = self.surveillance_contresens_mm   # seules ces manœuvres peuvent retourner la voiture
         if e == Etat.SUIVI and self._etat in self.ETATS_MANOEUVRE:
             self.reprise.demarrer(self._etat == Etat.RATTRAPAGE)
+        if e == Etat.ARRIVEE and e != self._etat and self.filtre_bille is not None:
+            self.filtre_bille.freiner(self.filtre_bille.periode_s)   # arrêt près du trait, sans secouer la bille
         self._etat = e
         self._t_etat = 0.0
         self._t_urgence = 0.0
@@ -738,13 +771,16 @@ class Controleur:
         self._changer_etat(Etat.SUIVI)
 
 
-def _facteur_approche(points):
+def _facteur_approche(points, robuste=False):
     """Distance réelle / distance de l'odométrie en marche avant, d'après [(avance odométrie, distance ultrason)] pendant
     l'approche d'un obstacle fixe : régression linéaire, puis échos à plus de 15 mm de la droite écartés et nouvelle
     régression ; 1 si la mesure n'est pas sûre (moins de 8 lectures gardées, moins de 100 mm d'avance, plus d'un écho
     sur cinq écarté, ou résidu final de plus de 8 mm)."""
     n0 = len(points)
     pente, residu = 0.0, 0.0
+    if robuste and len(points) >= 8:
+        points = _ecarter_aberrants_theil_sen(points)
+        n0 = len(points)
     for _ in range(2):
         if len(points) < 8 or len(points) < 0.8 * n0:
             return 1.0
@@ -761,3 +797,30 @@ def _facteur_approche(points):
     if residu > 8.0:
         return 1.0
     return gd.clampf(-pente, 0.75, 1.25)
+
+
+# Robot seulement (9 déc., --bille-sure : Controleur.facteur_robuste) : échos aberrants de l'ultrason écartés AVANT la régression
+# de _facteur_approche. Journaux du 8 déc. au soir : 10 % des mesures sautent de plus de 15 cm (44, 83, 208, 531 cm) ;
+# un seul saut dans la 1re régression aux moindres carrés suffit à écarter plus d'un écho sur cinq -> facteur 1, S joué
+# avec l'erreur de vitesse du robot (banc : contact à -8 à -17 mm). Estimateur de Theil-Sen (Theil 1950, Sen 1968) :
+# pente = médiane des pentes de toutes les paires, ordonnée = médiane des d - pente * s ; il reste juste avec jusqu'à
+# 29 % d'échos faux.
+ECART_THEIL_SEN_MM = 15.0
+
+
+def _mediane(valeurs):
+    v = sorted(valeurs)
+    n = len(v)
+    return v[n // 2] if n % 2 else 0.5 * (v[n // 2 - 1] + v[n // 2])
+
+
+def _ecarter_aberrants_theil_sen(points):
+    """Points à moins de ECART_THEIL_SEN_MM de la droite de Theil-Sen (avance odométrie -> distance ultrason)."""
+    pentes = [(points[j][1] - points[i][1]) / (points[j][0] - points[i][0])
+              for i in range(len(points)) for j in range(i + 1, len(points))
+              if gd.absf(points[j][0] - points[i][0]) > 1.0]
+    if not pentes:
+        return points
+    pente = _mediane(pentes)
+    origine = _mediane([d - pente * s for s, d in points])
+    return [(s, d) for s, d in points if gd.absf(d - origine - pente * s) <= ECART_THEIL_SEN_MM]

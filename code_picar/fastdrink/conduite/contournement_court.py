@@ -40,6 +40,10 @@ class ContournementCourt:
         self.braquage_retour_deg = 45.0
         self.transition_s = 0.3            # durée d'une rampe de braquage 0 -> butée (s) : plus grand = plus doux, plus long
         self.jeu_mm = 10.0                 # espace voulu entre la voiture et la boîte (en plus de la tolérance de centrage)
+        # 9 déc. (--jeu-min ; None = comme avant) : jeu adaptatif. Aucun S ne passe avec jeu_mm (voiture arrêtée de
+        # travers en sortie de virage) : on réessaie avec 5 mm de moins jusqu'à jeu_min_mm avant de renoncer (banc :
+        # jeu 50 refusé 1 fois sur 6 après un virage, arrêt sur place au lieu du contournement).
+        self.jeu_min_mm = None
         self.vitesse_mm_s = 160.0          # vitesse pendant la manœuvre
         self.reprise_avant_fin_mm = 60.0   # la ligne vue à moins de ça de la fin : le suivi reprend tout de suite
         self.corriger_cap_depart = True    # S de sortie qui ramène le cap de départ à 0 (False = avant le 3 déc. au soir)
@@ -87,7 +91,13 @@ class ContournementCourt:
         self.cote = cote_voulu
         self._x0 = self.cote * x0_mm
         self._cap0 = self.cote * cap0
+        jeu_voulu = self.jeu_mm
         plan = self._calculer_plan(d_capteur_mm, self._x0, self._cap0)
+        while plan is None and self.jeu_min_mm is not None and self.jeu_mm - 5.0 >= self.jeu_min_mm:
+            self.jeu_mm -= 5.0
+            plan = self._calculer_plan(d_capteur_mm, self._x0, self._cap0)
+        self.jeu_retenu_mm = self.jeu_mm     # journal : jeu réellement pris
+        self.jeu_mm = jeu_voulu
         if plan is None:
             self._plan = []
             return False

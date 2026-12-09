@@ -41,6 +41,9 @@ class ReculLigne:
         self.finir_sans_ligne = False
         self.ligne_perdue_en_route = False   # diagnostic : la fin du recul s'est faite sans la ligne
         self.reprendre_apres_recul = False
+        # Robot seulement (9 déc., --bille-sure) : fonction rendant la distance encore parcourue si la consigne passe
+        # à 0 (Controleur._inertie_filtre_mm) ; None = aucune (comme avant).
+        self.inertie = None
 
         self.fin = ReculLigne.Fin.EN_COURS
 
@@ -62,6 +65,8 @@ class ReculLigne:
     def calculer(self, somme, n, dt, v_mm_s):
         """Retourne Vec2(angle servo, vitesse cible). Regarder `fin` ensuite."""
         restante = self._distance_mm - self._odo.parcours - self._odo.distance_glissement_mm()   # moins la roue libre
+        if self.inertie is not None:
+            restante -= self.inertie()
         if n > 0:
             self._suivi.derniere_erreur = somme / n
             self._t_ligne_perdue = 0.0

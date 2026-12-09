@@ -311,7 +311,7 @@ def test_braquage_de_recherche():
 
 def test_arrivee_a_trois_sondes_sans_alignement():
     """Journal 202710 (branche d'Hugo) : barre vue (11100) alors que la voiture oscillait : arrivée quand même."""
-    for options, attendu in ((("--arrivee-3-sondes",), "ARRIVEE"), ((), "SUIVI")):
+    for options, attendu in (((), "ARRIVEE"), (("--arrivee-3-sondes",), "ARRIVEE"), (("--arrivee-5-sondes",), "SUIVI")):
         c = controleur(*options)
         for k in range(12):                                          # oscille : jamais alignée 0,5 s de suite
             pas(c, [0, 1, 1, 0, 0] if k % 2 else [0, 0, 1, 1, 0], [0.0, 1.0, 1.0, 0.0, 0.0] if k % 2 else
@@ -334,7 +334,7 @@ def test_pas_d_arrivee_au_depart_ni_en_cherchant_la_ligne():
 
 def test_arrivee_cinq_sondes_franchie_de_biais():
     """Journal 004536 : barre franchie de biais (00111, 01111, 11111, 11100) alors que la voiture n'était pas alignée."""
-    for options, attendu in (((), "ARRIVEE"), (("--arrivee-alignee",), "SUIVI")):
+    for options, attendu in ((("--arrivee-5-sondes",), "ARRIVEE"), (("--arrivee-5-sondes", "--arrivee-alignee"), "SUIVI")):
         c = controleur(*options)
         pas(c, [1, 1, 1, 1, 1], [1.0] * 5, 3)                        # posée sur le trait de départ : ne compte pas
         pas(c, [0, 0, 1, 0, 0], CENTRE, 10)

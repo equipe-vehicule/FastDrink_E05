@@ -2551,3 +2551,11 @@ Ce qui a été vérifié dans les journaux (toutes les valeurs viennent des jour
 - Modèle en boucle fermée des tests (profil par défaut, plan nominal) : le jeu minimal à la boîte varie de ≈ 7 mm par degré de cap de départ et de 1 mm par mm d'écart latéral de départ (cap 0, écart 0 : 21 mm ; cap +3° : 42 mm ; cap −3° : contact). Pour expliquer 40 mm d'écart de variation, il faudrait un cap de départ d'environ 6° ou un écart de 40 mm : les sondes ne les voient pas.
 
 Conclusion : la cause des 75 / 35 mm n'est ni la pose de départ vue par les sondes, ni la vitesse. Restent, non vérifiés : la position de la boîte par rapport à la ligne (1 mm d'écart de centrage = 1 mm d'écart, posée à la main), le braquage réel des roues (jeu, hystérésis du servo) et l'instant où l'écart est lu. Prochain essai : boîte fixée au sol (ruban), centrage de la boîte par rapport à la ligne mesuré à chaque passage, écart minimal mesuré au même endroit.
+
+## Parallélisme le long de la boîte : effet du gain de cap gauche (9 déc., modèle, non vérifié sur le robot)
+
+Question de Mehdi : le gain de cap à gauche règle-t-il l'alignement ? Oui, par calcul. Le plan des S est calculé avec le gain programmé ; si le gain réel du robot est différent, la voiture finit la sortie avec un cap non nul (+ = nez vers le côté du contournement, − = nez vers la boîte). Calcul (`_integrer` avec gain réel 0,94 mesuré le 9 déc., gain droit 0,98, sortie vers la droite) : gain programmé 1,00 → +2,6° ; 0,98 → +1,7° ; 0,94 → 0° ; 0,90 → −1,9° ; 0,80 → −7,1° ; 0,70 → −13,4°. Soit environ 0,46° par 0,01. Le gain réel n'est connu qu'à la butée (0,94), HYPOTHÈSE pour les braquages partiels. Une correction de ma part : j'avais écrit que ce gain « change peu » (tronçon −10 %) ; en cap, 0,90 → 0,98 vaut environ 3,7°.
+
+Servo droit : en suivi, avant la boîte, la médiane du servo est 89,9° (journaux 070122 à 081246, 40 passages, dispersion ±2 à 4° due à la correction de ligne). Pas de décalage fixe : `--servo-droit-mesure` n'apporterait que du bruit.
+
+Protocole : `--longe-boite 200` rend le défaut visible ; mesurer la distance roue/boîte au début et à la fin de la partie droite, angle = atan(écart / longueur). Nez vers la boîte → augmenter `--gain-cap-gauche` ; nez vers l'extérieur → le diminuer ; 0,01 par 0,46°.

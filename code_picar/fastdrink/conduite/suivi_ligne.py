@@ -168,6 +168,15 @@ class SuiviLigne:
         ##   trait (18 à 20 mm) passe en 1 ou 2 lectures à 16,6 Hz ; avec des sondes bruitées, le banc hors ligne le
         ##   ratait (1 passage sur 5 à 180 mm/s, sondes à ±12 % de bruit) et la voiture repartait.
         self.arrivee_noirceur_min = 0.0
+        ## Robot seulement, ARRIVÉE À 3 SONDES (reprise de la branche essai/suivi-ligneHugo, commit 5a04184 du 7 déc. ; réglé
+        ## par conduire.py, 0 = désactivé, comme la simulation). Journal contournement_20261207_202710, 27,48 s : barre vue
+        ## (11111 puis 11100) mais refusée, car la voiture oscillait (pas alignée depuis aligne_avant_arrivee_s) ; elle a
+        ## ensuite tourné 6 s. Ici : au moins arrivee_sondes_min sondes VOISINES allumées suffisent, sans condition
+        ## d'alignement, si (1) la ligne n'était pas perdue (pas un croisement en cherchant la ligne) et (2) aucune lecture
+        ## à arrivee_sondes_min sondes ou plus depuis arrivee_hors_barre_s (le trait de départ ne compte pas).
+        self.arrivee_sondes_min = 0
+        self.arrivee_hors_barre_s = 0.5
+        self._t_hors_barre = 0.0
         ## - garde d'oscillation : si l'écart change de côté (au-delà de ±oscillation_ecart_mm) oscillation_changements fois
         ##   en moins de oscillation_fenetre_s, vitesse cible plafonnée à oscillation_vitesse_mm_s pendant
         ##   oscillation_fenetre_s (0 = désactivé). Banc hors ligne, sondes très bruitées : zigzag de ~1 Hz dans les S à
@@ -251,6 +260,7 @@ class SuiviLigne:
         self._n_cinq = 0
         self._saut_vu = False
         self._t_hors_virage = 1.0e9
+        self._t_hors_barre = 0.0
         self._en_recherche = False
         self._cote_recherche = 0
         self._t_confirme = 0.0
@@ -295,6 +305,9 @@ class SuiviLigne:
             self._saut_vu = True
             return self._derniere_sortie              # saut d'un bord à l'autre : accepté seulement s'il se confirme
         self._saut_vu = False
+        if self.arrivee_sondes_min > 0 and self._barre_d_arrivee(sondes, dt):
+            self.arrivee = True
+            return self._derniere_sortie              # on garde le cap
         # Barre d'arrivée : 5 sondes alors que la voiture suivait la ligne bien centrée
         if self._sur_le_trait(sondes) and self._t_aligne >= self.aligne_avant_arrivee_s:
             self._n_cinq += 1
@@ -370,6 +383,17 @@ class SuiviLigne:
             self._servo_ext = self._servo_ref
         self._servo_sens = sens
         self._servo_ref = (self._t, angle)
+
+    def _barre_d_arrivee(self, sondes, dt):
+        """Arrivée à arrivee_sondes_min sondes voisines (voir arrivee_sondes_min). Met à jour le temps hors barre."""
+        allumees = [i for i in range(5) if sondes[i] == 1]
+        if len(allumees) < self.arrivee_sondes_min or allumees[-1] - allumees[0] + 1 != len(allumees):
+            self._t_hors_barre += dt
+            return False
+        armee = (self._t_hors_barre >= self.arrivee_hors_barre_s and self.ligne != SuiviLigne.Ligne.PERDUE
+                 and not (self.confirmation_s > 0.0 and self._en_recherche))
+        self._t_hors_barre = 0.0
+        return armee
 
     def _butee(self, cote):
         """Angle du servo braqué à fond pendant la recherche (cote +1 = droite, -1 = gauche)."""

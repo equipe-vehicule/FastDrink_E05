@@ -257,6 +257,12 @@ SUIVI_RAPIDE_VITESSE_PERDUE_MM_S = 70.0
 # 0,38 -> 0,44 -> 0,50 -> 0,50 ; parcours fourni 68,6 -> 64,0 s (bille 0,41 -> 0,40 à 50°, 0,51 à 55°). Au-delà de 45°, la
 # butée mécanique des roues n'est pas mesurée (servo qui force = roues qui ne bougent plus). Gardé à 45 par défaut.
 SUIVI_RAPIDE_BRAQUAGE_RECHERCHE_DEG = 45.0
+# Arrivée à 3 sondes voisines (reprise de la branche essai/suivi-ligneHugo, 7 déc. ; SuiviLigne.arrivee_sondes_min),
+# en OPTION seulement (--arrivee-3-sondes). Rejouée sur ~400 journaux du robot (8 déc.) : elle se serait déclenchée avant
+# le vrai trait dans 44 journaux (ligne traversée de biais à la sortie du contournement et dans les virages, sondes
+# 00111 / 11100 servo à 123-135°) ; banc hors ligne : fausse arrivée dans 7 passages sur 8 sur la piste R120. La règle
+# par défaut (5 sondes, ou 3 sondes et noirceur >= 3,5, voiture alignée 0,5 s) a vu l'arrivée à tous les essais du 8 déc.
+ARRIVEE_SONDES_MIN = 3
 BRAQUAGE_RECHERCHE_MAX_DEG = 60.0
 SUIVI_RAPIDE_FREQUENCE_BILLE_HZ = 0.9  # mise en forme de la vitesse (modèle : 1,16 Hz ; 0,9 meilleur et plus robuste)
 # Recherche de ligne (7 déc. au soir, journaux ligne_20261207_205735 à 210833) : sur le robot, la ligne braquée à fond
@@ -307,6 +313,9 @@ def lire_arguments(argv=None):
     ap.add_argument("--vitesse-virage", type=float, metavar="MM_S",
                     help="vitesse quand la ligne est au bord des sondes, à l'entrée d'un virage (mm/s, réglage "
                          "suivi:vitesse_virage_mm_s ; défaut %.0f)" % SUIVI_RAPIDE_REGLAGES["suivi:vitesse_virage_mm_s"])
+    ap.add_argument("--arrivee-3-sondes", action="store_true",
+                    help="trait d'arrivée reconnu dès 3 sondes voisines, sans voiture alignée (règle d'Hugo du 7 déc.) ; "
+                         "risque d'arrêt avant le trait si la ligne est traversée de biais (sortie du contournement, virages)")
     ap.add_argument("--braquage-recherche", type=float, default=SUIVI_RAPIDE_BRAQUAGE_RECHERCHE_DEG, metavar="DEG",
                     help="braquage du servo pendant la recherche de la ligne perdue (deg depuis le centre, 45 à %.0f ; "
                          "défaut %.0f ; plus grand = tourne plus serré pour retrouver la ligne, bille plus secouée ; "
@@ -513,6 +522,8 @@ def controleur_robot(args, essai=None):
     if not 45.0 <= args.braquage_recherche <= BRAQUAGE_RECHERCHE_MAX_DEG:
         raise SystemExit("--braquage-recherche doit être entre 45 et %.0f" % BRAQUAGE_RECHERCHE_MAX_DEG)
     c.suivi.braquage_recherche_deg = args.braquage_recherche
+    if args.arrivee_3_sondes:
+        c.suivi.arrivee_sondes_min = ARRIVEE_SONDES_MIN
     if args.vitesse_perdue is not None:
         if args.vitesse_perdue <= 0.0:
             raise SystemExit("--vitesse-perdue doit être > 0 mm/s")

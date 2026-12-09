@@ -308,3 +308,26 @@ def test_braquage_de_recherche():
     with pytest.raises(SystemExit):
         controleur("--braquage-recherche", "70")
 
+
+def test_arrivee_a_trois_sondes_sans_alignement():
+    """Journal 202710 (branche d'Hugo) : barre vue (11100) alors que la voiture oscillait : arrivée quand même."""
+    for options, attendu in ((("--arrivee-3-sondes",), "ARRIVEE"), ((), "SUIVI")):
+        c = controleur(*options)
+        for k in range(12):                                          # oscille : jamais alignée 0,5 s de suite
+            pas(c, [0, 1, 1, 0, 0] if k % 2 else [0, 0, 1, 1, 0], [0.0, 1.0, 1.0, 0.0, 0.0] if k % 2 else
+                [0.0, 0.0, 1.0, 1.0, 0.0], 3)
+        pas(c, [1, 1, 1, 0, 0], [1.0, 1.0, 1.0, 0.3, 0.1], 2)
+        pas(c, [0, 0, 0, 0, 0], [0.0] * 5, 3)
+        assert c.etat_court() == attendu, options
+
+
+def test_pas_d_arrivee_au_depart_ni_en_cherchant_la_ligne():
+    c = controleur("--arrivee-3-sondes")
+    pas(c, [1, 1, 1, 1, 1], [1.0] * 5, 3)                            # posée sur le trait de départ
+    pas(c, [0, 0, 1, 0, 0], CENTRE, 20)
+    assert c.etat_court() == "SUIVI"
+    pas(c, [0, 0, 0, 0, 1], [0.0, 0.0, 0.0, 0.2, 1.0], 3)
+    pas(c, [0, 0, 0, 0, 0], [0.0] * 5, 8)                            # ligne perdue, recherche
+    pas(c, [0, 0, 1, 1, 1], [0.0, 0.1, 1.0, 1.0, 1.0], 1)            # la barre balaie la ligne en tournant
+    assert c.etat_court() == "SUIVI"
+

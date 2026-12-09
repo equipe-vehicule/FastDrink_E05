@@ -481,6 +481,12 @@ def lire_arguments(argv=None):
                     help="contournement court : plan joué autour du servo moyen mesuré en suivi sur les ~300 derniers "
                          "mm avant la boîte (centre réel du servo) au lieu de 90 ; ignoré s'il est à plus de 3 deg "
                          "(virage). Sans l'option : comme avant le 9 déc.")
+    ap.add_argument("--gain-cap-droite", type=float, default=1.0, metavar="G",
+                    help="contournement court : rotation réelle / rotation du modèle quand les roues braquent à droite "
+                         "(mesure du 9 déc. : 0,98) ; le plan des S en tient compte (défaut 1 = comme avant)")
+    ap.add_argument("--gain-cap-gauche", type=float, default=1.0, metavar="G",
+                    help="contournement court : même chose à gauche (mesure du 9 déc. : 0,94) ; plus petit = "
+                         "braquage à gauche plus long (défaut 1 = comme avant)")
     ap.add_argument("--forme-rampe", choices=("lineaire", "cosinus"), default="lineaire",
                     help="contournement court : forme des passages d'un braquage à l'autre (défaut lineaire ; cosinus = "
                          "dérivée nulle aux bouts, plus doux pour la bille ; banc du 8 déc.)")
@@ -689,6 +695,8 @@ def regler_court(c, args):
     sur la distance qu'il demande, sauf si --d-recul est donné."""
     if args.jeu < 0.0 or args.largeur_boite <= 0.0 or args.vitesse_contour <= 0.0 or args.transition < 0.0:
         raise SystemExit("--jeu >= 0, --largeur-boite > 0, --vitesse-contour > 0 et --transition >= 0")
+    if not (0.5 <= args.gain_cap_droite <= 1.5 and 0.5 <= args.gain_cap_gauche <= 1.5):
+        raise SystemExit("--gain-cap-droite et --gain-cap-gauche entre 0,5 et 1,5")
     c.epreuve.largeur_obstacle_mm = args.largeur_boite
     k = ContournementCourt(c.robot, c.odo, c.epreuve)
     k.jeu_mm = args.jeu
@@ -703,10 +711,18 @@ def regler_court(c, args):
     k.reprise_ecart_max_mm = args.reprise_ecart_max
     k.surplus_ecart_mm = args.surplus_ecart
     k.marge_retour_mm = args.marge_retour
+    k.gain_cap_droite = args.gain_cap_droite
+    k.gain_cap_gauche = args.gain_cap_gauche
     c.servo_droit_mesure = args.servo_droit_mesure
     c.fluide = k
     c.contournement_fluide = True
-    d_min = k.distance_min_mm()
+    # distance minimale du côté (ou des deux côtés en « virage ») où l'on contourne : avec des gains de cap
+    # différents, droite et gauche ne demandent pas la même distance ; choisir() refixe ensuite le côté réel
+    distances = []
+    for cote in {"droite": (1,), "gauche": (-1,)}.get(args.cote, (1, -1)):
+        k.cote = cote
+        distances.append(k.distance_min_mm())
+    d_min = -1.0 if min(distances) < 0.0 else max(distances)
     if d_min < 0.0:
         raise SystemExit("Contournement court impossible avec ces réglages (%s)" % k.raison_refus)
     if args.d_recul is None:

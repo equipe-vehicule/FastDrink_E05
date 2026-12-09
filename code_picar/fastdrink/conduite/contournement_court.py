@@ -70,6 +70,16 @@ class ContournementCourt:
         # servo_droit_mesure). Tout le plan est joué autour de cet angle au lieu de 90, et l'odométrie de la manœuvre
         # le prend comme droit. 90 = comportement d'avant.
         self.servo_droit_deg = 90.0
+        # gain_cap_droite / gain_cap_gauche (essais robot du 9 déc., demande de Mehdi : voiture pas parallèle à la boîte,
+        # elle part vers l'extérieur, et revient trop tard) : rotation réelle de la voiture / rotation du modèle, pour
+        # une même distance comptée par l'odométrie, quand les roues braquent à droite / à gauche (côté physique, pas
+        # celui du contournement). Le plan des S est calculé avec ces gains : le contre-braquage dure plus longtemps du
+        # côté qui tourne moins, la voiture finit la sortie parallèle à la ligne. Mesure du 9 déc. en butée, commande
+        # 23 (mesures/mesure_rayon_braquage.py, rayon_braquage_20261209_034831.csv) : droite 0,98, gauche 0,94.
+        # HYPOTHÈSE : même gain pour les braquages partiels (rampes). 1 et 1 = comportement d'avant. L'odométrie de la
+        # manœuvre (_ligne_plausible, _cote_de_la_ligne) garde le modèle sans gains (écart ~1,6 deg en fin de sortie).
+        self.gain_cap_droite = 1.0
+        self.gain_cap_gauche = 1.0
         # ----- Interface commune avec ContournementFluide (lue par le Controleur)
         self.cote = 1
         self.termine = False
@@ -212,7 +222,9 @@ class ContournementCourt:
                 "sur la ligne %.0f mm après l'arrière de la boîte (nez)"
                 % (self.ecart_mm(), self.braquage_sortie_deg, self.braquage_retour_deg, self.transition_s,
                    self.jeu_mm, longueur, longueur / self.vitesse_mm_s, self.vitesse_mm_s, largeur,
-                   points[-1][1] + self._robot.avant_voiture_mm() - y_fin_boite))
+                   points[-1][1] + self._robot.avant_voiture_mm() - y_fin_boite)
+                + ("" if self._gains_neutres() else " ; gains de cap droite %.2f / gauche %.2f"
+                   % (self.gain_cap_droite, self.gain_cap_gauche)))
 
     def _demi_boite_mm(self):
         return self._epreuve.largeur_a_contourner_mm() / 2.0 + self._epreuve.tolerance_centrage_mm + self.jeu_mm
@@ -225,9 +237,19 @@ class ContournementCourt:
             t = gd.maxf(t, braquage_deg / v_servo * (gd.PI / 2.0 if self.forme_rampe == "cosinus" else 1.0))
         return gd.maxf(self.vitesse_mm_s * t, 1.0)
 
+    def _gains_neutres(self):
+        return self.gain_cap_droite == 1.0 and self.gain_cap_gauche == 1.0
+
     def _courbure(self, braquage_deg):
+        """Courbure (1/mm, > 0 = vers le côté du contournement) au braquage braquage_deg (côté du contournement),
+        corrigée du gain de cap du côté physique où braquent les roues (self.cote : 1 = droite)."""
         delta = gd.deg_to_rad(self._robot.servo_vers_roues_deg(braquage_deg))
-        return gd.tan(delta) / self._robot.empattement_mm
+        k = gd.tan(delta) / self._robot.empattement_mm
+        if braquage_deg * self.cote > 0.0:
+            return k * self.gain_cap_droite
+        if braquage_deg * self.cote < 0.0:
+            return k * self.gain_cap_gauche
+        return k
 
     def _s_forme(self, braquage_deg, lateral_mm, cap0=0.0):
         """S qui décale de lateral_mm (> 0 = côté du contournement) en partant du cap cap0 et finit au cap 0 (dans
@@ -235,7 +257,10 @@ class ContournementCourt:
         cap0 = 0 : S symétrique, palier ajusté ; si le S sans palier décale déjà trop, braquage réduit (calcul du 3 déc.).
         cap0 != 0 (3 déc. au soir, journal 212138 : voiture arrêtée tournée vers la boîte, S refusé à tort) : les deux
         paliers diffèrent pour corriger le cap (le cap varie linéairement avec la longueur d'un palier), puis le 1er
-        palier est ajusté pour le décalage ; si le plus petit S décale déjà trop, on le garde (plus de place)."""
+        palier est ajusté pour le décalage ; si le plus petit S décale déjà trop, on le garde (plus de place).
+        Gains de cap différents de 1 : _s_forme_gains (droite et gauche ne tournent plus pareil)."""
+        if not self._gains_neutres():
+            return self._s_forme_gains(braquage_deg, lateral_mm, cap0 if self.corriger_cap_depart else 0.0)
         if cap0 == 0.0 or not self.corriger_cap_depart:
             return self._s_forme_symetrique(braquage_deg, lateral_mm)
         signe = 1.0 if lateral_mm >= 0.0 else -1.0
@@ -305,6 +330,73 @@ class ContournementCourt:
                     haut = m
             segments = forme(b, bas)
         return [(l, signe * a0, signe * a1) for l, a0, a1 in segments if l > 0.0]
+
+    def _s_forme_gains(self, braquage_deg, lateral_mm, cap0):
+        """S avec gains de cap (droite et gauche tournent différemment), calculé directement dans le repère du
+        contournement : décale de lateral_mm en partant du cap cap0 et finit au cap 0. Les deux paliers sont choisis
+        pour finir au cap 0 (le cap varie linéairement avec la longueur d'un palier), le 1er ajusté pour le décalage.
+        Si le S le plus court décale déjà trop : cap0 = 0, braquage réduit (comme _s_forme_symetrique) ; cap0 != 0,
+        on le garde (comme _s_forme)."""
+        signe = 1.0 if lateral_mm >= 0.0 else -1.0
+        h = gd.absf(lateral_mm)
+        if h < 1.0 and cap0 == 0.0:
+            return []
+
+        def forme(b, p1, p2):
+            r = self._rampe_mm(b)
+            a = signe * b
+            return [(r, 0.0, a), (p1, a, a), (2.0 * r, a, -a), (p2, -a, -a), (r, -a, 0.0)]
+
+        def complet(b, p1):
+            """S de braquage b et 1er palier p1, 2e palier calculé pour finir au cap 0 ; None si impossible."""
+            k1 = gd.absf(self._courbure(signe * b))
+            k2 = gd.absf(self._courbure(-signe * b))
+            if k1 <= 0.0 or k2 <= 0.0:
+                return None
+            cap_base = self._integrer(forme(b, 0.0, 0.0), 0.0, cap0)[-1][2]
+            p2 = (signe * cap_base + k1 * p1) / k2
+            if p2 < -1e-6:
+                return None
+            return forme(b, p1, gd.maxf(0.0, p2))
+
+        def p1_min(b):
+            k1 = gd.absf(self._courbure(signe * b))
+            cap_base = self._integrer(forme(b, 0.0, 0.0), 0.0, cap0)[-1][2]
+            return gd.maxf(0.0, -signe * cap_base / k1)
+
+        def decalage(segments):
+            return signe * self._integrer(segments, 0.0, cap0)[-1][0]
+
+        b = braquage_deg
+        if b <= 0.0:
+            return []
+        p_min = p1_min(b)
+        segments = complet(b, p_min)
+        if segments is None:
+            return []
+        if decalage(segments) > h if cap0 == 0.0 else decalage(segments) >= h:
+            if cap0 == 0.0:
+                bas, haut = 0.0, b
+                for _ in range(25):
+                    m = (bas + haut) / 2.0
+                    s_m = complet(m, p1_min(m)) if m > 0.0 else None
+                    if s_m is not None and decalage(s_m) < h:
+                        bas = m
+                    else:
+                        haut = m
+                if bas <= 0.0:
+                    return []
+                segments = complet(bas, p1_min(bas))
+        else:
+            bas, haut = p_min, p_min + 2000.0
+            for _ in range(30):
+                m = (bas + haut) / 2.0
+                if decalage(complet(b, m)) < h:
+                    bas = m
+                else:
+                    haut = m
+            segments = complet(b, haut)
+        return [(l, a0, a1) for l, a0, a1 in segments if l > 0.0]
 
     def _calculer_plan(self, d_capteur_mm, x0, cap0):
         """Plan complet (côté du contournement) ou None. x0, cap0 côté du contournement."""

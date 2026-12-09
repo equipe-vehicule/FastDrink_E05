@@ -266,3 +266,75 @@ def test_seuil_alignement_arrivee_robot():
     """Journaux du 9 déc. (235855, 000118, 000155) : barre d'arrivée ignorée, voiture décalée de 20 à 23 mm."""
     assert controleur("--sans-fichier").suivi.ecart_aligne_arrivee_mm == 25.0
     assert controleur("--sans-fichier", "--arrivee-ecart", "19").suivi.ecart_aligne_arrivee_mm == 19.0
+
+
+# ------------------------------------------------------------------------------------------------------------------
+# Gains de cap mesurés (9 déc. : voiture pas parallèle à la boîte, retour trop tard)
+
+GAINS_MESURES = ("--gain-cap-droite", "0.98", "--gain-cap-gauche", "0.94")   # rayon_braquage_20261209_034831.csv
+
+
+def test_gains_par_defaut_neutres_et_plan_inchange():
+    k = controleur().fluide
+    assert k.gain_cap_droite == 1.0 and k.gain_cap_gauche == 1.0
+    k1 = controleur("--gain-cap-droite", "1", "--gain-cap-gauche", "1").fluide
+    d = k.distance_min_mm() + 20.0
+    assert k.choisir(d, 1, 0.0, 0.0) and k1.choisir(d, 1, 0.0, 0.0)
+    assert k._plan == k1._plan
+
+
+@pytest.mark.parametrize("cote", [1, -1])
+@pytest.mark.parametrize("cap0", [0.0, 0.065, -0.065])
+def test_plan_avec_gains_finit_sur_la_ligne_et_parallele(cote, cap0):
+    """Trajectoire réelle (modèle corrigé des gains) : le nouveau plan finit sur la ligne, droit ; l'ancien plan,
+    joué sur la même voiture, finit à droite de la ligne, tourné vers la droite (ce que Mehdi a vu le 9 déc.)."""
+    ancien = controleur().fluide
+    nouveau = controleur(*GAINS_MESURES).fluide
+    nouveau.cote = ancien.cote = cote
+    d = max(ancien.distance_min_mm(0.0, cote * cap0), nouveau.distance_min_mm(0.0, cote * cap0)) + 15.0
+    assert ancien.choisir(d, cote, 0.0, cap0) and nouveau.choisir(d, cote, 0.0, cap0)
+    x, _, cap, _ = nouveau._integrer(nouveau._plan, nouveau._x0, nouveau._cap0)[-1]
+    assert abs(x) < 5.0 and abs(math.degrees(cap)) < 0.5
+    x, _, cap, _ = nouveau._integrer(ancien._plan, nouveau._x0, nouveau._cap0)[-1]
+    assert cote * x > 10.0 and cote * math.degrees(cap) > 2.0     # repère du contournement -> physique : x cote
+
+
+def test_gains_allongent_le_braquage_a_gauche():
+    """Contournement par la droite : la sortie braque à droite puis à gauche ; avec un gain plus petit à gauche, le
+    braquage à gauche (distance où le servo est du côté gauche) s'allonge par rapport à l'ancien plan."""
+    def longueur_gauche(k, segments):
+        return sum(l for l, a0, a1 in segments if k.cote * (a0 + a1) < 0.0)
+
+    ancien = controleur().fluide
+    nouveau = controleur("--gain-cap-gauche", "0.94").fluide
+    d = nouveau.distance_min_mm() + 20.0
+    assert ancien.choisir(d, 1, 0.0, 0.0) and nouveau.choisir(d, 1, 0.0, 0.0)
+    sortie_a = ancien._plan[:5]
+    sortie_n = nouveau._plan[:5]
+    assert longueur_gauche(nouveau, sortie_n) > longueur_gauche(ancien, sortie_a)
+
+
+def test_gains_hors_limites_refuses():
+    with pytest.raises(SystemExit):
+        controleur("--gain-cap-gauche", "0.3")
+    with pytest.raises(SystemExit):
+        controleur("--gain-cap-droite", "2")
+
+
+def test_resume_affiche_les_gains():
+    k = controleur(*GAINS_MESURES).fluide
+    assert "gains de cap droite 0.98 / gauche 0.94" in k.resume(k.distance_min_mm() + 20.0)
+    assert "gains de cap" not in controleur().fluide.resume(200.0)
+
+
+@pytest.mark.parametrize("cote", ["virage", "gauche"])
+def test_recul_couvre_le_cote_qui_demande_le_plus(cote):
+    """Gains différents : la gauche demande plus de distance ; en « virage » (côté inconnu au départ), le recul
+    automatique couvre les deux côtés."""
+    c = controleur("--gain-cap-gauche", "0.80", "--cote", cote)
+    k = c.fluide
+    k.cote = -1
+    d_gauche = k.distance_min_mm()
+    k.cote = 1
+    assert d_gauche > k.distance_min_mm()
+    assert c.epreuve.distance_arret_mm + c.epreuve.distance_recul_mm >= d_gauche

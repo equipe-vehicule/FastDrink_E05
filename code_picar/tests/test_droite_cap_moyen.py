@@ -92,3 +92,26 @@ def test_option_robot():
         return conduire.controleur_robot(conduire.lire_arguments(["contournement", "--d-arret", "100", *options]))
     assert controleur("--sans-fichier").memoire.droite_par_cap_moyen
     assert not controleur("--sans-fichier", "--droite-points").memoire.droite_par_cap_moyen
+
+
+def _controleur_avec_pose(x_mm, cap_deg):
+    c = conduire.controleur_robot(conduire.lire_arguments(["complet", "--fichier", "reglages_complet.json",
+                                                           "--d-arret", "100", "--d-recul", "90", "--sans-attente"]))
+    c._pose_par_rapport_a_la_ligne = lambda: Vec2(x_mm, math.radians(cap_deg))
+    c._demarrer_contournement(214.0)
+    return c
+
+
+def test_pose_aberrante_remplacee():
+    """Journal complet_20261209_061811 avant le correctif : cap de départ -166 deg et écart -635 mm -> S joué autour
+    d'un cap faux, servo bloqué, tour sur place. La pose est remplacée par « sur la ligne, dans l'axe »."""
+    c = _controleur_avec_pose(-635.0, -166.0)
+    assert c.pose_depart[2] is True
+    assert c.raisons_repli.get("pose_aberrante") == 1
+    assert abs(c.fluide._cap0) < 1e-9
+
+
+def test_pose_normale_gardee():
+    c = _controleur_avec_pose(7.0, -6.6)
+    assert c.pose_depart[2] is False
+    assert abs(math.degrees(c.fluide._cap0) - 6.6) < 0.1 or abs(math.degrees(c.fluide._cap0) + 6.6) < 0.1

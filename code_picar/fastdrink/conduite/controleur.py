@@ -68,6 +68,8 @@ class Controleur:
     ETATS_MANOEUVRE = [Etat.CONTOURNEMENT, Etat.CONTOURNEMENT_FLUIDE, Etat.RATTRAPAGE, Etat.DEMI_TOUR, Etat.RETROUVER]
     ETATS_HORS_LIGNE = [Etat.CONTOURNEMENT, Etat.CONTOURNEMENT_FLUIDE, Etat.DEMI_TOUR, Etat.RETROUVER]   # quittent la ligne
     TIMEOUT_ETAT_S = 10.0         # sécurité : une phase de manœuvre ne dure jamais plus longtemps
+    POSE_ECART_MAX_MM = 80.0   # HYPOTHÈSE : au-delà, la pose de départ du contournement est jugée fausse (à mesurer)
+    POSE_CAP_MAX_DEG = 25.0    # HYPOTHÈSE : idem pour le cap
     SEUIL_MARCHE_MM_S = 4.0       # roule au-delà de cette vitesse (= 1 commande à 4 mm/s par commande)
     SEUIL_ARRET_MM_S = 2.0        # arrêtée sous cette vitesse (= 0,5 commande à 4 mm/s par commande)
     LISSAGE_BRAQUAGE_S = 0.5      # constante de temps du braquage moyen (détection en virage, choix du côté)
@@ -129,6 +131,7 @@ class Controleur:
         # sans revoir la ligne -> RETROUVER (va où la ligne doit être, puis spirale) au lieu de SUIVI, dont le
         # rattrapage recule braqué (fait pour les virages serrés). Journal contournement_20261202_220117.
         self.retrouver_apres_fluide = False
+        self.pose_depart = (0.0, 0.0, False)   # (écart mm, cap deg, remplacée) au dernier départ de contournement
         # Robot seulement (9 déc., accord de Mehdi ; False = comme la simulation) : voiture pas parallèle à la ligne en
         # longeant la boîte ; servo moyen en suivi juste avant la boîte de 87,3 à 90,6 (envoyé, 12 passages) au lieu
         # de 88. True : le contournement court joue son plan autour du servo moyen mesuré en suivi sur les derniers
@@ -774,6 +777,14 @@ class Controleur:
         """Contournement depuis l'arrêt, d_mm devant l'ultrason : fluide si la trajectoire prévue passe sans toucher
         l'obstacle (ContournementFluide.choisir), sinon par phases."""
         pose = self._pose_par_rapport_a_la_ligne()
+        # Le recul qui précède suit la ligne : la voiture est à peu près dans son axe. Une pose très éloignée vient
+        # d'une direction de ligne mal mémorisée (9 déc., 2e obstacle : S joué autour d'un cap faux, tour sur place) :
+        # on la remplace par « sur la ligne, dans l'axe » plutôt que de jouer ce S. HYPOTHÈSE (seuils non mesurés).
+        self.pose_depart = (pose.x, gd.rad_to_deg(pose.y), False)
+        if gd.absf(pose.x) > self.POSE_ECART_MAX_MM or gd.absf(gd.rad_to_deg(pose.y)) > self.POSE_CAP_MAX_DEG:
+            self.pose_depart = (pose.x, gd.rad_to_deg(pose.y), True)
+            self._noter_repli("pose_aberrante")
+            pose = Vec2.ZERO
         self.recul.servo_droit_deg = 90.0      # servo_droit_mesure : seul le contournement court le garde
         self.odo.servo_droit = 90.0
         if self.contournement_fluide and self.fluide.choisir(d_mm, self._cote_contournement(), pose.x, pose.y):

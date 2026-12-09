@@ -2517,3 +2517,9 @@ Correction (`memoire_parcours.py`) : la consigne de référence est la plus gran
 - Rejeu des 82 contournements des journaux du 8 et 9 déc. qui ont l'odométrie : un seul cap de départ change nettement (le 2e obstacle de `complet_20261209_053152` : -173° → 0,3°) ; un autre change de 1° (-0,4° → 0,7°). Un cas à -96° (`contournement_20261209_004943`, 2e contournement d'un essai `contournement`) existait avant et reste : non traité.
 - Tests : `tests/test_droite_cap_moyen.py` (2 tests ajoutés ; le test du demi-tour échoue sans la correction) ; 1087 tests passent.
 - Non validé sur le robot : refaire `python3 conduire.py complet --fichier reglages_complet.json --d-arret 100 --d-recul 90` sur le même circuit.
+
+### 2e obstacle du circuit complet, nouveaux essais (9 déc., journaux 055104, 061129, 061441, 061635, 061811)
+
+- 061811 et 055104 : S joué autour d'un cap de départ faux, servo bloqué à 135° pendant 8 s, tour sur place. Le rejeu avec le code d'avant `aafe01e` reproduit exactement ce journal (servo à 135° tout du long) ; avec `aafe01e`, la pose rejouée est correcte (cap −1,4°). Mehdi indique que le Pi était à `aafe01e` pendant ces essais : le rejeu ne reproduit donc pas la pose réelle, cause non établie.
+- 061635 : contournement par phases au 2e obstacle ; le rejeu choisit le contournement court (cause non trouvée).
+- Filet de sécurité (HYPOTHÈSE, seuils non mesurés) : le recul précédant le contournement suit la ligne, donc la voiture est à peu près dans son axe. Si l'écart dépasse `POSE_ECART_MAX_MM` (80 mm) ou le cap `POSE_CAP_MAX_DEG` (25°), la pose est remplacée par 0 (repli « pose_aberrante »). Le robot affiche à chaque contournement la pose de départ trouvée : à relever pour établir la cause. Pas validé sur le robot.

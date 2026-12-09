@@ -131,6 +131,10 @@ def boucle(controleur, pilote, etalonnage, mode, ecrire=None, duree_s=120.0, apr
                 etat_affiche = controleur.etat_court()
                 afficher("%6.2f s  %s  (ultrason %.0f mm)" % (t - debut, etat_affiche,
                                                                controleur.distance_filtree_mm))
+                if etat_affiche.startswith("CONTOURNEMENT"):
+                    ecart, cap, remplacee = controleur.pose_depart
+                    afficher("          pose de départ du contournement : écart %.0f mm, cap %.1f deg%s"
+                             % (ecart, cap, " (aberrante, remplacée par 0)" if remplacee else ""))
             if raison:
                 return raison
             reste = periode - (horloge() - t)

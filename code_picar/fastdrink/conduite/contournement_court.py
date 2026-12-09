@@ -60,6 +60,11 @@ class ContournementCourt:
         # zone interdite et le retour ne peut commencer qu'une fois la boîte dépassée ; un surplus le laisse tourner
         # plus tôt. 0 = comportement d'avant.
         self.surplus_ecart_mm = 0.0
+        # marge_retour_mm >= 0 (essai robot du 9 déc., demande de Mehdi : retour trop tardif) : pendant le S de RETOUR
+        # seulement, le contact est vérifié contre la boîte réelle (largeur_a_contourner) élargie de cette marge, au
+        # lieu de la boîte élargie de la tolérance de centrage et du jeu. Le retour peut commencer avant que la voiture
+        # ait dépassé la boîte. < 0 = comportement d'avant (même marge partout).
+        self.marge_retour_mm = -1.0
         # ----- Interface commune avec ContournementFluide (lue par le Controleur)
         self.cote = 1
         self.termine = False
@@ -309,6 +314,10 @@ class ContournementCourt:
         while b <= self.DROITE_MAX_MM:
             plan = sortie + ([(b, 0.0, 0.0)] if b > 0.0 else []) + retour
             contact = self._premier_contact(plan, x0, cap0, y_face)
+            if contact >= sum(p[0] for p in sortie) + b and self.marge_retour_mm >= 0.0:
+                # contact pendant le retour seulement : marge du retour (boîte réelle + marge_retour_mm)
+                contact = self._premier_contact(plan, x0, cap0, y_face, self._epreuve.largeur_a_contourner_mm() / 2.0
+                                                + self.marge_retour_mm)
             if contact < 0.0:
                 self.droite_mm = b
                 self._avant_retour_calcule += b
@@ -338,9 +347,10 @@ class ContournementCourt:
                 poses.append((x, y, c, s))
         return poses
 
-    def _premier_contact(self, plan, x0, cap0, y_face):
-        """Distance s du premier contact entre la voiture et la boîte élargie, ou -1 si aucun."""
-        demi = self._demi_boite_mm() - 0.5
+    def _premier_contact(self, plan, x0, cap0, y_face, demi_mm=None):
+        """Distance s du premier contact entre la voiture et la boîte élargie (demi-largeur demi_mm, par défaut celle
+        du jeu et de la tolérance), ou -1 si aucun."""
+        demi = (self._demi_boite_mm() if demi_mm is None else demi_mm) - 0.5
         y_arriere_boite = y_face + self._epreuve.profondeur_a_contourner_mm()
         av = self._robot.avant_voiture_mm()
         ar = self._robot.arriere_voiture_mm

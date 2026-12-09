@@ -175,6 +175,16 @@ class SuiviLigne:
         ## d'alignement, si (1) la ligne n'était pas perdue (pas un croisement en cherchant la ligne) et (2) aucune lecture
         ## à arrivee_sondes_min sondes ou plus depuis arrivee_hors_barre_s (le trait de départ ne compte pas).
         self.arrivee_sondes_min = 0
+        ## Robot seulement, ARRIVÉE À 5 SONDES SANS ALIGNEMENT (9 déc. ; réglé par conduire.py, False = comme la simulation).
+        ## Journal contournement_20261209_004536 : barre franchie de biais juste après le contournement (00111, 01111, 11111,
+        ## 11100 à 15,8 s), refusée car la voiture n'était pas alignée depuis aligne_avant_arrivee_s ; ligne perdue
+        ## derrière la barre, 3,7 s de recherche braquée à fond (bille 0,58 dans le modèle), arrivée à 20,5 s. Sur ~400
+        ## journaux : 11111 lu avant l'arrivée enregistrée dans 22 journaux, presque tous sur le vrai trait (au même endroit
+        ## que l'arrivée, à la dérive de l'odométrie près), dont 3 essais finis SANS arrivée. Ici : 5 sondes allumées
+        ## suffisent si aucune lecture à 5 sondes depuis arrivee_hors_barre_s (le trait de départ ne compte pas), la ligne
+        ## n'était pas perdue et la voiture ne cherche pas la ligne.
+        self.arrivee_cinq_sans_alignement = False
+        self._t_hors_cinq = 0.0
         self.arrivee_hors_barre_s = 0.5
         self._t_hors_barre = 0.0
         ## - garde d'oscillation : si l'écart change de côté (au-delà de ±oscillation_ecart_mm) oscillation_changements fois
@@ -261,6 +271,7 @@ class SuiviLigne:
         self._saut_vu = False
         self._t_hors_virage = 1.0e9
         self._t_hors_barre = 0.0
+        self._t_hors_cinq = 0.0
         self._en_recherche = False
         self._cote_recherche = 0
         self._t_confirme = 0.0
@@ -305,6 +316,14 @@ class SuiviLigne:
             self._saut_vu = True
             return self._derniere_sortie              # saut d'un bord à l'autre : accepté seulement s'il se confirme
         self._saut_vu = False
+        if self.arrivee_cinq_sans_alignement:
+            cinq = sondes.count(1) == 5
+            armee = (cinq and self._t_hors_cinq >= self.arrivee_hors_barre_s and self.ligne != SuiviLigne.Ligne.PERDUE
+                     and not (self.confirmation_s > 0.0 and self._en_recherche))
+            self._t_hors_cinq = 0.0 if cinq else self._t_hors_cinq + dt
+            if armee:
+                self.arrivee = True
+                return self._derniere_sortie          # on garde le cap
         if self.arrivee_sondes_min > 0 and self._barre_d_arrivee(sondes, dt):
             self.arrivee = True
             return self._derniere_sortie              # on garde le cap

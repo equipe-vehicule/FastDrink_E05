@@ -263,6 +263,11 @@ SUIVI_RAPIDE_BRAQUAGE_RECHERCHE_DEG = 45.0
 # 00111 / 11100 servo à 123-135°) ; banc hors ligne : fausse arrivée dans 7 passages sur 8 sur la piste R120. La règle
 # par défaut (5 sondes, ou 3 sondes et noirceur >= 3,5, voiture alignée 0,5 s) a vu l'arrivée à tous les essais du 8 déc.
 ARRIVEE_SONDES_MIN = 3
+# Arrivée dès 5 sondes allumées, sans voiture alignée (9 déc. ; SuiviLigne.arrivee_cinq_sans_alignement) : journal
+# contournement_20261209_004536, barre franchie de biais après le contournement et refusée, puis 3,7 s de recherche et
+# bille secouée ; sur ~400 journaux, 11111 lu au vrai trait avant l'arrivée dans 22 journaux (3 finis sans arrivée).
+# --arrivee-alignee revient à l'ancienne règle.
+ARRIVEE_CINQ_SANS_ALIGNEMENT = True
 BRAQUAGE_RECHERCHE_MAX_DEG = 60.0
 SUIVI_RAPIDE_FREQUENCE_BILLE_HZ = 0.9  # mise en forme de la vitesse (modèle : 1,16 Hz ; 0,9 meilleur et plus robuste)
 # Recherche de ligne (7 déc. au soir, journaux ligne_20261207_205735 à 210833) : sur le robot, la ligne braquée à fond
@@ -313,6 +318,8 @@ def lire_arguments(argv=None):
     ap.add_argument("--vitesse-virage", type=float, metavar="MM_S",
                     help="vitesse quand la ligne est au bord des sondes, à l'entrée d'un virage (mm/s, réglage "
                          "suivi:vitesse_virage_mm_s ; défaut %.0f)" % SUIVI_RAPIDE_REGLAGES["suivi:vitesse_virage_mm_s"])
+    ap.add_argument("--arrivee-alignee", action="store_true",
+                    help="trait d'arrivée accepté seulement voiture alignée depuis 0,5 s (avant le 9 déc.)")
     ap.add_argument("--arrivee-3-sondes", action="store_true",
                     help="trait d'arrivée reconnu dès 3 sondes voisines, sans voiture alignée (règle d'Hugo du 7 déc.) ; "
                          "risque d'arrêt avant le trait si la ligne est traversée de biais (sortie du contournement, virages)")
@@ -524,6 +531,7 @@ def controleur_robot(args, essai=None):
     c.suivi.braquage_recherche_deg = args.braquage_recherche
     if args.arrivee_3_sondes:
         c.suivi.arrivee_sondes_min = ARRIVEE_SONDES_MIN
+    c.suivi.arrivee_cinq_sans_alignement = ARRIVEE_CINQ_SANS_ALIGNEMENT and not args.arrivee_alignee
     if args.vitesse_perdue is not None:
         if args.vitesse_perdue <= 0.0:
             raise SystemExit("--vitesse-perdue doit être > 0 mm/s")

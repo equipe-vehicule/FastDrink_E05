@@ -331,3 +331,19 @@ def test_pas_d_arrivee_au_depart_ni_en_cherchant_la_ligne():
     pas(c, [0, 0, 1, 1, 1], [0.0, 0.1, 1.0, 1.0, 1.0], 1)            # la barre balaie la ligne en tournant
     assert c.etat_court() == "SUIVI"
 
+
+def test_arrivee_cinq_sondes_franchie_de_biais():
+    """Journal 004536 : barre franchie de biais (00111, 01111, 11111, 11100) alors que la voiture n'était pas alignée."""
+    for options, attendu in (((), "ARRIVEE"), (("--arrivee-alignee",), "SUIVI")):
+        c = controleur(*options)
+        pas(c, [1, 1, 1, 1, 1], [1.0] * 5, 3)                        # posée sur le trait de départ : ne compte pas
+        pas(c, [0, 0, 1, 0, 0], CENTRE, 10)
+        for k in range(6):                                           # reprise après le S : ligne d'un bord à l'autre
+            pas(c, [0, 0, 0, 1, 1] if k % 2 else [1, 1, 0, 0, 0], [0.0, 0.0, 0.1, 1.0, 1.0] if k % 2 else
+                [1.0, 1.0, 0.1, 0.0, 0.0], 2)
+        assert c.etat_court() == "SUIVI"
+        for sondes in ([0, 0, 1, 1, 1], [0, 1, 1, 1, 1], [1, 1, 1, 1, 1], [1, 1, 1, 0, 0]):
+            pas(c, sondes, [float(v) for v in sondes])
+        pas(c, [0, 0, 0, 0, 0], [0.0] * 5, 3)
+        assert c.etat_court() == attendu, options
+

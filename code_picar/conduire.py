@@ -500,6 +500,9 @@ def lire_arguments(argv=None):
     ap.add_argument("--braquage-bord", type=float, default=0.0, metavar="MM",
                     help="braquage maximal dès que la ligne est à au moins cet écart (mm) du centre ; 38 = vue par la seule "
                          "sonde extérieure (virage au rayon minimal du robot ; défaut 0 = désactivé, comme avant)")
+    ap.add_argument("--accel-recul-rattrapage", type=float, default=0.0, metavar="MM_S2",
+                    help="accélération et freinage (mm/s2) de la marche arrière du rattrapage (défaut 0 = rampes du robot : "
+                         "freinage 250, arrêt en 0,3 s)")
     ap.add_argument("--rattrapage-droit", action="store_true",
                     help="rattrapage : roues droites pendant le freinage, braquées seulement une fois arrêté")
     ap.add_argument("--forme-rampe", choices=("lineaire", "cosinus"), default="lineaire",
@@ -591,6 +594,7 @@ def controleur_robot(args):
     if args.decel_rattrapage < 0.0:
         raise SystemExit("--decel-rattrapage doit être >= 0 mm/s^2 (0 = freinage du robot)")
     c.decel_rattrapage_mm_s2 = args.decel_rattrapage
+    c.accel_recul_rattrapage_mm_s2 = args.accel_recul_rattrapage
     c.suivi.braquage_bord_mm = args.braquage_bord
     c.rattrapage.braquer_a_l_arret = args.rattrapage_droit
     if args.table_avant_seule:          # marche arrière de reglages_robot.json retirée (avant le 2 déc.)

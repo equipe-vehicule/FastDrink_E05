@@ -150,6 +150,10 @@ class Controleur:
         # Robot seulement (9 déc., essai 192539 : bille tombée au freinage du rattrapage) : décélération (mm/s^2) pendant
         # RATTRAPAGE avant la marche arrière ; 0 = freinage du robot, comme avant. HYPOTHÈSE à essayer : 120 ; non mesuré.
         self.decel_rattrapage_mm_s2 = 0.0
+        # Robot seulement (conduire.py --accel-recul-rattrapage, 9 déc.) : accélération et freinage (mm/s2) de la marche
+        # arrière du rattrapage, comme accel_recul_mm_s2 pour les autres reculs. 0 = rampes du robot (montée 150, freinage
+        # 250 : arrêt de la marche arrière en 0,3 s, journal 204231 : la bille oscille).
+        self.accel_recul_rattrapage_mm_s2 = 0.0
         # Vitesse (mm/s) sous laquelle le moteur ne tourne pas à reculons (zone morte : table_vitesse_arriere_mm_s, 1re
         # vitesse non nulle). Avec accel_recul_mm_s2 > 0, la rampe saute à cette vitesse au départ et la garde jusqu'à
         # l'arrêt au lieu de traverser la zone morte (essai du 9 déc. : avec 80 mm/s2 le robot ne bougeait presque pas).
@@ -531,6 +535,14 @@ class Controleur:
             acceleration = self.robot.acceleration_montee_mm_s2   # accélération (en avant ou en arrière)
         if self.accel_recul_mm_s2 > 0.0 and (self._etat == Etat.RECUL_OBSTACLE or self._etat == Etat.RECUL_LIGNE):
             acceleration = self.accel_recul_mm_s2
+            f = self.vitesse_min_recul_mm_s
+            if f > 0.0 and cible <= -f and -f < v <= 0.0:
+                v = -f                                 # départ : saute à la vitesse minimale du moteur
+            elif f > 0.0 and cible == 0.0 and -f <= v < 0.0:
+                return 0.0                             # arrêt : sous cette vitesse le moteur ne tourne plus
+        if (self.accel_recul_rattrapage_mm_s2 > 0.0 and self._etat == Etat.RATTRAPAGE and cible <= 0.0 and v <= 0.0
+                and not (cible == 0.0 and v == 0.0)):
+            acceleration = self.accel_recul_rattrapage_mm_s2
             f = self.vitesse_min_recul_mm_s
             if f > 0.0 and cible <= -f and -f < v <= 0.0:
                 v = -f                                 # départ : saute à la vitesse minimale du moteur

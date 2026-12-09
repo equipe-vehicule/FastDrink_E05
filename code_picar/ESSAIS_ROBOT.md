@@ -2539,3 +2539,15 @@ Cause du repli par phases (rejeu de 072532 et 072639) : sans compensation, le pl
 Correction : zone morte de la pose de départ (`POSE_ZONE_MORTE_MM` 10 mm, `POSE_ZONE_MORTE_DEG` 6°, HYPOTHÈSE tirée des 17 journaux : écart −7 à +3 mm, cap −2 à +4,9°). Dans la zone, le contournement part de « sur la ligne, dans l'axe » : même plan à chaque obstacle. Hors zone, la compensation reste.
 Limite : en simulation, avec un VRAI cap de 4° et sans compensation, la voiture touche de 1 mm. Sur le robot, ce n'est pas ce qu'on observe (écart ≈ 75 mm). L'écart de 75 mm mesuré, contre ≈ 20 mm prévus par le plan, reste inexpliqué.
 À vérifier sur le robot : 5 passages sans `--sans-cap-depart`, écart mesuré et aucun repli par phases.
+
+## Écart variable avec la zone morte (9 déc., journaux 073344 à 073603)
+
+Essai de Mehdi après le commit d95a003 : 5 passages à 50 cm, `complet` sans `--sans-cap-depart`. Aucun repli par phases (5/5). Écart roue arrière gauche / boîte mesuré à la règle : 75, 75, 75, 35, 35 mm (ordre des journaux).
+
+Ce qui a été vérifié dans les journaux (toutes les valeurs viennent des journaux, rien d'autre) :
+- Les 5 plans sont identiques (pose dans la zone morte, plan nominal) et les consignes de servo envoyées aussi (133 / 43, mêmes durées à ± 0,1 s).
+- Vitesse réelle : la pente distance ultrason / avance de l'odométrie vaut −1,00 ± 0,03 en suivi dans les 5 journaux (−0,95 à −1,03). L'odométrie compte donc la bonne distance : l'échelle de vitesse n'explique pas l'écart.
+- Pose vue par les sondes pendant le recul (position du barycentre des sondes en fonction de l'avance) : cap de la ligne par rapport à la voiture entre −0,8° et +0,3° (bruit de l'ordre de 1°), écart latéral entre 0 et 13 mm. Les passages à 75 mm (écarts 0, 0,9 et 12,8 mm) et à 35 mm (1,2 et 13,5 mm) ne se distinguent pas.
+- Modèle en boucle fermée des tests (profil par défaut, plan nominal) : le jeu minimal à la boîte varie de ≈ 7 mm par degré de cap de départ et de 1 mm par mm d'écart latéral de départ (cap 0, écart 0 : 21 mm ; cap +3° : 42 mm ; cap −3° : contact). Pour expliquer 40 mm d'écart de variation, il faudrait un cap de départ d'environ 6° ou un écart de 40 mm : les sondes ne les voient pas.
+
+Conclusion : la cause des 75 / 35 mm n'est ni la pose de départ vue par les sondes, ni la vitesse. Restent, non vérifiés : la position de la boîte par rapport à la ligne (1 mm d'écart de centrage = 1 mm d'écart, posée à la main), le braquage réel des roues (jeu, hystérésis du servo) et l'instant où l'écart est lu. Prochain essai : boîte fixée au sol (ruban), centrage de la boîte par rapport à la ligne mesuré à chaque passage, écart minimal mesuré au même endroit.

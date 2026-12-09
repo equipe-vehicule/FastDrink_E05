@@ -221,12 +221,13 @@ class ContournementCourt:
         dl = self._robot.largeur_voiture_mm / 2.0
         largeur = max(x + dl * gd.cos(c) + fy * gd.sin(c) for x, y, c, s in points
                       for fy in (av, -self._robot.arriere_voiture_mm))   # coin le plus loin de la ligne
-        return ("Contournement court : décalage %.0f mm, braquage sortie %.0f / retour %.0f, transition %.2f s, "
+        return ("Contournement court : décalage %.0f mm (dont surplus %.0f), braquage sortie %.0f / retour %.0f, transition %.2f s, "
                 "jeu %.0f mm ; trajet %.0f mm (%.1f s à %.0f mm/s), %.0f mm sur le côté de la ligne ; voiture droite "
                 "sur la ligne %.0f mm après l'arrière de la boîte (nez)"
-                % (self.ecart_mm(), self.braquage_sortie_deg, self.braquage_retour_deg, self.transition_s,
+                % (self.ecart_mm() + self.surplus_ecart_mm, self.surplus_ecart_mm, self.braquage_sortie_deg, self.braquage_retour_deg, self.transition_s,
                    self.jeu_mm, longueur, longueur / self.vitesse_mm_s, self.vitesse_mm_s, largeur,
                    points[-1][1] + self._robot.avant_voiture_mm() - y_fin_boite)
+                + (" ; marge de retour %.0f mm" % self.marge_retour_mm if self.marge_retour_mm >= 0.0 else "")
                 + ("" if self._gains_neutres() else " ; gains de cap droite %.2f / gauche %.2f"
                    % (self.gain_cap_droite, self.gain_cap_gauche)))
 

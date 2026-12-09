@@ -521,6 +521,9 @@ def lire_arguments(argv=None):
                     help="contournement court : S de sortie symétrique, cap de départ ignoré (avant le 3 déc. au soir)")
     ap.add_argument("--sans-reprise-retour", action="store_true",
                     help="contournement court : S de retour fini même si la ligne est vue (avant le 3 déc. au soir)")
+    ap.add_argument("--repli-phases", action="store_true",
+                    help="si le plan fluide est refusé pour la pose mesurée, repasser au contournement par phases "
+                         "(défaut : le plan est recalculé sur la ligne, dans l'axe, 9 déc. journal 205438)")
     ap.add_argument("--sans-attente", action="store_true", help="ne pas attendre Entrée avant de partir")
     ap.add_argument("--fichier", default=FICHIER_REGLAGES,
                     help="fichier de réglages d'essai (défaut : reglages_essai.json à côté de conduire.py)")
@@ -617,6 +620,7 @@ def controleur_robot(args):
     # Loi du recul divisée par la vitesse de consigne : plus de butée du servo au départ (essais du 9 déc., recul_ligne.py).
     c.recul.loi_vitesse_consigne = not args.recul_vitesse_mesuree
     c.contournement.cote_interieur_virage = args.cote == "virage"
+    c.fluide_apres_refus = not args.repli_phases
     if args.cote != "virage":
         c.contournement.cote_par_defaut = 1 if args.cote == "droite" else -1
     if args.vitesse_perdue is not None:

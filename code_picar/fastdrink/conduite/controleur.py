@@ -126,6 +126,7 @@ class Controleur:
     def __init__(self):
         # ----- Réglages propres au contrôleur
         self.contournement_fluide = False
+        self.fluide_apres_refus = False   # option de conduire.py (--repli-phases l'enlève) : plan refusé -> repris sur la ligne, dans l'axe
         self.recul_fin_ligne_mm = 0.0
         self.hors_ligne_apres_s = 0.0
         self.portee_hors_ligne_mm = 0.0
@@ -821,6 +822,14 @@ class Controleur:
         self.recul.servo_droit_deg = 90.0      # servo_droit_mesure : seul le contournement court le garde
         self.odo.servo_droit = 90.0
         if self.contournement_fluide and self.fluide.choisir(d_mm, self._cote_contournement(), pose.x, pose.y):
+            self._demarrer_fluide(d_mm)
+            return
+        if (self.contournement_fluide and self.fluide_apres_refus and (pose.x != 0.0 or pose.y != 0.0)
+                and self.fluide.choisir(d_mm, self._cote_contournement(), 0.0, 0.0)):
+            # 9 déc., journal 205438 (4e obstacle) : arrêt en plein rattrapage de ligne, cap oblique, plan refusé pour
+            # cette pose -> phases. Même hypothèse que pour une pose aberrante : sur la ligne, dans l'axe (le recul qui
+            # précède suit la ligne).
+            self._noter_repli("pose_remplacee_apres_refus")
             self._demarrer_fluide(d_mm)
             return
         if self.contournement_fluide:

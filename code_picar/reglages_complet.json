@@ -1,0 +1,21 @@
+{
+  "_lire": "Profil du circuit complet avec obstacles (mode complet) : réglage retenu par Mehdi le 9 déc. Utilisation : python3 conduire.py complet --fichier reglages_complet.json --d-arret 100 --d-recul 90. Modifier une valeur : nano reglages_complet.json, ou la redonner en ligne de commande (la ligne de commande passe avant le fichier). reglages_essai.json (suivi de ligne) n'est pas touché.",
+  "_origine": "Suivi : mêmes valeurs que reglages_essai.json (rattrapage-cap 0). Réglage retenu par Mehdi après ses essais sur le robot du 9 déc. (contournement court et recul ; voir ESSAIS_ROBOT.md, « réglage retenu »). Valeurs non mesurées : HYPOTHÈSES. Ce qui change à l'épreuve : D_arret et D_recul (donnés plus tard par le professeur) restent en options : python3 conduire.py complet --d-arret 100 --d-recul 90. largeur-boite : boîte réelle mesurée 75 mm (19 nov.). transition 0,7 s et vitesse-contour 70 mm/s : bille calme au premier braquage ; marge-retour 0 : retour dès que le coin de la voiture a dépassé la boîte ; gain-cap-droite 0,98 et gain-cap-gauche 0,90 : mesure du 9 déc. (0,94 à gauche) et réglage de Mehdi ; accel-recul 80 : recul doux ; arrivee-ecart 40 : barre d'arrivée reconnue même ligne décalée après le contournement. Pour revenir aux valeurs du programme : --sans-fichier, ou mettre null.",
+  "reglages": [
+    "arret:vitesse_recul_mm_s=78",
+    "recul:gain_recul=0"
+  ],
+  "rattrapage-cap": 0,
+  "jeu": 10,
+  "largeur-boite": 75,
+  "vitesse-contour": 70,
+  "braquage-sortie": 45,
+  "braquage-retour": 45,
+  "transition": 0.7,
+  "marge-retour": 0,
+  "gain-cap-droite": 0.98,
+  "gain-cap-gauche": 0.9,
+  "vitesse-recul": 130,
+  "accel-recul": 80,
+  "arrivee-ecart": 40
+}

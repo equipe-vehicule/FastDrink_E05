@@ -2484,3 +2484,23 @@ Rejeté : `--jeu` plus petit (allonge la partie droite : 30 mm à jeu 5, 40 mm �
 Non fait : marge de retour négative (le code l'interprète comme « désactivée »). Non mesurés : vitesse réelle du servo, effet de `--accel-recul` sur la bille par rapport à la valeur 0.
 
 Prochaine étape demandée par Mehdi : essayer le mode `complet` (circuit avec obstacles).
+
+### Circuit complet avec obstacles : profil `reglages_complet.json` (9 déc.)
+
+Demande de Mehdi : passer au circuit complet avec les paramètres retenus, sans rien oublier, et facilement modifiables.
+
+Commande (les valeurs retenues sont lues dans `reglages_complet.json` ; seuls D_arret et D_recul restent à donner) :
+
+```
+python3 conduire.py complet --fichier reglages_complet.json --d-arret 100 --d-recul 90
+```
+
+- Le profil contient : jeu 10, largeur-boite 75, vitesse-contour 70, braquage-sortie et braquage-retour 45, transition 0.7, marge-retour 0, gain-cap-droite 0.98, gain-cap-gauche 0.90, vitesse-recul 130, accel-recul 80, arrivee-ecart 40, `arret:vitesse_recul_mm_s=78`, `recul:gain_recul=0`, rattrapage-cap 0. C'est la commande retenue plus haut, plus `rattrapage-cap 0` que `reglages_essai.json` donnait déjà pendant les essais.
+- Modifier une valeur : `nano reglages_complet.json`, ou la redonner en ligne de commande (elle passe avant le fichier), par exemple `--transition 0.5`. `--sans-fichier` ignore tout profil.
+- `reglages_essai.json` (suivi de ligne) n'est pas modifié. Le seuil d'arrivée passe de 25 à 40 mm avec `--arrivee-ecart 40`, comme dans la commande retenue.
+- Test : `tests/test_profil_complet.py` vérifie que le profil donne les mêmes options que la commande retenue (1085 tests passent).
+- Le mode `complet` se termine comme `contournement` : au trait d'arrivée (ARRIVEE) ou à l'arrêt, 120 s au plus.
+
+Non validé sur le robot (HYPOTHÈSES à vérifier) :
+- l'enchaînement de plusieurs obstacles : jamais essayé ;
+- l'espacement entre obstacles : le professeur annonce plus de 15 à 20 cm (rapporté par Mehdi, sens de la mesure inconnu) ; avec le réglage retenu, les sondes retrouvent la ligne environ 226 mm après le fond de la boîte (calcul de modèle). Commencer avec un espacement confortable (30 cm ou plus), puis le réduire.

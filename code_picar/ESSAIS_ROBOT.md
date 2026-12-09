@@ -2445,3 +2445,16 @@ La durée réelle de la boucle sur le Pi n'est pas mesurée : colonne `dt_s` du 
 - **Lien avec les symptômes (calcul).** Le plan des S suppose que le contre-braquage à gauche annule exactement la rotation à droite. Avec les gains mesurés, l'ancien plan finit la sortie tourné d'environ +1,6° vers la droite, et l'ensemble du contournement environ 22 mm à droite de la ligne, tourné de +3,1° vers la droite. Le S de retour a une forme fixe : la voiture finit décalée, puis rejoint la ligne plus loin. Les journaux montrent une erreur plus grande (rejeu : 1 à 8°) : la mesure n'explique que le sens et une partie de la taille. Le reste n'est pas identifié (HYPOTHÈSES : vitesse du servo de 300°/s non mesurée, avance au départ variable de 18 à 53 mm en 1 s).
 - **Correction (robot seulement, option).** `--gain-cap-droite` et `--gain-cap-gauche` (défaut 1 = comportement d'avant ; mesure : 0.98 et 0.94). Le plan des S est calculé avec ces gains (`contournement_court.py`, `_courbure`, `_s_forme_gains`) : palier à gauche de 91 → 98 mm, à droite de 91 → 89 mm, dans la sortie et le retour. La droite le long de la boîte raccourcit de 60 à 50 mm, et la distance minimale augmente de 5 mm (recul calculé automatiquement). HYPOTHÈSE : même gain pour les braquages partiels (rampes).
 - **À vérifier sur le robot.** 3 passages avec `--gain-cap-droite 0.98 --gain-cap-gauche 0.94`, puis, si la voiture part encore vers l'extérieur, `--gain-cap-gauche 0.90` et 0.86. Noter le parallélisme le long de la boîte et l'endroit où la ligne est retrouvée. Ensuite seulement : `--marge-retour` pour commencer le retour plus tôt.
+
+## Recul trop brusque pour la bille (9 déc., remarque de Mehdi)
+
+Observation de Mehdi : le recul est ce qui agite le plus la bille. Journal `contournement_20261209_041150` : recul de
+90 mm en 1,7 s, vitesse qui monte puis redescend (rampes du robot : montée 150, freinage 250 mm/s²), commande qui passe
+de -10 à 0 d'un coup à l'arrêt. L'accélération est donc élevée au départ et à l'arrêt. La bille n'est pas mesurée :
+le lien avec ces rampes est une interprétation (HYPOTHÈSE).
+
+Option `--accel-recul MM_S2` (défaut 0 = comme avant) : limite l'accélération et le freinage pendant le recul
+seulement (états RECUL_OBSTACLE et RECUL_LIGNE) et adapte le profil d'arrêt pour ne pas dépasser la distance. Boucle
+simple de 90 mm (vitesse de recul 90 mm/s, test `tests/test_accel_recul.py`) : sans l'option 1,45 s ; 120 → 1,69 s ;
+80 → 2,05 s ; 60 → 2,35 s ; distance entre 89 et 90,5 mm dans tous les cas. 80 est une HYPOTHÈSE de départ.
+À vérifier sur le robot : bille moins agitée ? (essayer 120, 80, 60 ; un seul changement à la fois).

@@ -134,6 +134,10 @@ class Controleur:
         # de 88. True : le contournement court joue son plan autour du servo moyen mesuré en suivi sur les derniers
         # servo_droit_distance_mm (pondéré par la distance), s'il est à moins de servo_droit_max_deg de 90 ; sinon 90.
         self.servo_droit_mesure = False
+        # Robot seulement (9 déc., bille agitée par le recul : montée 150 et freinage 250 mm/s^2 ; 0 = rampes du robot,
+        # comme avant) : accélération et décélération (mm/s^2) pendant RECUL_OBSTACLE et RECUL_LIGNE seulement.
+        # HYPOTHÈSE : 80 donne un recul plus doux ; non mesuré. Voir ReculLigne.deceleration_mm_s2 (même valeur).
+        self.accel_recul_mm_s2 = 0.0
         self.servo_droit_distance_mm = 300.0   # HYPOTHÈSE : ~la droite vue avant l'arrêt
         self.servo_droit_max_deg = 3.0         # HYPOTHÈSE : au-delà, la voiture était en virage
         # Robot seulement, suivi doux (3 déc. au soir, accord de Mehdi ; 0 = désactivé, comme la simulation) : vitesse
@@ -504,6 +508,8 @@ class Controleur:
         if (self.robot.acceleration_montee_mm_s2 > 0.0 and gd.absf(cible) > gd.absf(v)
                 and cible * v >= 0.0):
             acceleration = self.robot.acceleration_montee_mm_s2   # accélération (en avant ou en arrière)
+        if self.accel_recul_mm_s2 > 0.0 and (self._etat == Etat.RECUL_OBSTACLE or self._etat == Etat.RECUL_LIGNE):
+            acceleration = self.accel_recul_mm_s2
         return gd.move_toward(v, cible, acceleration * dt)
 
     def _entree_en_deux_temps(self, angle, actif, dt):

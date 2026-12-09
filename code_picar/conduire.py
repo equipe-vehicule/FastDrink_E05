@@ -487,6 +487,10 @@ def lire_arguments(argv=None):
     ap.add_argument("--gain-cap-gauche", type=float, default=1.0, metavar="G",
                     help="contournement court : même chose à gauche (mesure du 9 déc. : 0,94) ; plus petit = "
                          "braquage à gauche plus long (défaut 1 = comme avant)")
+    ap.add_argument("--accel-recul", type=float, default=0.0, metavar="MM_S2",
+                    help="accélération et freinage (mm/s^2) pendant le recul seulement, pour agiter moins la bille "
+                         "(HYPOTHÈSE à essayer : 80 ; défaut 0 = rampes du robot, 150 et 250, comme avant) ; "
+                         "le recul dure plus longtemps")
     ap.add_argument("--forme-rampe", choices=("lineaire", "cosinus"), default="lineaire",
                     help="contournement court : forme des passages d'un braquage à l'autre (défaut lineaire ; cosinus = "
                          "dérivée nulle aux bouts, plus doux pour la bille ; banc du 8 déc.)")
@@ -566,6 +570,10 @@ def reglages_essai(args):
 def controleur_robot(args):
     """Contrôleur du robot : valeurs des JSON communs, réglages du contournement du robot et options d'essai."""
     c = creer_controleur(args.mode, args.d_arret, args.d_recul, reglages_essai(args), args.filtre, args.tau)
+    if args.accel_recul < 0.0:
+        raise SystemExit("--accel-recul doit être >= 0 mm/s^2 (0 = rampes du robot)")
+    c.accel_recul_mm_s2 = args.accel_recul          # recul plus doux : rampe et profil d'arrêt du recul
+    c.recul.deceleration_mm_s2 = args.accel_recul
     if args.table_avant_seule:          # marche arrière de reglages_robot.json retirée (avant le 2 déc.)
         c.robot.table_vitesse_arriere_mm_s = []
         c.robot.retard_depart_arriere_s = 0.0

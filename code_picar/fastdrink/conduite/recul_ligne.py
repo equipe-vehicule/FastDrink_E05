@@ -40,6 +40,10 @@ class ReculLigne:
         self.vitesse_min_loi_mm_s = 0.0
         # Angle du servo pour reculer tout droit (Controleur.servo_droit_mesure, 9 déc.) ; 90 = comportement d'avant.
         self.servo_droit_deg = 90.0
+        # Robot seulement (9 déc., bille agitée par le recul ; 0 = décélération de freinage du robot, comme avant) :
+        # décélération (mm/s^2) du profil d'arrêt du recul. À régler avec Controleur.accel_recul_mm_s2, qui limite la
+        # rampe de vitesse : sinon la rampe suit mal le profil et la voiture dépasse la distance.
+        self.deceleration_mm_s2 = 0.0
         self.finir_sans_ligne = False
         self.ligne_perdue_en_route = False   # diagnostic : la fin du recul s'est faite sans la ligne
         self.reprendre_apres_recul = False
@@ -87,7 +91,10 @@ class ReculLigne:
             angle = self.servo_droit_deg         # fin du recul tout droit
 
         # même profil de freinage que devant un obstacle, pour s'arrêter à la distance demandée
-        v_freinage = self._robot.vitesse_freinage(restante)
+        if self.deceleration_mm_s2 > 0.0:
+            v_freinage = gd.sqrt(2.0 * self.deceleration_mm_s2 * self._robot.marge_freinage * restante)
+        else:
+            v_freinage = self._robot.vitesse_freinage(restante)
         cible = -gd.minf(self.vitesse_recul_ligne_mm_s, gd.maxf(v_freinage, self._robot.vitesse_approche_min_mm_s))
         return Vec2(angle, cible)
 

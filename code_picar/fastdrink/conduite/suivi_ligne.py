@@ -224,6 +224,10 @@ class SuiviLigne:
         # de la ligne (38 = ligne vue par la seule sonde extérieure). 0 = désactivé, comme avant. Pourquoi : journal
         # 194506, virage de 210 mm : ligne sur la sonde 0 pendant 0,6 s avec le servo à 64 (au lieu de 45), puis perdue.
         self.braquage_bord_mm = 0.0
+        # HYPOTHESE (9 déc.) : le braquage maximal déclenché est MAINTENU jusqu'à ce que l'écart repasse sous cette valeur (mm)
+        # ou change de côté (journal 202848 : l'écart oscillait autour du seuil, servo 45 -> 75 -> 45, ligne perdue).
+        self.braquage_bord_relache_mm = 10.0
+        self._bord_cote = 0.0
         self.stanley_servo_par_roue = 1.0  # degrés de servo par degré de roue (45 / angle_roues_max_deg, donné par le Controleur)
         self.vitesse_mesuree_mm_s = 0.0
         # Robot seulement (conduire.py, 7 déc.) : vitesse quand aucune sonde ne voit la ligne (virage plus serré que la
@@ -530,8 +534,13 @@ class SuiviLigne:
             angle = 90.0 + self.kp * erreur + self.ki * self._integrale + self.kd * self._derivee
             if self.stanley:
                 angle = 90.0 + self.ki * self._integrale + self._braquage_stanley(erreur, dt)
-            if self.braquage_bord_mm > 0.0 and gd.absf(e_brut) >= self.braquage_bord_mm:
-                angle = ReglagesRobot.ANGLE_MAX if e_brut > 0.0 else ReglagesRobot.ANGLE_MIN
+            if self.braquage_bord_mm > 0.0:
+                if gd.absf(e_brut) >= self.braquage_bord_mm:
+                    self._bord_cote = 1.0 if e_brut > 0.0 else -1.0
+                elif self._bord_cote * e_brut < self.braquage_bord_relache_mm:
+                    self._bord_cote = 0.0
+                if self._bord_cote != 0.0:
+                    angle = ReglagesRobot.ANGLE_MAX if self._bord_cote > 0.0 else ReglagesRobot.ANGLE_MIN
 
             # Vitesse adaptative : plus on est décentré, plus on ralentit
             ratio = gd.clampf(gd.absf(e_brut) / SuiviLigne.ERREUR_MAX_MM, 0.0, 1.0)

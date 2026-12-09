@@ -9,7 +9,7 @@ import conduire  # noqa: E402
 PROFIL = os.path.join(os.path.dirname(conduire.__file__), "reglages_complet.json")
 COMMANDE_RETENUE = ["--d-arret", "100", "--d-recul", "90", "--jeu", "10", "--largeur-boite", "75",
                     "--vitesse-contour", "70", "--braquage-sortie", "45", "--braquage-retour", "45",
-                    "--transition", "0.7", "--vitesse-recul", "130", "--arrivee-ecart", "40", "--marge-retour", "0",
+                    "--transition", "0.7", "--vitesse-recul", "130", "--arrivee-ecart", "40", "--marge-retour", "0", "--surplus-ecart", "20",
                     "--reglage", "arret:vitesse_recul_mm_s=78", "--reglage", "recul:gain_recul=0",
                     "--gain-cap-droite", "0.98", "--gain-cap-gauche", "0.90", "--accel-recul", "80",
                     "--rattrapage-cap", "0"]      # valeur de reglages_essai.json, lue par défaut pendant les essais

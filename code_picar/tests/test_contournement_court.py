@@ -227,7 +227,8 @@ def test_ancien_s_refuse_de_biais():
     assert k.distance_min_mm(0.0, -0.065) < 0.0
 
 
-@pytest.mark.parametrize("option, cote, virage", [((), 1, False), (("--cote", "gauche"), -1, False),
+@pytest.mark.parametrize("option, cote, virage", [((), -1, False), (("--cote", "droite"), 1, False),
+                                                 (("--cote", "gauche"), -1, False),
                                                  (("--cote", "virage"), None, True)])
 def test_cote_du_contournement(option, cote, virage):
     c = controleur(*option)

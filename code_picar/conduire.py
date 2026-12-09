@@ -48,8 +48,8 @@ COURT_RECUL_MARGE_MM = 25.0   # 10 avant le 3 déc. au soir ; 25 = voiture arrê
 # contournement_20261203_212053 est parti à gauche parce que la ligne s'était perdue juste avant l'arrêt et que le
 # braquage moyen avait tourné à gauche). Les obstacles ne sont que sur des lignes droites et aucune direction n'est
 # imposée (réponses du professeur rapportées par Mehdi, ~19 nov.). « virage » = ancien choix (intérieur du virage
-# si braquage moyen >= 8°).                                                                              (--cote)
-COTE_CONTOURNEMENT = "droite"
+# si braquage moyen >= 8°). 9 déc. (Hugo) : par la gauche désormais (--cote droite pour revenir).      (--cote)
+COTE_CONTOURNEMENT = "gauche"
 # Vitesse du recul en suivant la ligne. 60 mm/s (reglages_algorithmes.json) donne une commande de 18 à 19 % : le
 # moteur force sans tourner (journaux 212213 et 212318 du 3 déc. : ultrason figé à 13 cm puis arrêt de sécurité).
 # 90 mm/s donne environ 26 % (table arrière mesurée le 2 déc. : 25 % -> 85 mm/s). HYPOTHÈSE à vérifier.

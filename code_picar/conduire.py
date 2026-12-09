@@ -477,6 +477,10 @@ def lire_arguments(argv=None):
     ap.add_argument("--marge-retour", type=float, default=-1.0, metavar="MM",
                     help="contournement court : pendant le S de retour, marge exigée depuis la boîte réelle (sans "
                          "tolérance ni jeu) ; le retour commence plus tôt (défaut -1 = même marge que la sortie)")
+    ap.add_argument("--servo-droit-mesure", action="store_true",
+                    help="contournement court : plan joué autour du servo moyen mesuré en suivi sur les ~300 derniers "
+                         "mm avant la boîte (centre réel du servo) au lieu de 90 ; ignoré s'il est à plus de 3 deg "
+                         "(virage). Sans l'option : comme avant le 9 déc.")
     ap.add_argument("--forme-rampe", choices=("lineaire", "cosinus"), default="lineaire",
                     help="contournement court : forme des passages d'un braquage à l'autre (défaut lineaire ; cosinus = "
                          "dérivée nulle aux bouts, plus doux pour la bille ; banc du 8 déc.)")
@@ -699,6 +703,7 @@ def regler_court(c, args):
     k.reprise_ecart_max_mm = args.reprise_ecart_max
     k.surplus_ecart_mm = args.surplus_ecart
     k.marge_retour_mm = args.marge_retour
+    c.servo_droit_mesure = args.servo_droit_mesure
     c.fluide = k
     c.contournement_fluide = True
     d_min = k.distance_min_mm()

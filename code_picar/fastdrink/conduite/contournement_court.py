@@ -65,6 +65,11 @@ class ContournementCourt:
         # lieu de la boîte élargie de la tolérance de centrage et du jeu. Le retour peut commencer avant que la voiture
         # ait dépassé la boîte. < 0 = comportement d'avant (même marge partout).
         self.marge_retour_mm = -1.0
+        # servo_droit_deg (essai robot du 9 déc., demande de Mehdi : voiture pas parallèle à la ligne en longeant la
+        # boîte) : angle du servo pour aller tout droit, mesuré en suivi juste avant la boîte (Controleur,
+        # servo_droit_mesure). Tout le plan est joué autour de cet angle au lieu de 90, et l'odométrie de la manœuvre
+        # le prend comme droit. 90 = comportement d'avant.
+        self.servo_droit_deg = 90.0
         # ----- Interface commune avec ContournementFluide (lue par le Controleur)
         self.cote = 1
         self.termine = False
@@ -123,6 +128,7 @@ class ContournementCourt:
         self._py = self._odo.y
         self.termine = False
         self.fin_sans_ligne = False
+        self._odo.servo_droit = self.servo_droit_deg
 
     def calculer(self, somme, n):
         """Retourne Vec2(angle servo, vitesse cible). Regarder `termine` ensuite."""
@@ -139,8 +145,10 @@ class ContournementCourt:
             self.termine = True
             self.fin_sans_ligne = n == 0
             self.e_reprise = somme / n if n > 0 else self._cote_de_la_ligne() * constantes.ERREUR_MAX_MM
-            return Vec2(90.0, self._vitesse_a(self._s))
-        return Vec2(90.0 + self.cote * self.braquage_a(self._s), self._vitesse_a(self._s))
+            self._odo.servo_droit = 90.0
+            return Vec2(self.servo_droit_deg, self._vitesse_a(self._s))
+        angle = gd.clampf(self.servo_droit_deg + self.cote * self.braquage_a(self._s), 45.0, 135.0)   # butées d'avant
+        return Vec2(angle, self._vitesse_a(self._s))
 
     def en_croisement(self):
         return False

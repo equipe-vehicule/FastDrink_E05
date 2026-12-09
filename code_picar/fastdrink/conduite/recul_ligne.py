@@ -38,6 +38,8 @@ class ReculLigne:
         self.gain_recul = 0.0
         self.ligne_perdue_recul_s = 0.0
         self.vitesse_min_loi_mm_s = 0.0
+        # Angle du servo pour reculer tout droit (Controleur.servo_droit_mesure, 9 déc.) ; 90 = comportement d'avant.
+        self.servo_droit_deg = 90.0
         self.finir_sans_ligne = False
         self.ligne_perdue_en_route = False   # diagnostic : la fin du recul s'est faite sans la ligne
         self.reprendre_apres_recul = False
@@ -82,7 +84,7 @@ class ReculLigne:
                 self.fin = ReculLigne.Fin.LIGNE_PERDUE           # ligne perdue : on ne recule pas à l'aveugle
                 return Vec2(90.0, 0.0)
             self.ligne_perdue_en_route = True
-            angle = 90.0                         # fin du recul tout droit
+            angle = self.servo_droit_deg         # fin du recul tout droit
 
         # même profil de freinage que devant un obstacle, pour s'arrêter à la distance demandée
         v_freinage = self._robot.vitesse_freinage(restante)
@@ -101,4 +103,4 @@ class ReculLigne:
             v = gd.maxf(gd.absf(v_mm_s), self.vitesse_min_loi_mm_s)
         delta = gd.div_reel(self._robot.empattement_mm, self.point_virtuel_mm) * (self._odo.cap + self.gain_recul * e_p / v)
         servo = self._robot.roues_vers_servo(gd.rad_to_deg(delta))
-        return 90.0 + gd.clampf(servo, -45.0, 45.0)
+        return gd.clampf(self.servo_droit_deg + servo, 45.0, 135.0)

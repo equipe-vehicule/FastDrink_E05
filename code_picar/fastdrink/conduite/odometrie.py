@@ -20,6 +20,9 @@ class Odometrie:
         self.cap = 0.0                    # rad, > 0 = vers la droite
         self.parcours = 0.0               # distance parcourue en marche arrière (mm)
         self.servo_estime = 90.0          # angle réellement atteint par le servo (deg)
+        # Angle du servo qui fait aller la voiture tout droit, utilisé par integrer() (repère de manœuvre) seulement.
+        # 90 = comportement d'avant. Réglé par ContournementCourt pendant sa manœuvre (option --servo-droit-mesure).
+        self.servo_droit = 90.0
         # Position globale : suivie en permanence depuis le départ, jamais remise à zéro
         self.x_global = 0.0
         self.y_global = 0.0
@@ -58,7 +61,7 @@ class Odometrie:
                     self.y_global + distance_mm * gd.cos(self.cap_global))
 
     def integrer(self, v_mm_s, dt):
-        delta = gd.deg_to_rad(self._robot.servo_vers_roues_deg(self.servo_estime - 90.0))
+        delta = gd.deg_to_rad(self._robot.servo_vers_roues_deg(self.servo_estime - self.servo_droit))
         self.cap += v_mm_s / self._robot.empattement_mm * gd.tan(delta) * dt
         self.x += v_mm_s * gd.sin(self.cap) * dt
         self.y += v_mm_s * gd.cos(self.cap) * dt

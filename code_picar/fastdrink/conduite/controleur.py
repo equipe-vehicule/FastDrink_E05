@@ -129,6 +129,13 @@ class Controleur:
         # sans revoir la ligne -> RETROUVER (va où la ligne doit être, puis spirale) au lieu de SUIVI, dont le
         # rattrapage recule braqué (fait pour les virages serrés). Journal contournement_20261202_220117.
         self.retrouver_apres_fluide = False
+        # Robot seulement (9 déc., accord de Mehdi ; False = comme la simulation) : voiture pas parallèle à la ligne en
+        # longeant la boîte ; servo moyen en suivi juste avant la boîte de 87,3 à 90,6 (envoyé, 12 passages) au lieu
+        # de 88. True : le contournement court joue son plan autour du servo moyen mesuré en suivi sur les derniers
+        # servo_droit_distance_mm (pondéré par la distance), s'il est à moins de servo_droit_max_deg de 90 ; sinon 90.
+        self.servo_droit_mesure = False
+        self.servo_droit_distance_mm = 300.0   # HYPOTHÈSE : ~la droite vue avant l'arrêt
+        self.servo_droit_max_deg = 3.0         # HYPOTHÈSE : au-delà, la voiture était en virage
         # Robot seulement, suivi doux (3 déc. au soir, accord de Mehdi ; 0 = désactivé, comme la simulation) : vitesse
         # maximale de rotation du servo (deg/s) en SUIVI, hors reprise douce. Journaux contournement_20261203_214121 à
         # 214800 : sauts du servo jusqu'à 80° en un pas (0,06 s), bille secouée avant et après le contournement.
@@ -249,6 +256,8 @@ class Controleur:
         self._t_arret = 0.0
         self._v_mm_s = 0.0                   # vitesse de consigne actuelle (mm/s, après rampe) ; la commande en sort par la table
         self._braquage_moyen = 0.0           # servo - 90, moyenne glissante pendant le suivi (> 0 = virage à droite)
+        self._servo_suivi = 0.0              # servo - 90, moyenne pondérée par la distance en suivi (servo_droit_mesure)
+        self.servo_droit_utilise = 90.0      # journal : angle droit du dernier contournement court
         self._evitement_hors_ligne = False   # la prochaine DECISION lance un évitement hors ligne
         self._n_echos_hors_ligne = 0
         self._contresens_mm = 0.0
@@ -409,6 +418,9 @@ class Controleur:
         if self._etat == Etat.SUIVI and gd.absf(self._v_mm_s) > self.SEUIL_MARCHE_MM_S:
             self._braquage_moyen = gd.lerpf(self._braquage_moyen, angle_servo - 90.0,
                                             gd.minf(1.0, dt / self.LISSAGE_BRAQUAGE_S))
+        if self._etat == Etat.SUIVI and v_odo > 0.0 and self.servo_droit_distance_mm > 0.0:
+            self._servo_suivi = gd.lerpf(self._servo_suivi, angle_servo - 90.0,
+                                         gd.minf(1.0, v_odo * dt / self.servo_droit_distance_mm))
         return (int(gd.roundf(cmd)), angle_servo)
 
     def vitesse_servo_suivi(self):
@@ -734,6 +746,11 @@ class Controleur:
         sortie de virage (17 deg, graine 7920), elle devrait déplacer son essieu de ~60 mm sur le côté, impossible en
         150 mm sans perdre la ligne (essai : recul interrompu à 59 mm). Le contournement part du cap réel par rapport
         à la ligne."""
+        self.servo_droit_utilise = 90.0
+        if self.servo_droit_mesure and gd.absf(self._servo_suivi) <= self.servo_droit_max_deg:
+            self.servo_droit_utilise = 90.0 + self._servo_suivi
+        self.recul.servo_droit_deg = self.servo_droit_utilise     # recul et odométrie de la manœuvre : même droit
+        self.odo.servo_droit = self.servo_droit_utilise
         self.recul.demarrer(self.epreuve.distance_recul_mm)
         self._recul_fini = False
         self._changer_etat(Etat.RECUL_OBSTACLE)
@@ -742,6 +759,8 @@ class Controleur:
         """Contournement depuis l'arrêt, d_mm devant l'ultrason : fluide si la trajectoire prévue passe sans toucher
         l'obstacle (ContournementFluide.choisir), sinon par phases."""
         pose = self._pose_par_rapport_a_la_ligne()
+        self.recul.servo_droit_deg = 90.0      # servo_droit_mesure : seul le contournement court le garde
+        self.odo.servo_droit = 90.0
         if self.contournement_fluide and self.fluide.choisir(d_mm, self._cote_contournement(), pose.x, pose.y):
             self._demarrer_fluide(d_mm)
             return
@@ -770,6 +789,8 @@ class Controleur:
     def _demarrer_fluide(self, d_mm):
         self.memoire.noter_obstacle(self.odo.point_devant_global(
             self.robot.longueur_avant_mm + d_mm + self.epreuve.profondeur_a_contourner_mm() / 2.0))
+        if hasattr(self.fluide, "servo_droit_deg"):
+            self.fluide.servo_droit_deg = self.servo_droit_utilise
         self.fluide.demarrer()
         self._changer_etat(Etat.CONTOURNEMENT_FLUIDE)
 
@@ -912,6 +933,7 @@ class Controleur:
         self._v_rampe = 0.0
         self._historique_rampe = []
         self._braquage_moyen = 0.0
+        self._servo_suivi = 0.0
         self.suivi.derniere_erreur = 0.0
         self.ultrason.reinitialiser()
         self._evitement_hors_ligne = False

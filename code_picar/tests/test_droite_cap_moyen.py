@@ -53,6 +53,27 @@ def test_cap_autour_de_180_deg():
     assert d.y < -0.99
 
 
+def test_voiture_plus_lente_apres_un_demi_tour():
+    """Journal complet_20261209_053152 : droite rapide (200 mm/s, cap 0), demi-tour, puis droite plus lente
+    (110 mm/s, cap 170 deg). La plus grande consigne de toute la mémoire (200) rendait « instables » tous les points
+    récents : la direction venait de la droite d'avant le demi-tour (cap de départ du contournement : -173 deg)."""
+    avant = [(0.0, 20.0 * i, 200.0, 0.0) for i in range(10)]
+    virage = [(20.0 * i, 200.0 + 20.0 * i, 110.0, math.radians(15.0 * i)) for i in range(11)]
+    apres = []
+    c = math.radians(170.0)
+    for i in range(15):
+        apres.append((-300.0 + 20.0 * i * math.sin(c), 400.0 + 20.0 * i * math.cos(c), 110.0, c))
+    assert abs(angle_deg(memoire(avant + virage + apres)) - 170.0) < 1.0
+
+
+def test_voiture_qui_a_recule():
+    """Journal contournement_20261209_004240 : peu de points récents rapides (recul sur 350 mm), les points stables
+    sont cherchés plus loin en arrière, comme avant."""
+    avant = [(0.0, 20.0 * i, 145.0, 0.0) for i in range(14)]
+    recul = [(0.0, 280.0 - 20.0 * i, 40.0, 0.0) for i in range(18)]
+    assert abs(angle_deg(memoire(avant + recul))) < 0.5
+
+
 def test_repli_sans_mesures():
     """Points posés sans consigne ni cap (listes de longueurs différentes) : ancien calcul."""
     m = memoire(CROISIERE + FREINAGE)

@@ -173,6 +173,12 @@ class MemoireParcours:
         d'une pose fausse (trajectoire trop large, retour de travers, ou refus).
         1. On ne garde que les points relevés en suivi stable (consigne >= part_vitesse_stable x la plus grande).
         2. Sur ces points, on garde la dernière partie droite, comme derniere_droite (tolerance_droite_mm).
+        Fenêtre récente (essai complet du 9 déc., journal complet_20261209_053152) : la plus grande consigne était celle
+        de toute la mémoire. Après un demi-tour, la voiture roulait plus lentement qu'avant : aucun point récent n'était
+        stable, les points « stables » venaient d'AVANT le demi-tour (cap -16 deg au lieu de 171 deg) et le contournement
+        court partait d'une pose fausse (cap de départ -173 deg, plan de 5,5 m). La consigne de référence est donc la
+        plus grande des derniers points_direction_max points ; la recherche des points stables, elle, peut remonter plus
+        loin (journal contournement_20261209_004240 : voiture qui a reculé sur 350 mm, peu de points récents rapides).
         3. Direction = cap moyen de la voiture sur ces points : sur une droite, la voiture qui suit la ligne oscille
            autour de sa direction. Les obstacles ne sont que sur des lignes droites (précision du professeur).
         Rejeu de 17 journaux (8 et 9 déc.) : cap de départ entre -4,5 et +2,5 deg, contre -14,3 à +4,5 avant.
@@ -181,8 +187,8 @@ class MemoireParcours:
         if n == 0 or len(self._v_points) != n or len(self._cap_points) != n:
             return []
         v_max = 0.0
-        for v in self._v_points:
-            v_max = gd.maxf(v_max, v)
+        for i in range(gd.maxi(0, n - self.points_direction_max), n):   # consigne de référence : fenêtre récente
+            v_max = gd.maxf(v_max, self._v_points[i])
         if v_max <= 0.0:
             return []
         idx = []

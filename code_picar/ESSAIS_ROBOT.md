@@ -2504,3 +2504,16 @@ python3 conduire.py complet --fichier reglages_complet.json --d-arret 100 --d-re
 Non validé sur le robot (HYPOTHÈSES à vérifier) :
 - l'enchaînement de plusieurs obstacles : jamais essayé ;
 - l'espacement entre obstacles : le professeur annonce plus de 15 à 20 cm (rapporté par Mehdi, sens de la mesure inconnu) ; avec le réglage retenu, les sondes retrouvent la ligne environ 226 mm après le fond de la boîte (calcul de modèle). Commencer avec un espacement confortable (30 cm ou plus), puis le réduire.
+
+### Premier essai du circuit complet (9 déc., 2 journaux) : 2e obstacle raté, cause trouvée
+
+Journaux `journaux/complet_20261209_053152.csv` et `_053729.csv` (Mehdi). Le 1er obstacle passe bien. Au 2e, après un demi-tour de la piste et une droite d'environ 190 mm, le robot tourne sur lui-même (1er essai : servo à fond à droite pendant 10 s, jusqu'à la limite de 10 s des manœuvres) ou passe au contournement par phases (2e essai).
+
+Rejeu des journaux avec l'odométrie et les mesures analogiques réelles (les noirceurs sont reconstituées à partir des colonnes `a0..a4` et `s0..s4`) :
+- **1er essai : cause démontrée.** La direction de la droite mémorisée (`memoire_parcours._droite_par_cap_moyen`) venait de points relevés AVANT le demi-tour (cap -16° au lieu de 171°). Cause : les points « stables » doivent avoir au moins 80 % de la plus grande consigne de toute la mémoire (200 mm/s sur la première droite) ; après le demi-tour la voiture roule à 110-120 mm/s, donc aucun point récent n'était stable. Le contournement court partait avec un cap de départ de -173° et un décalage de -614 mm, et le plan choisi faisait 5,5 m au lieu de 0,85 m.
+- **2e essai : non reproduit.** Mon rejeu donne un plan normal, mais ses noirceurs sont une estimation : le fichier d'étalonnage du robot n'est pas dans le dépôt. Je ne peux pas affirmer que la même cause explique le passage par phases (HYPOTHÈSE : la sélection des points stables différait légèrement).
+
+Correction (`memoire_parcours.py`) : la consigne de référence est la plus grande consigne des `points_direction_max` derniers points (20), pas de toute la mémoire. La recherche des points stables peut toujours remonter plus loin (cas d'un recul, journal `contournement_20261209_004240`).
+- Rejeu des 82 contournements des journaux du 8 et 9 déc. qui ont l'odométrie : un seul cap de départ change nettement (le 2e obstacle de `complet_20261209_053152` : -173° → 0,3°) ; un autre change de 1° (-0,4° → 0,7°). Un cas à -96° (`contournement_20261209_004943`, 2e contournement d'un essai `contournement`) existait avant et reste : non traité.
+- Tests : `tests/test_droite_cap_moyen.py` (2 tests ajoutés ; le test du demi-tour échoue sans la correction) ; 1087 tests passent.
+- Non validé sur le robot : refaire `python3 conduire.py complet --fichier reglages_complet.json --d-arret 100 --d-recul 90` sur le même circuit.

@@ -350,6 +350,9 @@ def lire_arguments(argv=None):
     ap.add_argument("--marge-incertaine", type=float, default=MARGE_INCERTAINE_MM, metavar="MM",
                     help="jeu ajouté autour de la boîte quand la voiture sort d'un virage serré (défaut %.0f ; 0 = "
                          "avant le 9 déc. soir)" % MARGE_INCERTAINE_MM)
+    ap.add_argument("--elan", type=float, default=0.0, metavar="MM",
+                    help="essai « F1 » : à l'entrée d'un virage à gauche, braquer d'abord à droite sur MM (40 essayé "
+                         "au simulateur ; 0 = désactivé, défaut)")
     ap.add_argument("--sans-cap-depart", action="store_true",
                     help="contournement court : S de sortie symétrique, cap de départ ignoré (avant le 3 déc. au soir)")
     ap.add_argument("--sans-reprise-retour", action="store_true",
@@ -415,6 +418,8 @@ def controleur_robot(args):
         c.recul.cap_droit_deg = RECUL_DROIT_CAP_DEG
         c.pose_par_les_sondes = True
     c.marge_incertaine_mm = args.marge_incertaine
+    c.elan_mm = args.elan
+    c.elan_cote_seul = -1
     if args.vitesse_perdue < 0.0:
         raise SystemExit("--vitesse-perdue doit être >= 0")
     c.suivi.vitesse_perdue_mm_s = args.vitesse_perdue

@@ -96,6 +96,14 @@ class Controleur:
     def __init__(self):
         # ----- Réglages propres au contrôleur
         self.contournement_fluide = False
+        self.elan_mm = 0.0                   # essai « F1 » (voir _elan) : 0 = désactivé
+        self.elan_seuil_mm = 25.0
+        self.elan_cote_seul = 0              # 0 = virages des deux côtés ; -1 = à gauche seulement ; 1 = à droite
+        self.elan_braquage_deg = 30.0
+        self.elan_droite_mm = 200.0          # partie droite (ligne centrée) avant de réarmer
+        self._elan_cote = 0
+        self._elan_debut_mm = 0.0
+        self._elan_arme_mm = 1e9
         self.pose_par_les_sondes = False     # robot seulement (conduire.py) : voir _pose_par_rapport_a_la_ligne
         # Robot seulement (conduire.py) : jeu ajouté au contournement court quand la droite vue avant la boîte est trop
         # courte pour mesurer le cap (sortie de virage serré). 9 déc. soir, journal 204605 : boîte 2 touchée.
@@ -340,7 +348,30 @@ class Controleur:
         elif reaction == constantes.Reaction.FIN_LIGNE:
             self._changer_etat(Etat.ARRET)         # bout de ruban : arrêt normal
             return Vec2(90.0, 0.0)
+        if self.elan_mm > 0.0:
+            r = Vec2(self._elan(r.x), r.y)
         return self._approche_obstacle(r.x, r.y, d_mm, dt)
+
+    def _elan(self, angle):
+        """Essai (9 déc. soir, Hugo, « comme en F1 ») : à l'entrée d'un virage (ligne vue à plus de elan_seuil_mm du
+        centre, après une partie droite), braquer d'abord à l'opposé sur elan_mm, puis laisser le suivi virer."""
+        e = self.suivi.derniere_erreur
+        vue = self.suivi.ligne == SuiviLigne.Ligne.VUE
+        if self._elan_cote != 0:
+            if self._avance_mm - self._elan_debut_mm < self.elan_mm:
+                return 90.0 - self._elan_cote * self.elan_braquage_deg
+            self._elan_cote = 0
+            self._elan_arme_mm = self._avance_mm + 1e9          # réarmé quand la ligne redevient centrée
+            return angle
+        if vue and gd.absf(e) < 10.0:
+            if self._elan_arme_mm > self._avance_mm + 1e8:
+                self._elan_arme_mm = self._avance_mm + self.elan_droite_mm
+        elif (vue and gd.absf(e) >= self.elan_seuil_mm and self._avance_mm >= self._elan_arme_mm
+              and (self.elan_cote_seul == 0 or (1 if e > 0.0 else -1) == self.elan_cote_seul)):
+            self._elan_cote = 1 if e > 0.0 else -1
+            self._elan_debut_mm = self._avance_mm
+            return 90.0 - self._elan_cote * self.elan_braquage_deg
+        return angle
 
     def _approche_obstacle(self, angle, cible, d_mm, dt):
         """Suite du suivi : obstacle sur le chemin -> freinage jusqu'à l'arrêt à ReglagesEpreuve.distance_arret_mm,

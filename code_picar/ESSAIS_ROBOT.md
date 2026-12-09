@@ -1683,3 +1683,13 @@ simulateur). Rampes plus courtes pour garder la même forme de S (~55 mm de ramp
 s'allonge et la voiture perd la ligne (simulateur). Simulateur : 79-81 s, 24/24 arrivées (évaluation avec boîte 2 à
 30, 35, 44 cm ; 8 déc.). Bille : 3 déc., 150 mm/s et 0,3 s (~150°/s au servo) étaient « ric-rac » sur la voiture ;
 0,37 s donne ~122°/s. Passer plus près de la boîte (`--jeu 0`) : 1,7 cm de manœuvre en moins, 3 collisions sur 4.
+
+## Essai « F1 » : élan à l'opposé avant un virage (9 déc. soir, Hugo) — `--elan 40`, désactivé par défaut
+
+Idée de Hugo : à l'entrée d'un virage à gauche, braquer d'abord à droite pour sortir droit (boîte 2 près de la sortie
+de l'épingle). `Controleur._elan` : ligne vue à plus de 25 mm du centre après 200 mm de ligne centrée -> 30° à
+l'opposé sur `elan_mm`, puis suivi normal. Simulateur, boîte 2 à 30 cm, graines 1 à 4 : sans élan 4/4 en 81 s, voiture
+arrivée devant la boîte 2 à ~4° et 15 mm ; élan 40 mm (gauche seulement) 4/4 en 84-85 s, ~0° et 0-4 mm ; élan des
+deux côtés : collision 1/4 et 85-90 s ; 20 à 30 mm : trop peu ; 60 mm : 87-92 s. Déclenchement fragile (seuil de
+partie droite 500 mm : élan raté dans l'épingle, arrivée à -15°). Pas mis par défaut : 3 s de plus, boîte 2 déjà
+passée 6/6 avec la marge de 40 mm.

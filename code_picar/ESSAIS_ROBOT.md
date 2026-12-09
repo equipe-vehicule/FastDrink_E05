@@ -1675,3 +1675,11 @@ collision dans le virage même (la voiture sort trop large pour s'arrêter avant
 rattrapage dans l'épingle. Une tentative de mesurer le cap pendant le recul (pente de l'écart lu) a été abandonnée :
 erreur jusqu'à ~8° (sondes par paliers). Servo biaisé de +0,5 à +1° : collisions dans le simulateur, déjà avec l'ancien
 code (dès la boîte 1). À confirmer sur la voiture.
+
+## Contournement plus rapide (9 déc. soir, Hugo) — `--vitesse-contour 110 --transition 0.5` pour revenir
+
+150 mm/s et rampes de 0,37 s (110 et 0,5 avant). Le contournement prenait ~6 s par boîte (24,5 s sur 86,6 s au
+simulateur). Rampes plus courtes pour garder la même forme de S (~55 mm de rampe) : à 150 mm/s avec 0,5 s, le S
+s'allonge et la voiture perd la ligne (simulateur). Simulateur : 79-81 s, 24/24 arrivées (évaluation avec boîte 2 à
+30, 35, 44 cm ; 8 déc.). Bille : 3 déc., 150 mm/s et 0,3 s (~150°/s au servo) étaient « ric-rac » sur la voiture ;
+0,37 s donne ~122°/s. Passer plus près de la boîte (`--jeu 0`) : 1,7 cm de manœuvre en moins, 3 collisions sur 4.

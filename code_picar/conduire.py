@@ -41,8 +41,12 @@ COURT_LARGEUR_BOITE_MM = 80.0
 # pour revenir) : bille « ric-rac » aux virages à gauche du S (220329 : servo 135 -> 45 en 0,6 s, ~150°/s, à 150 mm/s).
 # 0,5 s = ~90°/s ; rampes de 55 mm au lieu de 45 (S un peu plus long), recul 80 -> 85 mm. HYPOTHÈSES non mesurées
 # sur la bille.
-COURT_VITESSE_MM_S = 110.0
-COURT_TRANSITION_S = 0.5
+# 150 mm/s et 0,37 s depuis le 9 déc. soir (Hugo : contourner plus vite). Rampes ~122°/s : entre les 90°/s sûrs (0,5 s)
+# et les 150°/s « ric-rac » du 3 déc. ; rampe en distance ~55 mm comme avant, même forme de S. Simulateur : 79-81 s au
+# lieu de 84-90 (piste de l'évaluation, boîte 2 à 30, 35 et 44 cm ; piste du 8 déc.), 24/24 arrivées. HYPOTHÈSE à
+# vérifier sur la bille. Revenir : --vitesse-contour 110 --transition 0.5
+COURT_VITESSE_MM_S = 150.0
+COURT_TRANSITION_S = 0.37
 COURT_RECUL_MARGE_MM = 25.0   # 10 avant le 3 déc. au soir ; 25 = voiture arrêtée jusqu'à ~5° de biais (212138 : 3,7°)
 # Côté du contournement : toujours le même (demande de Mehdi après les essais du 3 déc. au soir : le journal
 # contournement_20261203_212053 est parti à gauche parce que la ligne s'était perdue juste avant l'arrêt et que le

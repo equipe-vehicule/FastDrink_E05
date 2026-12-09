@@ -412,6 +412,9 @@ class Controleur:
         """Suivi de ligne, avec arrêt (ou contournement) devant un obstacle situé sur le chemin."""
         self.suivi.v_estimee = self.odo.v_estimee
         self.suivi.angle_envoye = self.reprise._angle_prec
+        if self.suivi.stanley:                                      # loi de Stanley (--stanley)
+            self.suivi.vitesse_mesuree_mm_s = gd.absf(self.odo.v_estimee)
+            self.suivi.stanley_servo_par_roue = gd.div_reel(ReglagesRobot.ANGLE_MAX - 90.0, self.robot.angle_roues_max_deg)
         r = self.suivi.calculer(sondes, dt)
         if (self.suivi.ligne == constantes.Ligne.PERDUE and self.suivi.temps_sans_ligne() > self.retrouver.apres_s
                 and self.memoire.ligne):

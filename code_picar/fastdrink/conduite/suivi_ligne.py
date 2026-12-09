@@ -26,6 +26,8 @@ Essais du 12 nov. (parcours fourni), abandonnés : loi de braquage par table (ro
 virage serré au lieu de 1) et ralentissement en entrée de virage (aucun rattrapage évité, tour plus lent).
 Détail dans SUIVI_SIMULATION.md.
 """
+import math
+
 from . import constantes
 from . import godot as gd
 from .godot import Vec2
@@ -132,6 +134,24 @@ class SuiviLigne:
         ## la recherche de la ligne perdue. Plus grand = rayon plus petit, la ligne revient plus vite dans les virages
         ## serrés (120 mm, plus serrés que le robot). Le suivi normal reste limité à 45.
         self.braquage_recherche_deg = 45.0
+        ## Robot seulement, LOI DE STANLEY (portée le 9 déc. de la branche essai/suivi-ligne de Mehdi, commit a11750e ;
+        ## réglée par conduire.py --stanley, False = désactivée, comme la simulation). Contre le zigzag en ligne droite :
+        ## journaux contournement_20261209_190029 et 194225, servo de 88 à 116 puis 61° pour un écart d'une sonde
+        ## (19 mm), à ~1 Hz, la fréquence propre de la bille. Braquage des roues = gain_cap × cap + atan(k × écart / v)
+        ## (Hoffmann et al., « Autonomous Automobile Trajectory Tracking for Off-Road Driving », 2007, véhicule Stanley).
+        ## Le cap n'est pas mesuré : il est estimé par la vitesse de glissement de la ligne sous les sondes,
+        ## atan((d écart / dt) / v). Quand la ligne revient au centre, la voiture encore de travers redresse au lieu de
+        ## traverser la ligne. v = vitesse_mesuree_mm_s (odométrie, donnée par le Controleur), au moins stanley_v_min_mm_s.
+        self.stanley = False
+        self.stanley_k_s = 0.0             # gain sur l'écart (1/s)
+        self.stanley_gain_cap = 0.0        # gain sur le cap estimé (1 = loi de Stanley d'origine)
+        self.stanley_tau_cap_s = 0.0       # passe-bas sur la vitesse de glissement de la ligne
+        self.stanley_v_min_mm_s = 0.0      # évite la division par une vitesse nulle au départ
+        self.stanley_servo_par_roue = 1.0  # degrés de servo par degré de roue (45 / angle_roues_max_deg, Controleur)
+        self.vitesse_mesuree_mm_s = 0.0
+        self._glissement_mm_s = 0.0
+        self._erreur_filtree_prec = 0.0
+        self._stanley_suivi = False        # vrai si l'écart filtré précédent est valable (ligne vue au pas d'avant)
         self.constante_erreur_s = 0.0
         self.zone_morte_mm = 0.0
         self._erreur_filtree = 0.0
@@ -524,6 +544,22 @@ class SuiviLigne:
             e = gd.maxf(gd.absf(e) - self.zone_morte_mm, 0.0) * (1.0 if e > 0.0 else -1.0)
         return e
 
+    def _braquage_stanley(self, erreur, dt):
+        """Loi de Stanley (voir stanley) : écart du servo (degrés). erreur = écart après filtre et zone morte ; le cap
+        vient de l'écart filtré sans zone morte, pour voir la voiture traverser la ligne même près du centre."""
+        if self._stanley_suivi:
+            brute = gd.div_reel(self._erreur_filtree - self._erreur_filtree_prec, dt)
+            self._glissement_mm_s = gd.lerpf(self._glissement_mm_s, brute,
+                                             1.0 - gd.exp(-dt / gd.maxf(self.stanley_tau_cap_s, 1.0e-6)))
+        else:
+            self._glissement_mm_s = 0.0
+        self._erreur_filtree_prec = self._erreur_filtree
+        self._stanley_suivi = True
+        v = gd.maxf(self.vitesse_mesuree_mm_s, self.stanley_v_min_mm_s)
+        roues_rad = (self.stanley_gain_cap * math.atan(self._glissement_mm_s / v)
+                     + math.atan(self.stanley_k_s * erreur / v))
+        return gd.rad_to_deg(roues_rad) * self.stanley_servo_par_roue
+
     def _pid(self, erreur, dt):
         """PID. erreur = NAN quand la ligne est perdue. Retourne Vec2(angle, vitesse cible)."""
         angle = 90.0
@@ -560,6 +596,8 @@ class SuiviLigne:
                 kp *= f ** self.exposant_kp
                 kd *= f
             angle = 90.0 + kp * gain * erreur + self.ki * self._integrale + kd * self._derivee
+            if self.stanley:
+                angle = 90.0 + self.ki * self._integrale + self._braquage_stanley(erreur, dt)
 
             # Vitesse adaptative : plus on est décentré (ou plus on braque, suivi rapide), plus on ralentit
             ratio = gd.clampf(gd.absf(e_brut) / SuiviLigne.ERREUR_MAX_MM, 0.0, 1.0)
@@ -569,6 +607,7 @@ class SuiviLigne:
             cible = gd.lerpf(self.vitesse_max_mm_s, self.vitesse_virage_mm_s, ratio)
         else:
             # Ligne perdue : braquage maximal du dernier côté vu, vitesse réduite
+            self._stanley_suivi = False
             if self.vitesse_perdue_mm_s is not None:
                 cible = self.vitesse_perdue_mm_s
             self.geler()

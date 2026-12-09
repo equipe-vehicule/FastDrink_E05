@@ -21,7 +21,7 @@ DEMI_BANDE_MM = 9.0          # ruban de 18 mm (guide, section 1)
 
 def controleur(*options):
     # ces tests décrivent le suivi doux et réactif : sans le suivi rapide (tests/test_suivi_rapide.py)
-    c = conduire.controleur_robot(conduire.lire_arguments(["ligne", "--suivi-reactif", *options]))
+    c = conduire.controleur_robot(conduire.lire_arguments(["ligne", "--suivi-reactif", "--sans-stanley", *options]))
     c.suivi.seuil_paire_entre_sondes = config.SEUIL_PAIRE_ENTRE_SONDES     # comme boucle.py
     c.suivi.position_analogique = config.POSITION_ANALOGIQUE
     return c

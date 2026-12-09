@@ -20,7 +20,8 @@ from test_suivi_doux import distance_piste, DEMI_BANDE_MM  # noqa: E402
 
 
 def controleur(*options, mode="ligne"):
-    c = conduire.controleur_robot(conduire.lire_arguments([mode, *options]))
+    """Suivi rapide au PID (--sans-stanley) : la loi de Stanley a ses tests (test_stanley.py)."""
+    c = conduire.controleur_robot(conduire.lire_arguments([mode, "--sans-stanley", *options]))
     c.suivi.seuil_paire_entre_sondes = config.SEUIL_PAIRE_ENTRE_SONDES     # comme boucle.py
     c.suivi.position_analogique = config.POSITION_ANALOGIQUE
     return c

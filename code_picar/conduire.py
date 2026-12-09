@@ -410,6 +410,20 @@ def lire_arguments(argv=None):
     ap.add_argument("--jeu-min", type=float, metavar="MM",
                     help="contournement court : jeu adaptatif, de --jeu jusqu'à ce jeu (pas de 5 mm) si le S ne passe "
                          "pas (défaut : jeu fixe ; 35 avec --bille-sure)")
+    ap.add_argument("--stanley", action="store_true",
+                    help="loi de Stanley (déjà par défaut ; gardée pour les anciennes commandes)")
+    ap.add_argument("--sans-stanley", action="store_true",
+                    help="suivi de ligne par le PID du suivi rapide (avant le 9 déc.) au lieu de la loi de Stanley de "
+                         "Mehdi (défaut, contre le zigzag en ligne droite qui secoue la bille)")
+    ap.add_argument("--stanley-k", type=float, default=STANLEY_K_S, metavar="K",
+                    help="avec --stanley : gain sur l'écart, 1/s (défaut %.1f ; plus grand = recentre plus vite, plus "
+                         "nerveux)" % STANLEY_K_S)
+    ap.add_argument("--stanley-tau", type=float, default=STANLEY_TAU_CAP_S, metavar="S",
+                    help="avec --stanley : filtre du cap estimé, s (défaut %.1f ; plus grand = moins nerveux)"
+                         % STANLEY_TAU_CAP_S)
+    ap.add_argument("--stanley-v-min", type=float, default=STANLEY_V_MIN_MM_S, metavar="MM_S",
+                    help="avec --stanley : vitesse minimale dans la loi, mm/s (défaut %.0f ; plus petit = braque plus "
+                         "fort à basse vitesse)" % STANLEY_V_MIN_MM_S)
     ap.add_argument("--suivi-lent", action="store_true",
                     help="suivi doux du 3 déc. (zone morte 8 mm, maintien de vitesse dès 12 mm d'écart)")
     ap.add_argument("--suivi-reactif", action="store_true",
@@ -545,6 +559,8 @@ def controleur_robot(args, essai=None):
                 c.suivi.seuil_maintien_virage_mm = SUIVI_REACTIF_SEUIL_MAINTIEN_MM
             if SUIVI_RAPIDE and not args.suivi_reactif:
                 regler_suivi_rapide(c, cles_explicites(args))
+    if (STANLEY or args.stanley) and not args.sans_stanley and not args.suivi_ancien:
+        regler_stanley(c, args)
     if not args.sans_croisement:
         c.fluide.croisement_deg = CROISEMENT_DEG
         c.fluide.croisement_max_mm = CROISEMENT_MAX_MM
@@ -605,6 +621,38 @@ def regler_suivi_doux(c, args):
     c.braquage_max_suivi_deg_s = SUIVI_DOUX_SERVO_DEG_S
     if not any(r.startswith("suivi:kd=") for r in args.reglage):
         c.suivi.kd = SUIVI_DOUX_KD
+
+
+# Loi de Stanley (--stanley ; portée le 9 déc. de la branche essai/suivi-ligne de Mehdi, détail dans SuiviLigne.stanley).
+# Valeurs de Mehdi (combinaison 20 du banc du 8 déc., reglages_algorithmes.json de sa branche ; robot : 6 arrivées sur 6,
+# oscillation en sortie de virage 19 à 29° au lieu de 43°) : k 0,4 1/s, cap 1,0 (Stanley d'origine), filtre du cap
+# 0,3 s, v min 180 mm/s, ki 0,5 (l'intégrale garde le braquage dans les virages), zone morte 4 mm, filtre de l'écart
+# 0,1 s. HYPOTHÈSES avec le reste du suivi rapide (seule la loi de braquage est reprise).
+# PAR DÉFAUT depuis le 9 déc. (demande de l'équipe) ; --sans-stanley revient au PID du suivi rapide. Essai en boucle
+# fermée (droite, voiture décalée de 19 mm et de travers de 10°, bruit 3 mm, sondes lues avec 0,24 s de retard comme
+# le zigzag réel des journaux 190029 et 194225, 10 tirages) : PID servo ±42°, 8,6 traversées de la ligne en 10 s ;
+# Stanley k 0,4 servo ±16°, 0,4 traversée ; k 1,0 : ±19°, 2,3. Banc parcours (P3, virage R200) : +3 s, bille égale.
+STANLEY = True
+STANLEY_K_S = 0.4
+STANLEY_GAIN_CAP = 1.0
+STANLEY_TAU_CAP_S = 0.3
+STANLEY_V_MIN_MM_S = 180.0
+STANLEY_KI = 0.5
+STANLEY_ZONE_MORTE_MM = 4.0
+STANLEY_TAU_ERREUR_S = 0.1
+
+
+def regler_stanley(c, args):
+    """Loi de Stanley à la place du PID (--stanley) ; --stanley-k, --stanley-tau, --stanley-v-min pour les essais."""
+    s = c.suivi
+    s.stanley = True
+    s.stanley_k_s = args.stanley_k
+    s.stanley_gain_cap = STANLEY_GAIN_CAP
+    s.stanley_tau_cap_s = args.stanley_tau
+    s.stanley_v_min_mm_s = args.stanley_v_min
+    s.ki = STANLEY_KI
+    s.zone_morte_mm = STANLEY_ZONE_MORTE_MM
+    s.constante_erreur_s = STANLEY_TAU_ERREUR_S
 
 
 def regler_suivi_rapide(c, explicites):

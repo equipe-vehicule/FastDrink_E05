@@ -494,6 +494,11 @@ def lire_arguments(argv=None):
                     help="accélération et freinage (mm/s^2) pendant le recul seulement, pour agiter moins la bille "
                          "(HYPOTHÈSE à essayer : 80 ; défaut 0 = rampes du robot, 150 et 250, comme avant) ; "
                          "le recul dure plus longtemps")
+    ap.add_argument("--decel-rattrapage", type=float, default=0.0, metavar="MM_S2",
+                    help="freinage (mm/s^2) au début du rattrapage, avant la marche arrière (HYPOTHÈSE à essayer : 120 ; "
+                         "défaut 0 = freinage du robot, comme avant)")
+    ap.add_argument("--rattrapage-droit", action="store_true",
+                    help="rattrapage : roues droites pendant le freinage, braquées seulement une fois arrêté")
     ap.add_argument("--forme-rampe", choices=("lineaire", "cosinus"), default="lineaire",
                     help="contournement court : forme des passages d'un braquage à l'autre (défaut lineaire ; cosinus = "
                          "dérivée nulle aux bouts, plus doux pour la bille ; banc du 8 déc.)")
@@ -580,6 +585,10 @@ def controleur_robot(args):
     if args.accel_recul > 0.0:         # 1re vitesse non nulle de la table arrière (mesurée le 2 déc. : 18 % = 50 mm/s)
         c.vitesse_min_recul_mm_s = next((v for _, v in c.robot.table_vitesse_arriere_mm_s if v > 0.0), 0.0)
         c.recul.vitesse_min_mm_s = c.vitesse_min_recul_mm_s
+    if args.decel_rattrapage < 0.0:
+        raise SystemExit("--decel-rattrapage doit être >= 0 mm/s^2 (0 = freinage du robot)")
+    c.decel_rattrapage_mm_s2 = args.decel_rattrapage
+    c.rattrapage.braquer_a_l_arret = args.rattrapage_droit
     if args.table_avant_seule:          # marche arrière de reglages_robot.json retirée (avant le 2 déc.)
         c.robot.table_vitesse_arriere_mm_s = []
         c.robot.retard_depart_arriere_s = 0.0

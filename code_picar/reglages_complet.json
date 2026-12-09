@@ -22,5 +22,7 @@
   "gain-cap-gauche": 0.9,
   "vitesse-recul": 130,
   "accel-recul": 80,
+  "decel-rattrapage": 120,
+  "rattrapage-droit": true,
   "arrivee-ecart": 40
 }

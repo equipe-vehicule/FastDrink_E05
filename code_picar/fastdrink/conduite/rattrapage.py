@@ -72,6 +72,9 @@ class Rattrapage:
         self._t_arret = 0.0
         # Pause avant la marche arrière comptée une fois arrêté (ajout du 3 déc.) ; valeur dans reglages_algorithmes.json.
         self.pause_a_l_arret = False
+        # Robot seulement (conduire.py, 9 déc.) : roues droites (servo 90) pendant le freinage, braquées du côté opposé
+        # seulement une fois arrêté (essai 192539 : bille tombée, braquage 45 -> 135 à ~100 mm/s). False = comme avant.
+        self.braquer_a_l_arret = False
         # Robot seulement (conduire.py, 7 déc.) : rattrapage déclenché aussi quand la voiture a tourné ça (deg, odométrie)
         # sans revoir la ligne ; apres_s reste un filet de sécurité. 0 = temps seul, comme la simulation (rattrapage.gd).
         # Pourquoi : la durée d'une perte en virage dépend de la vitesse (4,2 à 6,2 s à 60 mm/s, 2,7 à 3,7 s à 90), pas
@@ -154,6 +157,8 @@ class Rattrapage:
             if gd.absf(v_mm_s) < 2.0 and pause >= self.pause_s:
                 self._recule = True
                 self._odo.reinitialiser()             # odo.parcours = distance reculée
+            if self.braquer_a_l_arret and gd.absf(v_mm_s) >= 2.0:
+                return Vec2(90.0, 0.0)
             return Vec2(90.0 - 45.0 * self._cote, 0.0)
         # 3) ligne revue : arrêt complet pendant pause_s, puis reprise du suivi en marche avant
         if self._fini:

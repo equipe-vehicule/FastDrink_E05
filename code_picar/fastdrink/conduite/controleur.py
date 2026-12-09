@@ -147,6 +147,9 @@ class Controleur:
         # comme avant) : accélération et décélération (mm/s^2) pendant RECUL_OBSTACLE et RECUL_LIGNE seulement.
         # HYPOTHÈSE : 80 donne un recul plus doux ; non mesuré. Voir ReculLigne.deceleration_mm_s2 (même valeur).
         self.accel_recul_mm_s2 = 0.0
+        # Robot seulement (9 déc., essai 192539 : bille tombée au freinage du rattrapage) : décélération (mm/s^2) pendant
+        # RATTRAPAGE avant la marche arrière ; 0 = freinage du robot, comme avant. HYPOTHÈSE à essayer : 120 ; non mesuré.
+        self.decel_rattrapage_mm_s2 = 0.0
         # Vitesse (mm/s) sous laquelle le moteur ne tourne pas à reculons (zone morte : table_vitesse_arriere_mm_s, 1re
         # vitesse non nulle). Avec accel_recul_mm_s2 > 0, la rampe saute à cette vitesse au départ et la garde jusqu'à
         # l'arrêt au lieu de traverser la zone morte (essai du 9 déc. : avec 80 mm/s2 le robot ne bougeait presque pas).
@@ -533,6 +536,8 @@ class Controleur:
                 v = -f                                 # départ : saute à la vitesse minimale du moteur
             elif f > 0.0 and cible == 0.0 and -f <= v < 0.0:
                 return 0.0                             # arrêt : sous cette vitesse le moteur ne tourne plus
+        if self.decel_rattrapage_mm_s2 > 0.0 and self._etat == Etat.RATTRAPAGE and cible == 0.0 and v > 0.0:
+            acceleration = self.decel_rattrapage_mm_s2
         return gd.move_toward(v, cible, acceleration * dt)
 
     def _entree_en_deux_temps(self, angle, actif, dt):

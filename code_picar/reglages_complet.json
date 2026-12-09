@@ -5,8 +5,7 @@
     "arret:vitesse_recul_mm_s=78",
     "recul:gain_recul=0",
     "suivi:vitesse_perdue_mm_s=110",
-    "controleur:surveillance_contresens_mm=500",
-    "contournement:actif=false"
+    "controleur:surveillance_contresens_mm=500"
   ],
   "rattrapage-cap": 0,
   "vitesse-max": 150,

@@ -2464,3 +2464,23 @@ l'arrêt est net depuis 50 mm/s. Boucle simple de 90 mm (vitesse de recul 90 mm/
 l'option 1,45 s, accélération max 171 mm/s² ; 120 → 1,33 s ; 80 → 1,51 s ; 60 → 1,63 s ; distance de 90,2 à 91,8 mm.
 Le saut initial à 50 mm/s et l'arrêt net restent des à-coups (limites du moteur). À vérifier sur le robot : le
 robot bouge-t-il ? bille moins agitée ? (essayer 120, 80, 60 ; un seul changement à la fois).
+
+## Contournement court : réglage retenu après les essais du 9 déc. (accord de Mehdi)
+
+Mehdi a essayé la commande suivante sur le robot et la juge satisfaisante (largeur, parallélisme, bille, retour sur la ligne). Résultat rapporté par lui, sans analyse de journal de ma part.
+
+```
+python3 conduire.py contournement --d-arret 100 --d-recul 90 --jeu 10 --largeur-boite 75 --vitesse-contour 70 --braquage-sortie 45 --braquage-retour 45 --transition 0.7 --vitesse-recul 130 --arrivee-ecart 40 --marge-retour 0 --reglage arret:vitesse_recul_mm_s=78 --reglage recul:gain_recul=0 --gain-cap-droite 0.98 --gain-cap-gauche 0.90 --accel-recul 80
+```
+
+Ce qui a changé par rapport aux essais précédents, et pourquoi (observations de Mehdi) :
+
+- **Bille agitée au premier braquage à droite** : `--transition` 0,3 → 0,7 (pente du servo 150 → 64 °/s). Le lien avec la bille reste une HYPOTHÈSE (fréquence propre 1,2 Hz de la simulation, non mesurée sur le robot).
+- **Le robot tournait trop large et longeait trop** avec la transition 0,8 : vitesse de contournement 90 → 70 mm/s (les rampes sont calculées en distance, donc plus courtes à vitesse plus basse) et `--marge-retour 0` (retour commencé dès que le coin de la voiture a dépassé la boîte réelle). Calcul du plan, sans le retard des roues : retour des sondes à 226 mm après le fond de la boîte, partie droite de 10 mm, jeu estimé 1,5 mm.
+- **Recul** : `--accel-recul 80` avec la vitesse minimale du moteur à reculons (zone morte, table du 2 déc.).
+
+Rejeté : `--jeu` plus petit (allonge la partie droite : 30 mm à jeu 5, 40 mm à jeu 0 au lieu de 10 mm) ; `--surplus-ecart` (allonge le trajet) ; `--forme-rampe cosinus` (pente maximale plus forte à durée égale).
+
+Non fait : marge de retour négative (le code l'interprète comme « désactivée »). Non mesurés : vitesse réelle du servo, effet de `--accel-recul` sur la bille par rapport à la valeur 0.
+
+Prochaine étape demandée par Mehdi : essayer le mode `complet` (circuit avec obstacles).

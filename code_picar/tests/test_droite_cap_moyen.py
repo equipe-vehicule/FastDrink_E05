@@ -1,0 +1,73 @@
+"""Direction de la ligne avant le contournement : cap moyen de la voiture sur les points relevés en suivi stable
+(robot, essais du 9 déc., journaux contournement_20261209_002127, _002201 et _002216 ; voir memoire_parcours.py)."""
+import math
+import os
+import sys
+
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
+
+import conduire  # noqa: E402
+from fastdrink.conduite.godot import Vec2  # noqa: E402
+from fastdrink.conduite.memoire_parcours import MemoireParcours  # noqa: E402
+
+# Ligne droite suivie à 200 mm/s, puis freinage : la ligne passe sous la sonde voisine (20 mm) alors que la voiture
+# n'avance presque plus (comme les derniers points du journal 002127 : (-1, 642), (1, 663), (21, 668)).
+CROISIERE = [(0.0, 20.0 * i, 200.0, 0.0) for i in range(15)]
+FREINAGE = [(1.0, 300.0, 120.0, 0.0), (8.0, 318.0, 60.0, 0.0), (21.0, 323.0, 20.0, 0.0)]
+
+
+def memoire(points, cap_moyen=True):
+    m = MemoireParcours(None, None)
+    m.points_direction_max = 20
+    m.tolerance_droite_mm = 12.0
+    m.droite_par_cap_moyen = cap_moyen
+    m.ligne = [Vec2(x, y) for x, y, _, _ in points]
+    m._v_points = [v for _, _, v, _ in points]
+    m._cap_points = [c for _, _, _, c in points]
+    return m
+
+
+def angle_deg(m):
+    d = m.derniere_droite()[1]
+    return math.degrees(math.atan2(d.x, d.y))
+
+
+def test_points_du_freinage_exclus():
+    assert abs(angle_deg(memoire(CROISIERE + FREINAGE))) < 0.5
+
+
+def test_sans_option_comme_la_simulation():
+    assert abs(angle_deg(memoire(CROISIERE + FREINAGE, False))) > 4.0
+
+
+def test_cap_moyen_de_la_voiture():
+    """La voiture oscille de +/- 3 deg autour de la ligne : la direction est la moyenne."""
+    points = [(0.0, 20.0 * i, 200.0, math.radians(3.0 if i % 2 else -3.0)) for i in range(16)]
+    assert abs(angle_deg(memoire(points))) < 0.5
+
+
+def test_cap_autour_de_180_deg():
+    """Voiture qui roule vers -y : caps de +179 et -179 deg, moyenne 180 deg (pas 0)."""
+    points = [(0.0, -20.0 * i, 200.0, math.radians(179.0 if i % 2 else -179.0)) for i in range(16)]
+    d = memoire(points).derniere_droite()[1]
+    assert d.y < -0.99
+
+
+def test_repli_sans_mesures():
+    """Points posés sans consigne ni cap (listes de longueurs différentes) : ancien calcul."""
+    m = memoire(CROISIERE + FREINAGE)
+    m._v_points = []
+    ancien = memoire(CROISIERE + FREINAGE, False)
+    assert angle_deg(m) == angle_deg(ancien)
+
+
+def test_repli_trop_peu_de_points_stables():
+    points = [(0.0, 20.0 * i, 200.0, 0.0) for i in range(5)] + FREINAGE
+    assert memoire(points)._droite_par_cap_moyen() == []
+
+
+def test_option_robot():
+    def controleur(*options):
+        return conduire.controleur_robot(conduire.lire_arguments(["contournement", "--d-arret", "100", *options]))
+    assert controleur("--sans-fichier").memoire.droite_par_cap_moyen
+    assert not controleur("--sans-fichier", "--droite-points").memoire.droite_par_cap_moyen

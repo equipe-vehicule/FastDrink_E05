@@ -403,7 +403,7 @@ class Controleur:
         self._avance_mm += v_odo * dt
         a_contresens = self._surveiller_sens(somme, n, dt)
         if n > 0 and not a_contresens and (self._etat == Etat.SUIVI or self._ligne_de_sortie_visible()):
-            self.memoire.memoriser(somme / n)
+            self.memoire.memoriser(somme / n, self._v_mm_s)
         if self._en_manoeuvre():
             self.odo.integrer(v_odo, dt)
         if self._etat == Etat.SUIVI and gd.absf(self._v_mm_s) > self.SEUIL_MARCHE_MM_S:

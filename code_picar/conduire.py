@@ -451,6 +451,8 @@ def lire_arguments(argv=None):
                     help="arrêt qui peut reprendre après le recul de dépassement (avant le 3 déc.)")
     ap.add_argument("--aberrant-garde", action="store_true",
                     help="droite de référence du contournement sans écarter de point aberrant (avant le 8 déc. au soir)")
+    ap.add_argument("--droite-points", action="store_true",
+                    help="direction de la ligne par ajustement sur les derniers points, freinage compris (avant le 9 déc.)")
     ap.add_argument("--sans-croisement", action="store_true",
                     help="contournement fluide sans croisement après le retour, puis SUIVI (avant le 2 déc. au soir)")
     ap.add_argument("--contournement", choices=("court", "fluide"), default=CONTOURNEMENT,
@@ -564,6 +566,8 @@ def controleur_robot(args):
         c.arret.verrou_apres_recul = False
     # Droite de référence du contournement : point aberrant récent écarté (essai du 8 déc., voir memoire_parcours.py).
     c.memoire.ecarter_aberrant_recent = not args.aberrant_garde
+    # Direction de la ligne = cap moyen en suivi stable, freinage exclu (essais du 9 déc., voir memoire_parcours.py).
+    c.memoire.droite_par_cap_moyen = not args.droite_points
     c.contournement.cote_interieur_virage = args.cote == "virage"
     if args.cote != "virage":
         c.contournement.cote_par_defaut = 1 if args.cote == "droite" else -1

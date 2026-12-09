@@ -435,6 +435,10 @@ def lire_arguments(argv=None):
     ap.add_argument("--cote", choices=("droite", "gauche", "virage"), default=COTE_CONTOURNEMENT,
                     help="côté du contournement (défaut %s ; virage = intérieur du virage selon le braquage moyen, "
                          "avant le 3 déc. au soir)" % COTE_CONTOURNEMENT)
+    ap.add_argument("--correction-servo", type=float, default=0.0, metavar="DEG",
+                    help="contournement court : degrés ajoutés au servo pendant le S (< 0 = vers la gauche). Corrige la "
+                         "dérive du robot : journaux du 8 et 9 déc., le robot finit le S ~35 mm plus à DROITE que "
+                         "l'odométrie (40 S) -> essayer -2 ; défaut 0")
     ap.add_argument("--vitesse-recul", type=float, default=VITESSE_RECUL_MM_S, metavar="MM_S",
                     help="vitesse du recul en suivant la ligne (défaut %.0f ; 60 = avant le 3 déc. au soir)"
                          % VITESSE_RECUL_MM_S)
@@ -647,6 +651,9 @@ def regler_court(c, args):
     k.jeu_mm = args.jeu
     k.vitesse_mm_s = args.vitesse_contour
     k.transition_s = args.transition
+    if not -6.0 <= args.correction_servo <= 6.0:
+        raise SystemExit("--correction-servo doit être entre -6 et 6 degrés")
+    k.trim_deg = args.correction_servo
     k.braquage_sortie_deg = args.braquage_sortie
     k.braquage_retour_deg = args.braquage_retour
     k.corriger_cap_depart = not args.sans_cap_depart

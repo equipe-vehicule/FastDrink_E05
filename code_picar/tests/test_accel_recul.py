@@ -32,8 +32,21 @@ def test_option_regle_rampe_et_profil_d_arret():
 def test_rampe_limitee_pendant_le_recul(etat):
     c = controleur("--accel-recul", "80")
     c._etat = etat
-    assert c._rampe(0.0, -130.0, 0.1) == pytest.approx(-8.0)                  # montée
+    f = c.vitesse_min_recul_mm_s
+    assert f == 50.0                                                           # 18 % = 50 mm/s (table arrière)
+    assert c._rampe(0.0, -130.0, 0.1) == pytest.approx(-f - 8.0)              # saute à f, puis monte à 80 mm/s2
     assert c._rampe(-100.0, 0.0, 0.1) == pytest.approx(-92.0)                 # freinage
+    assert c._rampe(-f, 0.0, 0.1) == 0.0                                      # arrêt net sous la zone morte
+
+
+def test_ne_traverse_pas_la_zone_morte():
+    """Le robot réel ne bouge pas sous 50 mm/s à reculons : la vitesse commandée ne passe jamais entre 0 et 50."""
+    c = controleur("--accel-recul", "80")
+    c._etat = Etat.RECUL_OBSTACLE
+    f, dt, v = c.vitesse_min_recul_mm_s, 0.02, 0.0
+    for cible in [-130.0] * 60 + [-f] * 40 + [0.0] * 5:
+        v = c._rampe(v, cible, dt)
+        assert v == 0.0 or abs(v) >= f - 1e-9, v
 
 
 @pytest.mark.parametrize("etat", [Etat.SUIVI, Etat.DECISION, Etat.CONTOURNEMENT_FLUIDE])
@@ -58,7 +71,8 @@ def recul_complet(*options, distance=90.0):
         if c.recul.fin != c.recul.Fin.EN_COURS:
             break
         v_neuf = c._rampe(v, r.y, dt)
-        a_max = max(a_max, abs(v_neuf - v) / dt)
+        if v != 0.0 and v_neuf != 0.0:                # sans le saut au départ et l'arrêt net (zone morte du moteur)
+            a_max = max(a_max, abs(v_neuf - v) / dt)
         v = v_neuf
         v_max = max(v_max, abs(v))
         parcours += abs(v) * dt

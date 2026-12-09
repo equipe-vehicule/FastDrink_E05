@@ -138,6 +138,10 @@ class Controleur:
         # comme avant) : accélération et décélération (mm/s^2) pendant RECUL_OBSTACLE et RECUL_LIGNE seulement.
         # HYPOTHÈSE : 80 donne un recul plus doux ; non mesuré. Voir ReculLigne.deceleration_mm_s2 (même valeur).
         self.accel_recul_mm_s2 = 0.0
+        # Vitesse (mm/s) sous laquelle le moteur ne tourne pas à reculons (zone morte : table_vitesse_arriere_mm_s, 1re
+        # vitesse non nulle). Avec accel_recul_mm_s2 > 0, la rampe saute à cette vitesse au départ et la garde jusqu'à
+        # l'arrêt au lieu de traverser la zone morte (essai du 9 déc. : avec 80 mm/s2 le robot ne bougeait presque pas).
+        self.vitesse_min_recul_mm_s = 0.0
         self.servo_droit_distance_mm = 300.0   # HYPOTHÈSE : ~la droite vue avant l'arrêt
         self.servo_droit_max_deg = 3.0         # HYPOTHÈSE : au-delà, la voiture était en virage
         # Robot seulement, suivi doux (3 déc. au soir, accord de Mehdi ; 0 = désactivé, comme la simulation) : vitesse
@@ -510,6 +514,11 @@ class Controleur:
             acceleration = self.robot.acceleration_montee_mm_s2   # accélération (en avant ou en arrière)
         if self.accel_recul_mm_s2 > 0.0 and (self._etat == Etat.RECUL_OBSTACLE or self._etat == Etat.RECUL_LIGNE):
             acceleration = self.accel_recul_mm_s2
+            f = self.vitesse_min_recul_mm_s
+            if f > 0.0 and cible <= -f and -f < v <= 0.0:
+                v = -f                                 # départ : saute à la vitesse minimale du moteur
+            elif f > 0.0 and cible == 0.0 and -f <= v < 0.0:
+                return 0.0                             # arrêt : sous cette vitesse le moteur ne tourne plus
         return gd.move_toward(v, cible, acceleration * dt)
 
     def _entree_en_deux_temps(self, angle, actif, dt):

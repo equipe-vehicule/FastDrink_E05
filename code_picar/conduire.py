@@ -574,6 +574,9 @@ def controleur_robot(args):
         raise SystemExit("--accel-recul doit être >= 0 mm/s^2 (0 = rampes du robot)")
     c.accel_recul_mm_s2 = args.accel_recul          # recul plus doux : rampe et profil d'arrêt du recul
     c.recul.deceleration_mm_s2 = args.accel_recul
+    if args.accel_recul > 0.0:         # 1re vitesse non nulle de la table arrière (mesurée le 2 déc. : 18 % = 50 mm/s)
+        c.vitesse_min_recul_mm_s = next((v for _, v in c.robot.table_vitesse_arriere_mm_s if v > 0.0), 0.0)
+        c.recul.vitesse_min_mm_s = c.vitesse_min_recul_mm_s
     if args.table_avant_seule:          # marche arrière de reglages_robot.json retirée (avant le 2 déc.)
         c.robot.table_vitesse_arriere_mm_s = []
         c.robot.retard_depart_arriere_s = 0.0

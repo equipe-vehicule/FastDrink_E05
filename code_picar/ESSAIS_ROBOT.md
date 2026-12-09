@@ -2454,7 +2454,13 @@ de -10 à 0 d'un coup à l'arrêt. L'accélération est donc élevée au départ
 le lien avec ces rampes est une interprétation (HYPOTHÈSE).
 
 Option `--accel-recul MM_S2` (défaut 0 = comme avant) : limite l'accélération et le freinage pendant le recul
-seulement (états RECUL_OBSTACLE et RECUL_LIGNE) et adapte le profil d'arrêt pour ne pas dépasser la distance. Boucle
-simple de 90 mm (vitesse de recul 90 mm/s, test `tests/test_accel_recul.py`) : sans l'option 1,45 s ; 120 → 1,69 s ;
-80 → 2,05 s ; 60 → 2,35 s ; distance entre 89 et 90,5 mm dans tous les cas. 80 est une HYPOTHÈSE de départ.
-À vérifier sur le robot : bille moins agitée ? (essayer 120, 80, 60 ; un seul changement à la fois).
+seulement (états RECUL_OBSTACLE et RECUL_LIGNE) et adapte le profil d'arrêt pour ne pas dépasser la distance.
+
+Premier essai de Mehdi avec 80 : le robot ne bougeait presque pas. Cause probable (HYPOTHÈSE, non mesurée sur le
+robot) : à reculons le moteur ne tourne pas sous 18 % (50 mm/s, table arrière mesurée le 2 déc.). Une rampe de 80 mm/s²
+reste ~0,6 s sous 50 mm/s au départ, et un freinage à 80 mm/s² arrive sous 50 mm/s dès 26 mm de la fin (8 mm avec 250).
+Correction : la vitesse saute à 50 mm/s au départ (comme le moteur), le freinage ne descend pas sous 50 mm/s, et
+l'arrêt est net depuis 50 mm/s. Boucle simple de 90 mm (vitesse de recul 90 mm/s, `tests/test_accel_recul.py`) : sans
+l'option 1,45 s, accélération max 171 mm/s² ; 120 → 1,33 s ; 80 → 1,51 s ; 60 → 1,63 s ; distance de 90,2 à 91,8 mm.
+Le saut initial à 50 mm/s et l'arrêt net restent des à-coups (limites du moteur). À vérifier sur le robot : le
+robot bouge-t-il ? bille moins agitée ? (essayer 120, 80, 60 ; un seul changement à la fois).

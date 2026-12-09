@@ -44,6 +44,10 @@ class ReculLigne:
         # décélération (mm/s^2) du profil d'arrêt du recul. À régler avec Controleur.accel_recul_mm_s2, qui limite la
         # rampe de vitesse : sinon la rampe suit mal le profil et la voiture dépasse la distance.
         self.deceleration_mm_s2 = 0.0
+        # Plancher de la vitesse de freinage du recul (mm/s ; 0 = vitesse_approche_min_mm_s du robot) : à reculons le
+        # moteur ne tourne pas sous la première vitesse de table_vitesse_arriere_mm_s ; un freinage doux y arrive
+        # plus tôt et la voiture s'arrêterait avant la distance.
+        self.vitesse_min_mm_s = 0.0
         self.finir_sans_ligne = False
         self.ligne_perdue_en_route = False   # diagnostic : la fin du recul s'est faite sans la ligne
         self.reprendre_apres_recul = False
@@ -95,7 +99,8 @@ class ReculLigne:
             v_freinage = gd.sqrt(2.0 * self.deceleration_mm_s2 * self._robot.marge_freinage * restante)
         else:
             v_freinage = self._robot.vitesse_freinage(restante)
-        cible = -gd.minf(self.vitesse_recul_ligne_mm_s, gd.maxf(v_freinage, self._robot.vitesse_approche_min_mm_s))
+        plancher = gd.maxf(self._robot.vitesse_approche_min_mm_s, self.vitesse_min_mm_s)
+        cible = -gd.minf(self.vitesse_recul_ligne_mm_s, gd.maxf(v_freinage, plancher))
         return Vec2(angle, cible)
 
     def _angle_recul(self, erreur_mm, v_mm_s):

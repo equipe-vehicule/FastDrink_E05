@@ -80,7 +80,8 @@ def test_option_bille_sure_regle_le_contournement():
         ["contournement", "--d-arret", "100", "--d-recul", "150", "--bille-sure", "--jeu", "40"]))
     assert c.fluide.jeu_mm == 40.0                             # choix explicite gardé
     c = conduire.controleur_robot(conduire.lire_arguments(["contournement", "--d-arret", "100", "--d-recul", "150"]))
-    assert c.filtre_bille is None and not c.facteur_robuste and c.fluide.jeu_min_mm is None   # défaut inchangé
+    assert c.filtre_bille is None and not c.facteur_robuste          # défaut inchangé
+    assert c.fluide.jeu_min_mm == 35.0                         # jeu adaptatif par défaut (journal 200754)
 
 
 def test_jeu_adaptatif_quand_la_place_manque():

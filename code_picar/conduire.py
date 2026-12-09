@@ -418,6 +418,9 @@ def lire_arguments(argv=None):
     ap.add_argument("--stanley-k", type=float, default=STANLEY_K_S, metavar="K",
                     help="avec --stanley : gain sur l'écart, 1/s (défaut %.1f ; plus grand = recentre plus vite, plus "
                          "nerveux)" % STANLEY_K_S)
+    ap.add_argument("--stanley-k-bord", type=float, default=STANLEY_K_BORD_S, metavar="K",
+                    help="avec Stanley : gain quand le ruban est sous la sonde du bord (virage), 1/s (défaut %.1f ; "
+                         "plus grand = braque plus fort en virage ; 0 = --stanley-k partout)" % STANLEY_K_BORD_S)
     ap.add_argument("--stanley-tau", type=float, default=STANLEY_TAU_CAP_S, metavar="S",
                     help="avec --stanley : filtre du cap estimé, s (défaut %.1f ; plus grand = moins nerveux)"
                          % STANLEY_TAU_CAP_S)
@@ -604,10 +607,11 @@ def controleur_robot(args, essai=None):
         c.recul.inertie = c._inertie_filtre_mm
         c.facteur_robuste = True
         c.pose_plausible_max = (80.0, 0.5)
-        if args.jeu_min is None and isinstance(c.fluide, ContournementCourt):
-            c.fluide.jeu_min_mm = JEU_MIN_BILLE_SURE_MM
-    if args.jeu_min is not None and isinstance(c.fluide, ContournementCourt):
-        c.fluide.jeu_min_mm = args.jeu_min
+    # Jeu adaptatif PAR DÉFAUT (9 déc. au soir, journal contournement_20261209_200754, --jeu 60 --cote gauche) : S refusé
+    # (place insuffisante avec 60 mm), repli sur le contournement par phases, lent et parti de 200 mm sur le côté,
+    # arrêté à la main. Le S est d'abord tenté avec --jeu, puis 5 mm de moins jusqu'à --jeu-min (35, validé le 8 déc.).
+    if isinstance(c.fluide, ContournementCourt):
+        c.fluide.jeu_min_mm = args.jeu_min if args.jeu_min is not None else JEU_MIN_BILLE_SURE_MM
     return c
 
 
@@ -634,6 +638,12 @@ def regler_suivi_doux(c, args):
 # Stanley k 0,4 servo ±16°, 0,4 traversée ; k 1,0 : ±19°, 2,3. Banc parcours (P3, virage R200) : +3 s, bille égale.
 STANLEY = True
 STANLEY_K_S = 0.4
+# Gain au bord (9 déc. au soir, journal contournement_20261209_201010 : k 0,4 partout, ruban sous la sonde du bord en
+# virage et servo à 55-69° seulement, ligne perdue puis demi-tour). k 0,4 jusqu'à 19 mm d'écart (une sonde), puis
+# jusqu'à STANLEY_K_BORD_S à 38 mm (sonde du bord). Banc (virages R200, R150, S R250 à 200 mm/s, 6 robots) : temps
+# sans ligne par virage k 0,4 partout 3,2 à 4,4 s ; bord 3 : 0 à 2,0 s ; bord 8 : 0 à 1,2 s (PID : 0 à 1,1 s). Zigzag en
+# ligne droite (retard 0,24 s) inchangé : 0,4 traversée en 10 s contre 8,6 au PID.
+STANLEY_K_BORD_S = 8.0
 STANLEY_GAIN_CAP = 1.0
 STANLEY_TAU_CAP_S = 0.3
 STANLEY_V_MIN_MM_S = 180.0
@@ -647,6 +657,7 @@ def regler_stanley(c, args):
     s = c.suivi
     s.stanley = True
     s.stanley_k_s = args.stanley_k
+    s.stanley_k_bord_s = args.stanley_k_bord
     s.stanley_gain_cap = STANLEY_GAIN_CAP
     s.stanley_tau_cap_s = args.stanley_tau
     s.stanley_v_min_mm_s = args.stanley_v_min

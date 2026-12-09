@@ -148,6 +148,12 @@ class SuiviLigne:
         self.stanley_tau_cap_s = 0.0       # passe-bas sur la vitesse de glissement de la ligne
         self.stanley_v_min_mm_s = 0.0      # évite la division par une vitesse nulle au départ
         self.stanley_servo_par_roue = 1.0  # degrés de servo par degré de roue (45 / angle_roues_max_deg, Controleur)
+        ## Gain selon l'écart (9 déc. au soir, journal contournement_20261209_201010) : avec k 0,4 partout, ruban sous la
+        ## sonde du bord (38 mm) en virage, servo à 55-69° au lieu de 43 : ligne perdue, rattrapage, demi-tour. k vaut
+        ## stanley_k_s jusqu'à stanley_ecart_bord_mm[0] (doux près du centre : pas de zigzag), puis monte jusqu'à
+        ## stanley_k_bord_s à stanley_ecart_bord_mm[1] (braquage à fond au bord : le virage est tenu). 0 = k constant.
+        self.stanley_k_bord_s = 0.0
+        self.stanley_ecart_bord_mm = (19.0, 38.0)
         self.vitesse_mesuree_mm_s = 0.0
         self._glissement_mm_s = 0.0
         self._erreur_filtree_prec = 0.0
@@ -544,6 +550,14 @@ class SuiviLigne:
             e = gd.maxf(gd.absf(e) - self.zone_morte_mm, 0.0) * (1.0 if e > 0.0 else -1.0)
         return e
 
+    def _stanley_k(self, erreur):
+        """Gain de Stanley selon l'écart (voir stanley_k_bord_s)."""
+        if self.stanley_k_bord_s <= self.stanley_k_s:
+            return self.stanley_k_s
+        debut, fin = self.stanley_ecart_bord_mm
+        f = gd.clampf((gd.absf(erreur) - debut) / gd.maxf(fin - debut, 1.0), 0.0, 1.0)
+        return gd.lerpf(self.stanley_k_s, self.stanley_k_bord_s, f)
+
     def _braquage_stanley(self, erreur, dt):
         """Loi de Stanley (voir stanley) : écart du servo (degrés). erreur = écart après filtre et zone morte ; le cap
         vient de l'écart filtré sans zone morte, pour voir la voiture traverser la ligne même près du centre."""
@@ -557,7 +571,7 @@ class SuiviLigne:
         self._stanley_suivi = True
         v = gd.maxf(self.vitesse_mesuree_mm_s, self.stanley_v_min_mm_s)
         roues_rad = (self.stanley_gain_cap * math.atan(self._glissement_mm_s / v)
-                     + math.atan(self.stanley_k_s * erreur / v))
+                     + math.atan(self._stanley_k(erreur) * erreur / v))
         return gd.rad_to_deg(roues_rad) * self.stanley_servo_par_roue
 
     def _pid(self, erreur, dt):

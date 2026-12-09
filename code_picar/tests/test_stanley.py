@@ -66,3 +66,17 @@ def test_ne_braque_pas_plus_fort_au_ralenti():
         s.vitesse_mesuree_mm_s = v
         rep.append(s._braquage_stanley(10.0, 0.06))
     assert abs(rep[0] - rep[1]) < 1e-9 and rep[0] > 0.0
+
+
+def test_braque_a_fond_quand_le_ruban_est_au_bord():
+    """Journal contournement_20261209_201010 : ruban sous la sonde du bord (38 mm) en virage, servo à 55-69° avec k 0,4
+    partout ; avec le gain au bord, la loi demande au moins la butée."""
+    s = controleur().suivi
+    s.stanley_servo_par_roue = 45.0 / 33.3
+    s.vitesse_mesuree_mm_s = 200.0
+    assert abs(s._braquage_stanley(-38.0, 0.06)) >= 45.0
+    s = controleur("--stanley-k-bord", "0").suivi
+    s.stanley_servo_par_roue = 45.0 / 33.3
+    s.vitesse_mesuree_mm_s = 200.0
+    assert abs(s._braquage_stanley(-38.0, 0.06)) < 15.0
+    assert abs(controleur().suivi._stanley_k(10.0) - 0.4) < 1e-9          # doux près du centre

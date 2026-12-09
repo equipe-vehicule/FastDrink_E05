@@ -411,10 +411,9 @@ def lire_arguments(argv=None):
                     help="contournement court : jeu adaptatif, de --jeu jusqu'à ce jeu (pas de 5 mm) si le S ne passe "
                          "pas (défaut : jeu fixe ; 35 avec --bille-sure)")
     ap.add_argument("--stanley", action="store_true",
-                    help="loi de Stanley (déjà par défaut ; gardée pour les anciennes commandes)")
+                    help="suivi de ligne par la loi de Stanley de Mehdi au lieu du PID (ESSAI : retirée du défaut le 9 déc. au soir, ligne perdue après le contournement)")
     ap.add_argument("--sans-stanley", action="store_true",
-                    help="suivi de ligne par le PID du suivi rapide (avant le 9 déc.) au lieu de la loi de Stanley de "
-                         "Mehdi (défaut, contre le zigzag en ligne droite qui secoue la bille)")
+                    help="suivi de ligne par le PID du suivi rapide (défaut ; gardée pour les anciennes commandes)")
     ap.add_argument("--stanley-k", type=float, default=STANLEY_K_S, metavar="K",
                     help="avec --stanley : gain sur l'écart, 1/s (défaut %.1f ; plus grand = recentre plus vite, plus "
                          "nerveux)" % STANLEY_K_S)
@@ -632,11 +631,13 @@ def regler_suivi_doux(c, args):
 # oscillation en sortie de virage 19 à 29° au lieu de 43°) : k 0,4 1/s, cap 1,0 (Stanley d'origine), filtre du cap
 # 0,3 s, v min 180 mm/s, ki 0,5 (l'intégrale garde le braquage dans les virages), zone morte 4 mm, filtre de l'écart
 # 0,1 s. HYPOTHÈSES avec le reste du suivi rapide (seule la loi de braquage est reprise).
-# PAR DÉFAUT depuis le 9 déc. (demande de l'équipe) ; --sans-stanley revient au PID du suivi rapide. Essai en boucle
+# OPTION (--stanley) depuis le 9 déc. au soir : par défaut du 9 déc. 20 h à 20 h 45, retirée après les journaux
+# contournement_20261209_204030 et 204147 (ruban gardé sous une sonde latérale ~2 s après le contournement, puis zigzag
+# avec pertes brèves et ligne perdue 4 s en ligne droite). Le PID du suivi rapide redevient le défaut. Essai en boucle
 # fermée (droite, voiture décalée de 19 mm et de travers de 10°, bruit 3 mm, sondes lues avec 0,24 s de retard comme
 # le zigzag réel des journaux 190029 et 194225, 10 tirages) : PID servo ±42°, 8,6 traversées de la ligne en 10 s ;
 # Stanley k 0,4 servo ±16°, 0,4 traversée ; k 1,0 : ±19°, 2,3. Banc parcours (P3, virage R200) : +3 s, bille égale.
-STANLEY = True
+STANLEY = False
 STANLEY_K_S = 0.4
 # Gain au bord (9 déc. au soir, journal contournement_20261209_201010 : k 0,4 partout, ruban sous la sonde du bord en
 # virage et servo à 55-69° seulement, ligne perdue puis demi-tour). k 0,4 jusqu'à 19 mm d'écart (une sonde), puis

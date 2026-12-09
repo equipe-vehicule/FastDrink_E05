@@ -8,6 +8,8 @@ import conduire
 
 
 def controleur(*options):
+    if "--sans-stanley" not in options:
+        options = ("--stanley",) + tuple(options)
     c = conduire.controleur_robot(conduire.lire_arguments(["ligne", "--vitesse-max", "240", *options]))
     c.suivi.seuil_paire_entre_sondes = 0.40
     c.suivi.position_analogique = True
@@ -40,7 +42,9 @@ def rouler(c, graine, retard, x0=-19.0, cap0_deg=10.0, bruit=3.0, duree=10.0):
     return max(abs(a - 90) for a in angles[int(1.0 / dt):]), traversees, max(abs(e) for e in ecarts[int(4.0 / dt):])
 
 
-def test_stanley_par_defaut_avec_les_valeurs_de_mehdi():
+def test_pid_par_defaut_et_stanley_en_option_avec_les_valeurs_de_mehdi():
+    defaut = conduire.controleur_robot(conduire.lire_arguments(["ligne"])).suivi
+    assert not defaut.stanley                                  # retirée du défaut (journaux 204030, 204147)
     s = controleur().suivi
     assert s.stanley and s.stanley_k_s == 0.4 and s.stanley_gain_cap == 1.0
     assert s.stanley_tau_cap_s == 0.3 and s.stanley_v_min_mm_s == 180.0

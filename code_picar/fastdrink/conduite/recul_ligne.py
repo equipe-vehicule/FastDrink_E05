@@ -41,6 +41,13 @@ class ReculLigne:
         self.finir_sans_ligne = False
         self.ligne_perdue_en_route = False   # diagnostic : la fin du recul s'est faite sans la ligne
         self.reprendre_apres_recul = False
+        # Robot seulement (conduire.py, pas dans reglages_algorithmes.json : la simulation Godot n'est pas changée).
+        # Ligne presque centrée (|écart| < zone_droite_mm) et voiture presque dans l'axe (|cap| < cap_droit_deg) :
+        # recul roues droites. Simulateur du 9 déc. : arrêtée à 2 cm de la ligne et 1,4 deg de travers devant la
+        # boîte 2, la loi braquait pour recentrer et tournait la voiture de ~7 deg ; le contournement par la gauche
+        # touchait ensuite la boîte. 0 = désactivé.
+        self.zone_droite_mm = 0.0
+        self.cap_droit_deg = 0.0
 
         self.fin = ReculLigne.Fin.EN_COURS
 
@@ -71,6 +78,9 @@ class ReculLigne:
             self.fin = ReculLigne.Fin.TERMINE
             return Vec2(90.0, 0.0)
         angle = self._angle_recul(self._suivi.derniere_erreur, v_mm_s)
+        if (gd.absf(self._suivi.derniere_erreur) < self.zone_droite_mm
+                and gd.absf(gd.rad_to_deg(self._odo.cap)) < self.cap_droit_deg):
+            angle = 90.0                         # presque dans l'axe : recul roues droites, la voiture ne tourne pas
         if self._t_ligne_perdue > self.ligne_perdue_recul_s:
             if not self.finir_sans_ligne:
                 self.fin = ReculLigne.Fin.LIGNE_PERDUE           # ligne perdue : on ne recule pas à l'aveugle

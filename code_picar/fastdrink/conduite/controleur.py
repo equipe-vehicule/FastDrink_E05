@@ -96,6 +96,7 @@ class Controleur:
     def __init__(self):
         # ----- Réglages propres au contrôleur
         self.contournement_fluide = False
+        self.pose_par_les_sondes = False     # robot seulement (conduire.py) : voir _pose_par_rapport_a_la_ligne
         self.recul_fin_ligne_mm = 0.0
         self.hors_ligne_apres_s = 0.0
         self.portee_hors_ligne_mm = 0.0
@@ -548,7 +549,13 @@ class Controleur:
         les sondes : juste même si la ligne n'est plus sous les sondes (voiture arrêtée de travers en sortie de
         virage, graine 71272)."""
         if len(self.memoire.ligne) < 6 or not self.memoire.droite_mesurable():
-            return Vec2.ZERO               # trop peu de ligne vue depuis la dernière perte (9 déc.) : dans l'axe
+            # Trop peu de ligne vue depuis la dernière perte (sortie d'épingle, 9 déc.) : cap supposé nul (le recul
+            # roues droites ne tourne plus la voiture), écart lu par les sondes (ligne à droite = essieu à gauche).
+            # Simulateur du 9 déc. : arrêtée 2 cm à droite de la ligne devant la boîte 2, le contournement par la
+            # gauche qui la croyait centrée touchait la boîte.
+            if self.pose_par_les_sondes and self.suivi.ligne == SuiviLigne.Ligne.VUE:
+                return Vec2(-self.suivi.derniere_erreur, 0.0)
+            return Vec2.ZERO
         d = self.memoire.derniere_droite()
         centre = d[0]
         sens = d[1]

@@ -20,6 +20,16 @@ def test_parcours_par_defaut_jusqu_a_l_arrivee(tmp_path):
     assert "Simulation" in f.read_text(encoding="utf-8")
 
 
+def test_piste_evaluation_par_la_gauche():
+    """9 déc. : boîte 2, 44 cm après le virage de 180° ; collision avant le recul droit et l'écart lu par les sondes."""
+    for graine in (1, 2):
+        resume, _, _, _ = simulateur.simuler(
+            "contournement", ["--vitesse-max", "230", "--reglage", "suivi:vitesse_virage_mm_s=110"],
+            simulateur.PISTE_DEFAUT, t_max=150, graine=graine)
+        assert resume["raison"] == "ARRIVEE" and resume["collision"] is None, resume
+        assert resume["chute_bille"] is None
+
+
 def test_piste_ligne_seule():
     resume, _, _, _ = simulateur.simuler("ligne", ["--vitesse-max", "230"], "D800 V+45R200 D600 A")
     assert resume["raison"] == "ARRIVEE"

@@ -128,8 +128,9 @@ class MemoireParcours:
         return Vec2(gd.sin(self._odo.cap_global), gd.cos(self._odo.cap_global))
 
     COUPURE_MM = 60.0             # deux points mémorisés plus loin que ça : la ligne avait été perdue entre eux
-    DROITE_MIN_MM = 40.0          # moins de ligne vue depuis la coupure : direction prise sur le cap de la voiture
-    #                               (3 points sur 50 mm donnent déjà le cap à ~2° près dans le simulateur, 9 déc.)
+    DROITE_MIN_MM = 150.0         # moins de ligne vue depuis la coupure : pas de droite mesurée (Controleur : écart lu
+    #                               par les sondes). 40 mm (9 déc. matin) gardait parfois des points de l'épingle : pose
+    #                               fausse de 98 mm et 19° devant la boîte 2 (simulateur, graine 2).
 
     def _debut_depuis_coupure(self):
         i = len(self.ligne) - 1

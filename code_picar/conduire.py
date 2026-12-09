@@ -55,6 +55,14 @@ COTE_CONTOURNEMENT = "gauche"
 # 90 mm/s donne environ 26 % (table arrière mesurée le 2 déc. : 25 % -> 85 mm/s). HYPOTHÈSE à vérifier.
 #                                                                                              (--vitesse-recul)
 VITESSE_RECUL_MM_S = 90.0
+# Devant une boîte (9 déc., simulateur, piste de l'évaluation, contournement par la gauche) : la voiture s'arrêtait
+# devant la boîte 2 (44 cm après le virage de 180°) à 2 cm de la ligne et 1,4° de travers. (1) Le recul braquait pour
+# recentrer la ligne et tournait la voiture de ~7° : ligne à moins de RECUL_DROIT_ZONE_MM et cap à moins de
+# RECUL_DROIT_CAP_DEG, recul roues droites. (2) La droite vue depuis le virage est trop courte pour situer la voiture :
+# le contournement la croyait centrée ; l'écart lu par les sondes à l'arrêt est pris à la place. Collision 3/3 avant,
+# arrivée 6/6 après (et 6/6 sur la piste du 8 déc.).                                          (--recul-ancien)
+RECUL_DROIT_ZONE_MM = 30.0
+RECUL_DROIT_CAP_DEG = 6.0
 
 DOSSIER_JOURNAUX = os.path.join(os.path.dirname(os.path.abspath(__file__)), "journaux")
 # Filtre de l'ultrason sur le robot : FiltreFinal (décision de Mehdi du 1er déc., ESSAIS_ROBOT.md ; validé à l'arrêt
@@ -322,6 +330,9 @@ def lire_arguments(argv=None):
     ap.add_argument("--vitesse-recul", type=float, default=VITESSE_RECUL_MM_S, metavar="MM_S",
                     help="vitesse du recul en suivant la ligne (défaut %.0f ; 60 = avant le 3 déc. au soir)"
                          % VITESSE_RECUL_MM_S)
+    ap.add_argument("--recul-ancien", action="store_true",
+                    help="devant une boîte : recul toujours braqué et voiture supposée centrée si la droite est trop "
+                         "courte (avant le 9 déc. après-midi)")
     ap.add_argument("--sans-cap-depart", action="store_true",
                     help="contournement court : S de sortie symétrique, cap de départ ignoré (avant le 3 déc. au soir)")
     ap.add_argument("--sans-reprise-retour", action="store_true",
@@ -382,6 +393,10 @@ def controleur_robot(args):
         c.suivi.arrivee_sondes_min = ARRIVEE_SONDES_MIN
     if COTE_PERTE_VERROUILLE and not args.cote_libre:
         c.suivi.cote_perte_verrouille = True
+    if not args.recul_ancien:
+        c.recul.zone_droite_mm = RECUL_DROIT_ZONE_MM
+        c.recul.cap_droit_deg = RECUL_DROIT_CAP_DEG
+        c.pose_par_les_sondes = True
     if args.vitesse_perdue < 0.0:
         raise SystemExit("--vitesse-perdue doit être >= 0")
     c.suivi.vitesse_perdue_mm_s = args.vitesse_perdue

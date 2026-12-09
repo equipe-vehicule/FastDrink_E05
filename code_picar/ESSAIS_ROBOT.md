@@ -1646,3 +1646,18 @@ Fait tourner le code du robot (même `Controleur`, mêmes options que `conduire.
 `python3 analyse/simulateur.py contournement --vitesse-max 230 --reglage suivi:vitesse_virage_mm_s=110`.
 Tracé avec `--piste "D1250 V+ D450 V- D450 O D900 A"` (D droite, V+/V- quart de virage R120, O boîte, A arrivée).
 Pas de bille, sondes et ultrason idéalisés : à confirmer sur la voiture.
+
+## Recul droit et écart lu par les sondes (9 déc. après-midi, Hugo) — `--recul-ancien` pour revenir
+
+Simulateur, piste de l'évaluation, contournement par la gauche (gardé) : collision avec la boîte 2 (44 cm après le
+virage de 180° R20). Cause : la voiture s'arrête presque droite (1,4°) mais 2 cm à droite de la ligne ; (1) le recul
+braquait pour recentrer la ligne et la tournait de ~7° ; (2) la droite vue depuis le virage est trop courte, le
+contournement court la croyait centrée (ou, graine 2, gardait des points de l'épingle : pose fausse de 98 mm et 19°).
+Changements (robot seulement, `conduire.py`) : recul roues droites si la ligne est à moins de 30 mm et le cap à moins de
+6° (`ReculLigne.zone_droite_mm`, `cap_droit_deg`) ; droite mesurée seulement sur 150 mm de ligne au moins
+(`MemoireParcours.DROITE_MIN_MM`, 40 avant) ; sinon écart pris sur les sondes à l'arrêt (`Controleur.pose_par_les_sondes`).
+Simulateur, graines 1 à 6 : piste de l'évaluation, collision 3/3 avec le code du matin, 4/6 avec `--recul-ancien`
+(DROITE_MIN 150 gardé), 6/6 après (89-90 s) ; piste du 8 déc. 6/6 avant et après ;
+bille montée à 45 % du bord au plus. Option 1 (contourner par l'extérieur après un virage) essayée puis abandonnée : pas
+robuste dans le simulateur. Limite : avec un servo biaisé de 2° ou une vitesse réelle 10 % plus faible que l'estimée,
+le contournement court touche des boîtes dans le simulateur, déjà avec le code du matin. À confirmer sur la voiture.

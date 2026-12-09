@@ -340,7 +340,7 @@ def lire_arguments(argv=None):
     ap.add_argument("--roues-levees", action="store_true",
                     help="roues dans le vide : commande limitée à %d, 30 s au plus" % COMMANDE_ROUES_LEVEES)
     ap.add_argument("--vitesse-max", type=float, help="vitesse de suivi réduite (mm/s, réglage suivi:vitesse_max_mm_s)")
-    ap.add_argument("--duree", type=float, help="arrêt de sécurité après tant de secondes (défaut 120)")
+    ap.add_argument("--duree", type=float, help="arrêt de sécurité après tant de secondes (défaut 120 ; 0 = pas de limite, Ctrl+C arrête)")
     ap.add_argument("--apres", type=float,
                     help="mode arret : secondes à l'arrêt avant de finir (défaut 3) ; mode contournement : secondes après "
                          "la reprise de la ligne (défaut : aucune, fin au trait de fin comme le mode ligne)")
@@ -788,8 +788,9 @@ def main(argv=None):
     chemin = os.path.join(DOSSIER_JOURNAUX, "%s_%s.csv" % (args.mode, datetime.datetime.now()
                                                             .strftime("%Y%m%d_%H%M%S")))
     e = controleur.epreuve
-    print("Mode %s ; D_arret %.0f mm ; D_recul %.0f mm ; commande max %d ; %.0f s au plus ; filtre %s ; retard moteur %.2f s"
-          % (args.mode, e.distance_arret_mm, e.distance_recul_mm, commande_max, duree, controleur.robot.filtre_ultrason,
+    print("Mode %s ; D_arret %.0f mm ; D_recul %.0f mm ; commande max %d ; %s ; filtre %s ; retard moteur %.2f s"
+          % (args.mode, e.distance_arret_mm, e.distance_recul_mm, commande_max,
+             "%.0f s au plus" % duree if duree > 0.0 else "sans limite de durée", controleur.robot.filtre_ultrason,
              controleur.robot.constante_temps_moteur_s))
     print("Marche arrière : table %s ; retard au départ %.2f s"
           % ("mesurée le 2 déc." if controleur.robot.table_vitesse_arriere_mm_s else "de la marche avant",

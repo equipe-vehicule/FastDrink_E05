@@ -110,7 +110,7 @@ def boucle(controleur, pilote, etalonnage, mode, ecrire=None, duree_s=120.0, apr
             t = horloge()
             dt = t - precedent
             precedent = t
-            if t - debut >= duree_s:
+            if duree_s > 0.0 and t - debut >= duree_s:     # 0 = pas de limite (Ctrl+C arrête)
                 return "durée maximale atteinte"
             analogiques = pilote.sondes.lire_analogiques()
             sondes = etalonnage.binaires(analogiques)

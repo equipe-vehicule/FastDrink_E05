@@ -9,6 +9,7 @@
     "memoire:demi_tours_max_au_meme_endroit=0"
   ],
   "rattrapage-cap": 0,
+  "duree": 0,
   "vitesse-max": 150,
   "jeu": 10,
   "largeur-boite": 75,

@@ -220,6 +220,10 @@ class SuiviLigne:
         self.stanley_gain_cap = 0.0        # gain sur le cap estimé (1 = loi de Stanley d'origine)
         self.stanley_tau_cap_s = 0.0       # passe-bas sur la vitesse de glissement de la ligne
         self.stanley_v_min_mm_s = 0.0      # évite la division par une vitesse nulle au départ
+        # Robot seulement (conduire.py --braquage-bord, 9 déc.) : écart (mm) à partir duquel le braquage est maximal du côté
+        # de la ligne (38 = ligne vue par la seule sonde extérieure). 0 = désactivé, comme avant. Pourquoi : journal
+        # 194506, virage de 210 mm : ligne sur la sonde 0 pendant 0,6 s avec le servo à 64 (au lieu de 45), puis perdue.
+        self.braquage_bord_mm = 0.0
         self.stanley_servo_par_roue = 1.0  # degrés de servo par degré de roue (45 / angle_roues_max_deg, donné par le Controleur)
         self.vitesse_mesuree_mm_s = 0.0
         # Robot seulement (conduire.py, 7 déc.) : vitesse quand aucune sonde ne voit la ligne (virage plus serré que la
@@ -526,6 +530,8 @@ class SuiviLigne:
             angle = 90.0 + self.kp * erreur + self.ki * self._integrale + self.kd * self._derivee
             if self.stanley:
                 angle = 90.0 + self.ki * self._integrale + self._braquage_stanley(erreur, dt)
+            if self.braquage_bord_mm > 0.0 and gd.absf(e_brut) >= self.braquage_bord_mm:
+                angle = ReglagesRobot.ANGLE_MAX if e_brut > 0.0 else ReglagesRobot.ANGLE_MIN
 
             # Vitesse adaptative : plus on est décentré, plus on ralentit
             ratio = gd.clampf(gd.absf(e_brut) / SuiviLigne.ERREUR_MAX_MM, 0.0, 1.0)

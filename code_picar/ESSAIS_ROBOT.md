@@ -1638,3 +1638,11 @@ scénario de 215800 : ancien 45 → 57 → 71 → 80 → 135, nouveau 45 tout du
 
 `--vitesse-perdue MM_S` : vitesse quand la ligne est perdue, braquage à fond (tracé indépendant de la vitesse ;
 0 = vitesse de virage, comme avant). Journaux du 7 déc. : ~3 s par virage serré à ~100 mm/s, 5,5 à 6 s par course.
+
+## Simulateur (9 déc., Hugo) — `analyse/simulateur.py`
+
+Fait tourner le code du robot (même `Controleur`, mêmes options que `conduire.py`) sur une piste vue de dessus, et
+écrit un rejeu animé `simulation.html`. Exemple :
+`python3 analyse/simulateur.py contournement --vitesse-max 230 --reglage suivi:vitesse_virage_mm_s=110`.
+Tracé avec `--piste "D1250 V+ D450 V- D450 O D900 A"` (D droite, V+/V- quart de virage R120, O boîte, A arrivée).
+Pas de bille, sondes et ultrason idéalisés : à confirmer sur la voiture.

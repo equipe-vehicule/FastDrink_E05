@@ -68,6 +68,7 @@ class Controleur:
     ETATS_MANOEUVRE = [Etat.CONTOURNEMENT, Etat.CONTOURNEMENT_FLUIDE, Etat.RATTRAPAGE, Etat.DEMI_TOUR, Etat.RETROUVER]
     ETATS_HORS_LIGNE = [Etat.CONTOURNEMENT, Etat.CONTOURNEMENT_FLUIDE, Etat.DEMI_TOUR, Etat.RETROUVER]   # quittent la ligne
     TIMEOUT_ETAT_S = 10.0         # sécurité : une phase de manœuvre ne dure jamais plus longtemps
+    FACTEUR_DUREE_PLAN = 1.5   # HYPOTHÈSE : délai du contournement court = 1,5 x sa durée prévue (vitesse réelle 63 pour 70 de consigne)
     POSE_ECART_MAX_MM = 80.0   # HYPOTHÈSE : au-delà, la pose de départ du contournement est jugée fausse (à mesurer)
     POSE_CAP_MAX_DEG = 25.0    # HYPOTHÈSE : idem pour le cap
     SEUIL_MARCHE_MM_S = 4.0       # roule au-delà de cette vitesse (= 1 commande à 4 mm/s par commande)
@@ -319,7 +320,12 @@ class Controleur:
                                                                               constantes.Phase.SORTIE_ORBITE]:
             # un tour d'orbite dure plus longtemps qu'une phase ordinaire
             self._t_etat = gd.minf(self._t_etat, self.TIMEOUT_ETAT_S / 2.0)
-        if self._en_manoeuvre() and (self._t_etat > self.TIMEOUT_ETAT_S or self._t_urgence > self.arret_urgence_max_s):
+        limite = self.TIMEOUT_ETAT_S
+        if self._etat == Etat.CONTOURNEMENT_FLUIDE and hasattr(self.fluide, "duree_prevue_s"):
+            # 9 déc., journaux 063658, 063751, 063816 : le plan dure 871 mm / 70 mm/s = 12,4 s (13,8 s à la vitesse réelle
+            # d'environ 63 mm/s), plus que les 10 s : coupé à 10 s, cap -45 deg, ligne pas encore revue -> RETROUVER.
+            limite = gd.maxf(limite, self.FACTEUR_DUREE_PLAN * self.fluide.duree_prevue_s())
+        if self._en_manoeuvre() and (self._t_etat > limite or self._t_urgence > self.arret_urgence_max_s):
             self._terminer_manoeuvre_trop_longue()
 
     def _terminer_manoeuvre_trop_longue(self):

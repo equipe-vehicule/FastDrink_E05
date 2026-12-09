@@ -196,6 +196,10 @@ class ContournementCourt:
         f = gd.minf(1.0, gd.div_reel(b, b_ref))
         return self.vitesse_droite_mm_s - (self.vitesse_droite_mm_s - self.vitesse_mm_s) * f
 
+    def duree_prevue_s(self):
+        """Durée du plan choisi (s) à sa vitesse de consigne, 0 sans plan."""
+        return self._longueur / self.vitesse_mm_s if self._plan and self.vitesse_mm_s > 0.0 else 0.0
+
     def distance_min_mm(self, x0_mm=0.0, cap0=0.0, d_max_mm=400.0):
         """Plus petite distance ultrason -> boîte (voiture arrêtée) pour laquelle la manœuvre passe ; -1 si aucune."""
         d = 0.0

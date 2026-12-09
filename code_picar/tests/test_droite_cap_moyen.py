@@ -115,3 +115,16 @@ def test_pose_normale_gardee():
     c = _controleur_avec_pose(7.0, -6.6)
     assert c.pose_depart[2] is False
     assert abs(math.degrees(c.fluide._cap0) - 6.6) < 0.1 or abs(math.degrees(c.fluide._cap0) + 6.6) < 0.1
+
+
+def test_delai_du_contournement_suit_la_duree_du_plan():
+    """Journaux 063658, 063751, 063816 : plan de 871 mm à 70 mm/s = 12,4 s, coupé à 10 s. Le délai suit le plan."""
+    c = _controleur_avec_pose(0.0, 0.0)
+    duree = c.fluide.duree_prevue_s()
+    assert duree > c.TIMEOUT_ETAT_S
+    c._t_etat = c.TIMEOUT_ETAT_S + 1.0
+    c._verifier_duree_manoeuvre()
+    assert c.nom_etat().startswith("CONTOURNEMENT_FLUIDE")
+    c._t_etat = c.FACTEUR_DUREE_PLAN * duree + 1.0
+    c._verifier_duree_manoeuvre()
+    assert not c.nom_etat().startswith("CONTOURNEMENT_FLUIDE")

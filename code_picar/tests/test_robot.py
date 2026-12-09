@@ -191,7 +191,7 @@ def test_reglages_valides_du_robot_par_defaut():
     args = conduire.lire_arguments(["arret"])
     c = creer_controleur("arret", essai=conduire.reglages_essai(args), filtre=args.filtre, tau_s=args.tau)
     assert (c.suivi.vitesse_max_mm_s, c.rattrapage.vitesse_mm_s, c.rattrapage.glissement_max_mm) == (110, 100, 60)
-    assert (c.rattrapage.apres_s, c.reprise.vitesse_max_mm_s, c.suivi.maintien_virage_s) == (6.0, 60, 0.8)
+    assert (c.rattrapage.apres_s, c.reprise.vitesse_max_mm_s, c.suivi.maintien_virage_s) == (8.0, 60, 0.8)
     assert c.robot.acceleration_montee_mm_s2 == 100
     assert (c.robot.filtre_ultrason, c.robot.constante_temps_moteur_s) == ("final", 0.08)
     args = conduire.lire_arguments(["ligne", "--vitesse-max", "220", "--reglage", "rattrapage:vitesse_mm_s=60",

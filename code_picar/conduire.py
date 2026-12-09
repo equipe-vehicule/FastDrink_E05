@@ -109,7 +109,10 @@ REGLAGES_ROBOT = {
     # la piste de l'évaluation, la voiture a tourné de 135° en 4,5 s sans voir la ligne, puis a reculé (4,5 s de
     # rattrapage) alors qu'il lui manquait ~45° pour être dans l'axe de la sortie : ~9 s perdues. Simulateur : 84-87 s
     # au lieu de 90, aucun rattrapage (avec MARGE_INCERTAINE_MM). Revenir : --reglage rattrapage:apres_s=4.5
-    "rattrapage:apres_s": 6.0,
+    # 8 s (9 déc., 16 h 50, Hugo : pas de marche arrière à la sortie de l'épingle). Réel : ~30°/s braqué à fond sans
+    # ligne, ~6 s pour 180° : 6 s laissait trop peu de marge. Simulateur : aucun rattrapage, mêmes temps (79-81 s),
+    # et --elan 40 sans rattrapage (81 s au lieu de 84). Revenir : --reglage rattrapage:apres_s=6
+    "rattrapage:apres_s": 8.0,
     # Sortie de virage plus douce (3 déc., journaux ligne_20261203_052826 à 055358) : vitesse plafonnée à 60 au lieu
     # de 100 mm/s pendant la reprise douce (vaut aussi après le contournement), vitesse de virage gardée 0,8 s
     # (~une oscillation de la bille, calculée) après le virage, montée en vitesse limitée à 100 au lieu de 240 mm/s²

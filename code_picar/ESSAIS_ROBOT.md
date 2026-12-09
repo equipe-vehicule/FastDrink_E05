@@ -1693,3 +1693,9 @@ arrivée devant la boîte 2 à ~4° et 15 mm ; élan 40 mm (gauche seulement) 4/
 deux côtés : collision 1/4 et 85-90 s ; 20 à 30 mm : trop peu ; 60 mm : 87-92 s. Déclenchement fragile (seuil de
 partie droite 500 mm : élan raté dans l'épingle, arrivée à -15°). Pas mis par défaut : 3 s de plus, boîte 2 déjà
 passée 6/6 avec la marge de 40 mm.
+
+## Rattrapage après 8 s (9 déc., 16 h 50, Hugo) — `--reglage rattrapage:apres_s=6` pour revenir
+
+Pas de marche arrière à la sortie de l'épingle : sur la voiture, ~30°/s braqué à fond sans ligne, ~6 s pour 180° ;
+le seuil de 6 s n'avait pas de marge. Simulateur (graines 1 à 6, boîte 2 à 30, 35, 44 cm, piste du 8 déc.) : aucun
+rattrapage, 79-81 s ; avec `--elan 40`, plus de rattrapage non plus (81 s au lieu de 84-85).

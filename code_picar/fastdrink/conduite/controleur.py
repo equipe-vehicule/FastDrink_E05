@@ -69,6 +69,11 @@ class Controleur:
     ETATS_HORS_LIGNE = [Etat.CONTOURNEMENT, Etat.CONTOURNEMENT_FLUIDE, Etat.DEMI_TOUR, Etat.RETROUVER]   # quittent la ligne
     TIMEOUT_ETAT_S = 10.0         # sécurité : une phase de manœuvre ne dure jamais plus longtemps
     FACTEUR_DUREE_PLAN = 1.5   # HYPOTHÈSE : délai du contournement court = 1,5 x sa durée prévue (vitesse réelle 63 pour 70 de consigne)
+    # Zone morte de la pose de départ (9 déc., 17 journaux du 1er obstacle : écart -7 à +3 mm, cap -2 à +4,9 deg, soit
+    # la précision du suivi après le recul, pas un vrai défaut de position). Dans cette zone le contournement part de
+    # « sur la ligne, dans l'axe » : le plan est le même à chaque obstacle. HYPOTHÈSE : seuils tirés de ces journaux.
+    POSE_ZONE_MORTE_MM = 10.0
+    POSE_ZONE_MORTE_DEG = 6.0
     POSE_ECART_MAX_MM = 80.0   # HYPOTHÈSE : au-delà, la pose de départ du contournement est jugée fausse (à mesurer)
     POSE_CAP_MAX_DEG = 25.0    # HYPOTHÈSE : idem pour le cap
     SEUIL_MARCHE_MM_S = 4.0       # roule au-delà de cette vitesse (= 1 commande à 4 mm/s par commande)
@@ -790,6 +795,11 @@ class Controleur:
         if gd.absf(pose.x) > self.POSE_ECART_MAX_MM or gd.absf(gd.rad_to_deg(pose.y)) > self.POSE_CAP_MAX_DEG:
             self.pose_depart = (pose.x, gd.rad_to_deg(pose.y), True)
             self._noter_repli("pose_aberrante")
+            pose = Vec2.ZERO
+        if (not self.pose_depart[2] and gd.absf(pose.x) <= self.POSE_ZONE_MORTE_MM
+                and gd.absf(gd.rad_to_deg(pose.y)) <= self.POSE_ZONE_MORTE_DEG):
+            # Journaux du 9 déc. : sans cette zone, un cap de -0,25 deg (1,6 mm à 370 mm) faisait refuser le plan pour
+            # toute distance (marge nulle du test de contact), d'où des contournements par phases au hasard.
             pose = Vec2.ZERO
         self.recul.servo_droit_deg = 90.0      # servo_droit_mesure : seul le contournement court le garde
         self.odo.servo_droit = 90.0

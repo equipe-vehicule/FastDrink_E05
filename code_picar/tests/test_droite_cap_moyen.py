@@ -128,3 +128,15 @@ def test_delai_du_contournement_suit_la_duree_du_plan():
     c._t_etat = c.FACTEUR_DUREE_PLAN * duree + 1.0
     c._verifier_duree_manoeuvre()
     assert not c.nom_etat().startswith("CONTOURNEMENT_FLUIDE")
+
+
+def test_pose_dans_la_zone_morte_donne_le_meme_plan():
+    """Journaux 072532 (cap -0,5 deg) et 072639 (cap -2,5 deg) : plan refusé -> contournement par phases. Toute pose dans
+    la zone morte donne le plan de la pose nominale."""
+    ref = _controleur_avec_pose(0.0, 0.0)
+    assert ref.nom_etat().startswith("CONTOURNEMENT_FLUIDE")
+    for x, cap in [(-2.5, -0.5), (-1.6, -2.5), (3.0, 4.9), (-7.0, -2.0)]:
+        c = _controleur_avec_pose(x, cap)
+        assert c.nom_etat().startswith("CONTOURNEMENT_FLUIDE"), (x, cap)
+        assert abs(c.fluide.longueur_mm() - ref.fluide.longueur_mm()) < 1e-6
+        assert c.raisons_repli.get("place_insuffisante") is None

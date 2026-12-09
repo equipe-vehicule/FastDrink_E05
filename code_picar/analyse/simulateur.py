@@ -43,8 +43,10 @@ from fastdrink.robot.boucle import Fin  # noqa: E402
 
 # Piste de l'évaluation (cotes données par Hugo le 9 déc.) : 85 cm, boîte 8 × 8, 97 cm, virage 180° R20, 44 cm, boîte,
 # 130 cm, virage 150° R17, 50 cm, boîte, 60 cm, slalom 30° / 60° / 60° R17, 30 cm, virage 90° R17, 45 cm, boîte, 60 cm.
-# HYPOTHÈSES : sens des virages (+ = droite) et barre d'arrivée au bout ; voir PISTE_ESSAI_8DEC pour l'autre piste.
-PISTE_DEFAUT = ("D850 O D970 V-180R200 D440 O D1300 V+150R170 D500 O D600 V+30R170 V-60R170 V+60R170 D300 V-90R170 "
+# Sens des virages d'après la photo (9 déc.) : 180° à gauche, puis tout à droite sauf le 2e virage du slalom.
+# À VÉRIFIER : avec ces angles, la fin de la piste rejoint la ligne droite du milieu (sur la photo, la barre B en reste
+# loin ; la photo donne plutôt ~125° au lieu de 150°).
+PISTE_DEFAUT = ("D850 O D970 V-180R200 D440 O D1300 V+150R170 D500 O D600 V+30R170 V-60R170 V+60R170 D300 V+90R170 "
                 "D450 O D600 A")
 # Piste proche de celle des journaux du 8 déc. (contournement_20261208_223847), longueurs estimées.
 PISTE_ESSAI_8DEC = "D1250 V+ D450 V- D450 O D900 A"

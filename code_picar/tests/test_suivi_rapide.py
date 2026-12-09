@@ -293,3 +293,18 @@ def test_etalonnage_du_contournement():
     assert _facteur_approche([(s, 500.0 - s + (40.0 if i % 2 else -40.0))                 # écho incohérent
                               for i, s in enumerate(range(0, 400, 10))]) == 1.0
     assert not controleur("--suivi-reactif", mode="contournement").etalonner_contournement
+
+
+def test_braquage_de_recherche():
+    """--braquage-recherche : la recherche de ligne braque plus loin que 45 ; le suivi normal reste à ±45."""
+    c = controleur("--braquage-recherche", "52")
+    c.braquage_max_suivi_deg_s = c.acceleration_lacet_max_mm_s2 = 0.0          # servo sans limite de vitesse
+    pas(c, [0, 0, 1, 0, 0], CENTRE, 30)
+    pas(c, [0, 0, 0, 0, 1], [0.0, 0.0, 0.0, 0.2, 1.0], 3)
+    angle = pas(c, [0, 0, 0, 0, 0], [0.0] * 5, 8)[1]
+    assert c.suivi.ligne == Ligne.PERDUE and angle == 142
+    assert pas(c, [1, 0, 0, 0, 0], [1.0, 0.1, 0.0, 0.0, 0.0], 5)[1] >= 45      # ligne revue : butée habituelle
+    assert controleur().suivi.braquage_recherche_deg == 45.0
+    with pytest.raises(SystemExit):
+        controleur("--braquage-recherche", "70")
+

@@ -252,6 +252,12 @@ SUIVI_RAPIDE_TAU_ERREUR_S = 0.06      # passe-bas sur l'écart (0,1 en suivi dou
 SUIVI_RAPIDE_ACC_LACET_MM_S2 = 250.0  # budget d'accélération de la cuvette pour la vitesse du servo (Controleur)
 SUIVI_RAPIDE_FREINAGE_MM_S2 = 200.0   # décélération en SUIVI sans obstacle et en RATTRAPAGE (300 devant un obstacle)
 SUIVI_RAPIDE_VITESSE_PERDUE_MM_S = 70.0
+# Braquage du servo pendant la recherche de ligne (deg depuis 90 ; --braquage-recherche). Banc hors ligne (8 déc.,
+# 5 robots imparfaits) : 45 -> 50 -> 55 -> 60° : virages de 120 mm 37,5 -> 35,6 -> 34,4 -> 33,0 s, mais bille
+# 0,38 -> 0,44 -> 0,50 -> 0,50 ; parcours fourni 68,6 -> 64,0 s (bille 0,41 -> 0,40 à 50°, 0,51 à 55°). Au-delà de 45°, la
+# butée mécanique des roues n'est pas mesurée (servo qui force = roues qui ne bougent plus). Gardé à 45 par défaut.
+SUIVI_RAPIDE_BRAQUAGE_RECHERCHE_DEG = 45.0
+BRAQUAGE_RECHERCHE_MAX_DEG = 60.0
 SUIVI_RAPIDE_FREQUENCE_BILLE_HZ = 0.9  # mise en forme de la vitesse (modèle : 1,16 Hz ; 0,9 meilleur et plus robuste)
 # Recherche de ligne (7 déc. au soir, journaux ligne_20261207_205735 à 210833) : sur le robot, la ligne braquée à fond
 # revient après 47 à 74° de rotation ; à 75°, le rattrapage coupait une recherche qui allait aboutir (210643, 8,4 s).
@@ -301,6 +307,11 @@ def lire_arguments(argv=None):
     ap.add_argument("--vitesse-virage", type=float, metavar="MM_S",
                     help="vitesse quand la ligne est au bord des sondes, à l'entrée d'un virage (mm/s, réglage "
                          "suivi:vitesse_virage_mm_s ; défaut %.0f)" % SUIVI_RAPIDE_REGLAGES["suivi:vitesse_virage_mm_s"])
+    ap.add_argument("--braquage-recherche", type=float, default=SUIVI_RAPIDE_BRAQUAGE_RECHERCHE_DEG, metavar="DEG",
+                    help="braquage du servo pendant la recherche de la ligne perdue (deg depuis le centre, 45 à %.0f ; "
+                         "défaut %.0f ; plus grand = tourne plus serré pour retrouver la ligne, bille plus secouée ; "
+                         "vérifier d'abord roues levées que les roues ne forcent pas en butée)"
+                         % (BRAQUAGE_RECHERCHE_MAX_DEG, SUIVI_RAPIDE_BRAQUAGE_RECHERCHE_DEG))
     ap.add_argument("--vitesse-perdue", type=float, metavar="MM_S",
                     help="vitesse pendant la recherche de la ligne, braqué à fond dans un virage serré (mm/s ; défaut "
                          "%.0f)" % SUIVI_RAPIDE_VITESSE_PERDUE_MM_S)
@@ -499,6 +510,9 @@ def controleur_robot(args, essai=None):
         if not 0.0 <= args.cap_sortie <= 60.0:
             raise SystemExit("--cap-sortie doit être entre 0 et 60")
         c.fluide.cap_sortie_max_rad = math.radians(args.cap_sortie)
+    if not 45.0 <= args.braquage_recherche <= BRAQUAGE_RECHERCHE_MAX_DEG:
+        raise SystemExit("--braquage-recherche doit être entre 45 et %.0f" % BRAQUAGE_RECHERCHE_MAX_DEG)
+    c.suivi.braquage_recherche_deg = args.braquage_recherche
     if args.vitesse_perdue is not None:
         if args.vitesse_perdue <= 0.0:
             raise SystemExit("--vitesse-perdue doit être > 0 mm/s")
@@ -614,7 +628,7 @@ def main(argv=None):
     if isinstance(controleur.fluide, ContournementCourt):
         print(controleur.fluide.resume(e.distance_arret_mm + e.distance_recul_mm))
     try:
-        with ouvrir_pilote(commande_max) as pilote, open(chemin, "w", newline="", encoding="utf-8") as f:
+        with ouvrir_pilote(commande_max, args.braquage_recherche) as pilote, open(chemin, "w", newline="", encoding="utf-8") as f:
             f.write("# %s | reglages : %s\n" % (" ".join(argv if argv is not None else sys.argv[1:]),
                                                  json.dumps(essai, sort_keys=True, ensure_ascii=False)))
             w = csv.writer(f)

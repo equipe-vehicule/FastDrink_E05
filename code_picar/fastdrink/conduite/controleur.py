@@ -283,7 +283,11 @@ class Controleur:
         else:
             self._t_etat += dt
             self._t_urgence = 0.0
-        angle = gd.clampf(angle, ReglagesRobot.ANGLE_MIN, ReglagesRobot.ANGLE_MAX)
+        b = self.suivi.braquage_recherche_deg
+        if b > 45.0 and self._etat == Etat.SUIVI and self.suivi.ligne == constantes.Ligne.PERDUE:
+            angle = gd.clampf(angle, 90.0 - b, 90.0 + b)   # recherche de ligne : braquage plus grand (robot)
+        else:
+            angle = gd.clampf(angle, ReglagesRobot.ANGLE_MIN, ReglagesRobot.ANGLE_MAX)
         if self.reprise.en_cours(self._etat == Etat.SUIVI, dt):
             cible = self.reprise.limiter_vitesse(cible)
             angle = self.reprise.limiter_angle(angle, dt)

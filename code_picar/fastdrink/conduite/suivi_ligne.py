@@ -128,6 +128,10 @@ class SuiviLigne:
         ##   millimètre près »). La vitesse et derniere_erreur gardent l'écart brut.
         self.seuil_noirceur_seule = 0.0
         self.cote_perte_brut = False
+        ## Robot seulement (8 déc. ; 45 = butée habituelle, comme la simulation) : braquage du servo (deg depuis 90) pendant
+        ## la recherche de la ligne perdue. Plus grand = rayon plus petit, la ligne revient plus vite dans les virages
+        ## serrés (120 mm, plus serrés que le robot). Le suivi normal reste limité à 45.
+        self.braquage_recherche_deg = 45.0
         self.constante_erreur_s = 0.0
         self.zone_morte_mm = 0.0
         self._erreur_filtree = 0.0
@@ -367,6 +371,10 @@ class SuiviLigne:
         self._servo_sens = sens
         self._servo_ref = (self._t, angle)
 
+    def _butee(self, cote):
+        """Angle du servo braqué à fond pendant la recherche (cote +1 = droite, -1 = gauche)."""
+        return 90.0 + cote * self.braquage_recherche_deg
+
     def _sur_le_trait(self, sondes):
         """5 sondes allumées ; ou (suivi rapide) au moins 3 et une somme des noirceurs d'au moins arrivee_noirceur_min."""
         if sondes.count(1) == 5:
@@ -525,7 +533,7 @@ class SuiviLigne:
             if self.verrou_cote_recherche and self._en_recherche and self._cote_recherche != 0:
                 cote = self._cote_recherche           # aperçu pendant la recherche : on garde le côté de la recherche
                 self.derniere_erreur = cote * gd.maxf(gd.absf(self.derniere_erreur), 1.0)
-                return Vec2(ReglagesRobot.ANGLE_MAX if cote > 0 else ReglagesRobot.ANGLE_MIN, cible)
+                return Vec2(self._butee(cote), cible)
             if self.cote_perte_brut:
                 cote = self._cote_perte()
                 if self._en_recherche and self._cote_recherche == 0:
@@ -533,9 +541,9 @@ class SuiviLigne:
                 if cote == 0:
                     return Vec2(self._derniere_sortie.x, cible)   # aucun indice : on garde l'angle
                 self.derniere_erreur = cote * gd.maxf(gd.absf(self.derniere_erreur), 1.0)
-                return Vec2(ReglagesRobot.ANGLE_MAX if cote > 0 else ReglagesRobot.ANGLE_MIN, cible)
+                return Vec2(self._butee(cote), cible)
             if self.derniere_erreur > 0.0:
-                angle = ReglagesRobot.ANGLE_MAX
+                angle = self._butee(1)
             elif self.derniere_erreur < 0.0:
-                angle = ReglagesRobot.ANGLE_MIN
+                angle = self._butee(-1)
         return Vec2(angle, cible)

@@ -75,7 +75,7 @@ def _interrompre(signum, cadre):
 
 
 @contextmanager
-def ouvrir_pilote(commande_max=100):
+def ouvrir_pilote(commande_max=100, braquage_max_deg=45.0):
     """Pilote du vrai robot. À la sortie, quoi qu'il arrive (erreur, Ctrl-C, perte de la session SSH) : moteurs
     arrêtés, servo droit."""
     import picar
@@ -95,6 +95,7 @@ def ouvrir_pilote(commande_max=100):
         bw.ready()
         fw.ready()
         fw.wheel.offset = config.FW_WHEEL_OFFSET      # après ready(), qui remet le décalage du fichier picar
+        fw.turning_max = max(45, int(round(braquage_max_deg)))   # picar borne fw.turn à ±turning_max (45 par défaut)
         fw.turn(config.SERVO_CENTRE_DEG)              # droit réel du robot (et non 90)
         with Ultrason() as ultrason:
             pilote = Pilote(bw, fw, Sondes(), ultrason, commande_max=commande_max)

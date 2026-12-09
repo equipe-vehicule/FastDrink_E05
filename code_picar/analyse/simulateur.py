@@ -17,9 +17,13 @@ Toutes les options de conduire.py marchent (mêmes noms, mêmes défauts). Optio
     --erreur-vitesse  vitesse réelle = vitesse estimée × (1 + x), défaut 0 (odométrie parfaite)
     --t-max S         durée maximale, défaut 60
     --graine N        bruit des sondes et de l'ultrason reproductible
+    --position-bille MM  centre de la cuvette devant l'essieu arrière, défaut 85 (HYPOTHÈSE, à mesurer)
 
-Ce que le simulateur NE sait PAS (HYPOTHÈSES) : la bille (on affiche seulement les accélérations), le glissement des
-roues, les reflets et les vraies valeurs brutes des sondes (noirceur = distance au bord du ruban de 18 mm), les échos
+Bille : modèle de la simulation Godot (simulation/bille_cuvette.gd), voir la classe Bille. Le résultat dit si elle
+tombe et jusqu'où elle est montée vers le bord (100 % = chute).
+
+Ce que le simulateur NE sait PAS (HYPOTHÈSES) : la bille n'est qu'un modèle (cuvette d'après le plan, non mesurée ;
+pas de chocs ni de vibrations du moteur), le glissement des roues, les reflets et les vraies valeurs brutes des sondes (noirceur = distance au bord du ruban de 18 mm), les échos
 parasites de l'ultrason (cône de ±demi_angle_ultrason_deg vers la boîte seulement), la vraie vitesse (table
 commande -> vitesse du robot, sauf --erreur-vitesse). Un comportement vu ici est à confirmer sur la voiture.
 """
@@ -37,9 +41,13 @@ from fastdrink.conduite.geometrie_voiture import GeometrieVoiture  # noqa: E402
 from fastdrink.conduite.godot import Vec2  # noqa: E402
 from fastdrink.robot.boucle import Fin  # noqa: E402
 
-# Piste proche de celle des journaux du 8 déc. (contournement_20261208_223847) : ligne droite, virage serré à droite,
-# droite, virage serré à gauche, boîte peu après la sortie du virage, arrivée. HYPOTHÈSE : longueurs estimées.
-PISTE_DEFAUT = "D1250 V+ D450 V- D450 O D900 A"
+# Piste de l'évaluation (cotes données par Hugo le 9 déc.) : 85 cm, boîte 8 × 8, 97 cm, virage 180° R20, 44 cm, boîte,
+# 130 cm, virage 150° R17, 50 cm, boîte, 60 cm, slalom 30° / 60° / 60° R17, 30 cm, virage 90° R17, 45 cm, boîte, 60 cm.
+# HYPOTHÈSES : sens des virages (+ = droite) et barre d'arrivée au bout ; voir PISTE_ESSAI_8DEC pour l'autre piste.
+PISTE_DEFAUT = ("D850 O D970 V-180R200 D440 O D1300 V+150R170 D500 O D600 V+30R170 V-60R170 V+60R170 D300 V-90R170 "
+                "D450 O D600 A")
+# Piste proche de celle des journaux du 8 déc. (contournement_20261208_223847), longueurs estimées.
+PISTE_ESSAI_8DEC = "D1250 V+ D450 V- D450 O D900 A"
 LARGEUR_RUBAN_MM = 18.0
 PAS_MM = 2.0
 CELLULE_MM = 20.0
@@ -50,9 +58,13 @@ class Piste:
         self.points = []
         self.barres = []          # (centre x, y, cap) : barres perpendiculaires (départ, arrivée)
         self.boites = []          # (centre de la face avant x, y, cap, largeur, profondeur)
-        x, y, cap = 0.0, -300.0, 0.0
+        x, y, cap = 0.0, -300.0, 0.0                                # 30 cm de ligne derrière la barre de départ
         self.points.append((x, y))
-        self.barres.append((0.0, 0.0, 0.0))                         # barre de départ sous les sondes
+        while y < 0.0:
+            y += PAS_MM
+            self.points.append((x, y))
+        self.barres.append((0.0, 0.0, 0.0))                         # barre de départ sous les sondes ; les longueurs
+        #                                                             de --piste partent d'elle
         for jeton in texte.split():
             t = jeton.upper()
             if t[0] == "D":
@@ -112,6 +124,62 @@ class Piste:
         return min(max((LARGEUR_RUBAN_MM / 2 + 9.5 - d) / 19.0, 0.0), 1.0)
 
 
+class Bille:
+    """Bille dans la cuvette du support (portage de simulation/bille_cuvette.gd, la simulation Godot).
+
+    Bille pleine qui roule sans glisser dans une cuvette sphérique, dans le repère de la voiture :
+        q'' = 5/7 · ( -g · q / (R - r) - a_cuvette ) - amortissement · q'
+    a_cuvette : accélération réelle du centre de la cuvette (freinage, accélération, virages), par différences finies.
+    Elle tombe quand son point de contact dépasse le bord de la cuvette. Valeurs : reglages_robot.json (rayon de la
+    bille 7,5 mm mesuré ; cuvette R140 / bord 20 mm d'après le plan, PROVISOIRES ; amortissement 1/s PROVISOIRE).
+    HYPOTHÈSE : centre de la cuvette à position_mm devant l'essieu arrière (milieu de la voiture, non mesuré).
+    """
+    G = 9810.0                                  # mm/s²
+
+    def __init__(self, position_mm=85.0):
+        chemin = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "reglages_robot.json")
+        v = {"rayon_bille_mm": 7.5, "rayon_cuvette_mm": 140.0, "rayon_bord_cuvette_mm": 20.0,
+             "amortissement_bille_1_s": 1.0}
+        try:
+            with open(chemin, encoding="utf-8") as f:
+                j = json.load(f)
+            for k in v:
+                v[k] = float(j[k]["valeur"])
+        except (OSError, KeyError, ValueError):
+            pass                                 # valeurs ci-dessus (les mêmes que le fichier le 9 déc.)
+        self.r = v["rayon_bille_mm"]
+        self.R = v["rayon_cuvette_mm"]
+        self.bord = v["rayon_bord_cuvette_mm"]
+        self.amort = v["amortissement_bille_1_s"]
+        self.position_mm = position_mm
+        self.qx = self.qy = 0.0                  # mm, x = droite, y = avant (repère voiture)
+        self.vx = self.vy = 0.0
+        self.tombee = False
+        self._p = []                             # dernières positions du centre de la cuvette (monde)
+
+    def taux_bord(self):
+        """0 = au centre, 1 = elle tombe."""
+        return 1.0 if self.tombee else math.hypot(self.qx, self.qy) * self.R / (self.R - self.r) / self.bord
+
+    def avancer(self, x, y, cap, dt):
+        px, py = x + self.position_mm * math.sin(cap), y + self.position_mm * math.cos(cap)
+        self._p = (self._p + [(px, py)])[-3:]
+        if self.tombee or len(self._p) < 3:
+            return
+        (x0, y0), (x1, y1), (x2, y2) = self._p
+        ax, ay = (x2 - 2 * x1 + x0) / (dt * dt), (y2 - 2 * y1 + y0) / (dt * dt)
+        a_droite = ax * math.cos(cap) - ay * math.sin(cap)
+        a_avant = ax * math.sin(cap) + ay * math.cos(cap)
+        rc = self.R - self.r
+        k = 5.0 / 7.0
+        self.vx += (k * (-self.G * self.qx / rc - a_droite) - self.amort * self.vx) * dt
+        self.vy += (k * (-self.G * self.qy / rc - a_avant) - self.amort * self.vy) * dt
+        self.qx += self.vx * dt
+        self.qy += self.vy * dt
+        if self.taux_bord() >= 1.0:
+            self.tombee = True
+
+
 def dans_boite(boite, px, py):
     """Coordonnées du point dans le repère de la boîte (u : à droite, w : vers l'avant de la piste, 0 = face avant)."""
     bx, by, bc, _, _ = boite
@@ -139,7 +207,7 @@ def rayon_vers_boite(boite, ox, oy, direction):
 
 
 def simuler(mode, options, piste_txt=PISTE_DEFAUT, biais_deg=0.0, tau_servo=0.08, erreur_vitesse=0.0, t_max=60.0,
-            graine=1):
+            graine=1, position_bille_mm=85.0, sous_pas=10):
     alea = random.Random(graine)
     args = conduire.lire_arguments([mode, "--sans-attente", *options])
     c = conduire.controleur_robot(args)
@@ -157,6 +225,9 @@ def simuler(mode, options, piste_txt=PISTE_DEFAUT, biais_deg=0.0, tau_servo=0.08
     raison = "durée maximale"
     collision = None
     acc_long_max = acc_lat_max = 0.0
+    bille = Bille(position_bille_mm)
+    chute = None
+    taux_max = 0.0
     while t < t_max:
         noir, sondes = [], []
         for p in (-38.0, -19.0, 0.0, 19.0, 38.0):
@@ -183,16 +254,24 @@ def simuler(mode, options, piste_txt=PISTE_DEFAUT, biais_deg=0.0, tau_servo=0.08
         raison_fin = fin.verifier(commande, dt)
         etat = c.etat_court()
         pas.append([round(t, 3), round(x, 1), round(y, 1), round(cap, 4), etat, c.suivi.nom_ligne(), commande, angle,
-                    "".join(map(str, sondes)), round(distance_cm, 1)])
+                    "".join(map(str, sondes)), round(distance_cm, 1), round(bille.qx, 2), round(bille.qy, 2),
+                    round(bille.taux_bord(), 3)])
         if raison_fin:
             raison = raison_fin
             break
         v = c.odo.v_estimee * (1.0 + erreur_vitesse)
-        servo += (angle + biais_deg - servo) * (1.0 - math.exp(-dt / tau_servo))
-        delta = math.radians(r.servo_vers_roues_deg(servo - 90.0))
-        cap += v / r.empattement_mm * math.tan(delta) * dt
-        x += v * math.sin(cap) * dt
-        y += v * math.cos(cap) * dt
+        h = dt / sous_pas                        # petits pas : la bille et le servo bougent pendant le pas du contrôleur
+        for _ in range(sous_pas):
+            servo += (angle + biais_deg - servo) * (1.0 - math.exp(-h / tau_servo))
+            delta = math.radians(r.servo_vers_roues_deg(servo - 90.0))
+            vh = v_prec + (v - v_prec) * (_ + 1) / sous_pas    # vitesse en rampe pendant le pas
+            cap += vh / r.empattement_mm * math.tan(delta) * h
+            x += vh * math.sin(cap) * h
+            y += vh * math.cos(cap) * h
+            bille.avancer(x, y, cap, h)
+        taux_max = max(taux_max, bille.taux_bord())
+        if bille.tombee and chute is None:
+            chute = round(t, 2)
         acc_long_max = max(acc_long_max, abs(v - v_prec) / dt)
         acc_lat_max = max(acc_lat_max, abs(v * v / r.empattement_mm * math.tan(delta)))
         v_prec = v
@@ -207,14 +286,17 @@ def simuler(mode, options, piste_txt=PISTE_DEFAUT, biais_deg=0.0, tau_servo=0.08
         t += dt
     t_ligne_perdue = sum(dt for p in pas if p[4] == "SUIVI" and p[5] == "PERDUE")
     resume = dict(raison=raison, temps_s=round(t, 2), collision=collision, ligne_perdue_s=round(t_ligne_perdue, 1),
+                  chute_bille=chute, bille_bord_max=round(taux_max, 2),
                   acc_long_max_mm_s2=round(acc_long_max), acc_lat_max_mm_s2=round(acc_lat_max),
                   etats=sorted(set(p[4] for p in pas), key=lambda e: next(i for i, p in enumerate(pas) if p[4] == e)))
     return resume, pas, piste, r
 
 
 def html(fichier, titre, resume, pas, piste, robot):
+    b = Bille()
+    bord_q = b.bord * (b.R - b.r) / b.R           # position du centre de la bille quand elle tombe (mm)
     donnees = dict(
-        titre=titre, resume=resume, pas=pas,
+        titre=titre, resume=resume, pas=pas, bord_q=bord_q,
         ligne=[[round(px, 1), round(py, 1)] for px, py in piste.points[::2]],
         barres=[[round(a, 1), round(b, 1), round(cc, 4)] for a, b, cc in piste.barres],
         boites=[[round(v, 4) for v in b] for b in piste.boites],
@@ -239,7 +321,10 @@ svg{background:#fff;border:1px solid #ddd;border-radius:6px}
 <h1>Simulation — code du robot sur piste virtuelle</h1><div class="cmd" id="cmd"></div><div id="res"></div>
 <div id="ctl"><button id="play">▶ Lecture</button><select id="vit"><option value="1">×1</option><option value="2" selected>×2</option><option value="4">×4</option></select>
 <input type="range" id="sl" min="0" value="0"><span id="tt"></span></div>
-<div id="wrap"><svg id="svg" width="760" height="760"></svg><div id="info"></div></div>
+<div id="wrap"><svg id="svg" width="760" height="760"></svg><div><div id="info"></div>
+<div style="margin-top:10px;font-size:13px">Bille dans la cuvette (vue de dessus, avant en haut)</div>
+<svg id="cuv" width="180" height="180"><circle cx="90" cy="90" r="80" fill="#f4f6f7" stroke="#7f8c8d" stroke-width="2"/>
+<circle cx="90" cy="90" r="40" fill="none" stroke="#ddd" stroke-dasharray="3 3"/><circle id="bil" r="8" fill="#e67e22"/></svg></div></div>
 <div class="leg" id="leg"></div>
 <script>
 const D=__DONNEES__;
@@ -249,6 +334,7 @@ const col=e=>C[e]||'#95a5a6';
 document.getElementById('cmd').textContent=D.titre;
 const R=D.resume;
 document.getElementById('res').innerHTML=(R.collision!==null?'<span class="ko">COLLISION à '+R.collision+' s</span>':
+ (R.chute_bille!==null?'<span class="ko">BILLE TOMBÉE à '+R.chute_bille+' s</span> — ':'Bille gardée (au plus '+Math.round(100*R.bille_bord_max)+' % du bord) — ')+
  (R.raison=='ARRIVEE'?'<span class="ok">Arrivée en '+R.temps_s+' s</span>':'<span class="ko">Fin : '+R.raison+' ('+R.temps_s+' s)</span>'))+
  ' — ligne perdue en suivi : '+R.ligne_perdue_s+' s — accélération max : '+R.acc_long_max_mm_s2+' mm/s² (avant/arrière), '+R.acc_lat_max_mm_s2+' mm/s² (latérale)';
 // cadrage
@@ -280,7 +366,9 @@ function draw(i){const p=D.pas[i];const [t,x,y,c]=p;const cs=Math.cos(c),sn=Math
  document.getElementById('tt').textContent=t.toFixed(2)+' s';
  document.getElementById('info').innerHTML='t = '+t.toFixed(2)+' s<br>état : <b style="color:'+col(p[4])+'">'+p[4]+'</b><br>ligne : '+p[5]+
   '<br>sondes : '+p[8]+'<br>commande : '+p[6]+' %<br>angle demandé : '+p[7]+'°<br>ultrason : '+(p[9]<0?'—':p[9]+' cm')+
-  '<br>cap : '+(c*180/Math.PI).toFixed(1)+'°';}
+  '<br>cap : '+(c*180/Math.PI).toFixed(1)+'°<br>bille : '+(p[12]>=1?'<b style="color:#c0392b">TOMBÉE</b>':Math.round(100*p[12])+' % du bord');
+ const k=80/D.bord_q;const b=document.getElementById('bil');b.setAttribute('cx',90+p[10]*k);b.setAttribute('cy',90-p[11]*k);
+ b.setAttribute('fill',p[12]>=1?'#c0392b':(p[12]>0.7?'#e67e22':'#27ae60'));}
 const sl=document.getElementById('sl');sl.max=D.pas.length-1;sl.oninput=()=>draw(+sl.value);
 let on=false,h=null;const dtp=D.pas.length>1?(D.pas[1][0]-D.pas[0][0]):0.06;
 document.getElementById('play').onclick=()=>{on=!on;document.getElementById('play').textContent=on?'❚❚ Pause':'▶ Lecture';
@@ -302,6 +390,7 @@ def main(argv=None):
     ap.add_argument("--erreur-vitesse", type=float, default=0.0)
     ap.add_argument("--t-max", type=float, default=60.0)
     ap.add_argument("--graine", type=int, default=1)
+    ap.add_argument("--position-bille", type=float, default=85.0)
     ap.add_argument("-h", "--help", action="store_true")
     sim, reste = ap.parse_known_args(argv)
     if sim.help or not reste:
@@ -309,13 +398,17 @@ def main(argv=None):
         return
     mode, options = reste[0], reste[1:]
     resume, pas, piste, robot = simuler(mode, options, sim.piste, sim.biais, sim.tau_servo, sim.erreur_vitesse,
-                                        sim.t_max, sim.graine)
+                                        sim.t_max, sim.graine, sim.position_bille)
     titre = "conduire.py %s %s   |   piste : %s" % (mode, " ".join(options), sim.piste)
     print(titre)
     print("Fin : %s à %.2f s" % (resume["raison"], resume["temps_s"]))
     print("Ligne perdue (suivi) : %.1f s ; états : %s" % (resume["ligne_perdue_s"], " -> ".join(resume["etats"])))
-    print("Accélération max : %d mm/s² avant/arrière, %d mm/s² latérale (la bille n'est pas simulée)"
+    print("Accélération max : %d mm/s² avant/arrière, %d mm/s² latérale"
           % (resume["acc_long_max_mm_s2"], resume["acc_lat_max_mm_s2"]))
+    if resume["chute_bille"] is not None:
+        print("BILLE TOMBÉE à %.2f s" % resume["chute_bille"])
+    else:
+        print("Bille gardée : elle est allée au plus à %d %% du bord de la cuvette" % round(100 * resume["bille_bord_max"]))
     if sim.html:
         html(sim.html, titre, resume, pas, piste, robot)
         print("Rejeu : %s (à ouvrir dans le navigateur)" % os.path.abspath(sim.html))

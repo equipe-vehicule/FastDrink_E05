@@ -323,8 +323,9 @@ def test_barre_d_arrivee_abordee_de_biais():
     HYPOTHÈSE, étalonnage non journalisé) : ligne centrée, 11100 un pas (écart -19,8 mm, au-delà de 19), puis 11111 un
     seul pas = ARRIVEE ; sans tolérance, la barre était ratée."""
     biais, barre = [0.70, 0.48, 0.62, -0.04, -0.23], [0.99, 0.94, 0.91, 0.93, 0.59]
+    seuil = ("--arrivee-ecart", "19")  # écart de -19,8 mm : décentré au seuil d'origine (25 mm depuis le 9 déc.)
     for options, n_biais, attendu in (((), 1, "ARRIVEE"), (("--arrivee-pas", "0"), 1, "SUIVI"), ((), 2, "SUIVI")):
-        c = controleur(*options)
+        c = controleur(*seuil, *options)
         pas(c, [0, 0, 1, 0, 0], CENTRE, 20)
         pas(c, [1, 1, 1, 0, 0], biais, n_biais)
         pas(c, [1, 1, 1, 1, 1], barre)

@@ -2415,3 +2415,10 @@ L'option `--surplus-ecart MM` (décalage en plus du minimum, sans élargir la bo
 | Commande 30 en essais roues levées et moteurs ; durées de 30 s et 120 s | `conduire.py`, `verifier_materiel.py` |
 
 La durée réelle de la boucle sur le Pi n'est pas mesurée : colonne `dt_s` du journal.
+
+**Essais du 9 déc., vers minuit (235855, 235933, 000029, 000118, 000155 ; B) : barre de fin ratée 3 fois sur 5.**
+
+- **Cause (rejeu).** Après le contournement court, la voiture suit la ligne décalée de 20 à 23 mm (sonde 00010) jusqu'à la barre. Le suivi ne compte la voiture « alignée » que sous 19 mm d'écart ; il faut 0,5 s alignée avant la barre. Ce temps est remis à 0, donc la barre (11111) est ignorée, la voiture dépasse le bout du ruban et se perd (000118 : cap −140°). 235933 et 000029 ont réussi de justesse (tolérance d'un pas décentré).
+- **Correction (robot seulement, option).** Seuil d'alignement réglable : `--arrivee-ecart` (défaut 25 mm, HYPOTHÈSE ; 19 = comportement d'avant). La simulation garde 19 (`suivi_ligne.py`, `ecart_aligne_arrivee_mm`).
+- **Rejeu des 502 journaux, 19 contre 25 mm.** À 25 mm, les 3 essais ratés s'arrêtent sur la barre (235855 à 17,1 s, 000118 à 17,8 s, 000155 à 18,5 s). Dans 15 anciens journaux, l'arrivée vient plus tôt ; dans tous les cas vérifiés (163941, 185611, 202128, 234240, 181720, 184951, 185048), la ligne est perdue (00000) de 1,5 à 8 s juste après : c'était la vraie barre, ratée à l'époque. Les 8 autres journaux qui changent n'ont pas été examinés un par un.
+- **À vérifier sur le robot.** 5 passages B avec la nouvelle valeur ; noter si une arrivée a lieu avant la barre.

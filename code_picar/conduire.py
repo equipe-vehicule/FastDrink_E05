@@ -379,6 +379,9 @@ def lire_arguments(argv=None):
                          % REGLAGES_ROBOT["fluide:marge_laterale_mm"])
     ap.add_argument("--arrivee-pas", type=int, default=None,
                     help="pas décentrés tolérés juste avant la barre d'arrivée (défaut : reglages_algorithmes.json, suivi:arrivee_pas_toleres ; 0 = comme avant)")
+    ap.add_argument("--arrivee-ecart", type=float, default=25.0, metavar="MM",
+                    help="écart à la ligne sous lequel la voiture est « centrée » pour reconnaître la barre d'arrivée "
+                         "(HYPOTHÈSE 25 ; 19 = avant le 9 déc.)")
     ap.add_argument("--sans-arrivee-quatre", action="store_true",
                     help="barre d'arrivée reconnue sur 5 sondes seulement (pas sur 11110 / 01111 ; avant le 7 déc.)")
     ap.add_argument("--servo-budget", type=float, default=None,
@@ -556,6 +559,7 @@ def controleur_robot(args):
         c.suivi.arrivee_pas_toleres = args.arrivee_pas
     if args.sans_arrivee_quatre:
         c.suivi.arrivee_quatre_sondes = False
+    c.suivi.ecart_aligne_arrivee_mm = args.arrivee_ecart
     if args.sans_verrou_arret:
         c.arret.verrou_apres_recul = False
     # Droite de référence du contournement : point aberrant récent écarté (essai du 8 déc., voir memoire_parcours.py).

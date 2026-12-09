@@ -260,3 +260,9 @@ def test_ligne_vue_loin_de_la_ligne_refusee():
     k._odo.x = 140.0
     assert k._ligne_plausible(0.0)
     assert controleur("--sans-fichier").fluide.reprise_ecart_max_mm == 80.0
+
+
+def test_seuil_alignement_arrivee_robot():
+    """Journaux du 9 déc. (235855, 000118, 000155) : barre d'arrivée ignorée, voiture décalée de 20 à 23 mm."""
+    assert controleur("--sans-fichier").suivi.ecart_aligne_arrivee_mm == 25.0
+    assert controleur("--sans-fichier", "--arrivee-ecart", "19").suivi.ecart_aligne_arrivee_mm == 19.0

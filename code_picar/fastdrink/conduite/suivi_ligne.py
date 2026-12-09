@@ -137,6 +137,11 @@ class SuiviLigne:
         ## que la règle des collègues (3 sondes et somme des noirceurs, branche portage-python-revues). Le suivi normal
         ## n'allume jamais plus de 3 sondes (voir cap_sur_quatre_sondes) ; HYPOTHÈSE à vérifier sur la piste réelle.
         self.arrivee_quatre_sondes = False
+        ## Robot seulement (9 déc., mis à 25 par conduire.py, 19 = comme la simulation) : écart (mm) sous lequel la ligne
+        ## est « bien centrée » pour reconnaître la barre d'arrivée. Journaux contournement_20261208_235855,
+        ## 20261209_000118 et 000155 : après le contournement, la voiture suit la ligne décalée de 20 à 23 mm (sonde
+        ## 00010) jusqu'à la barre, qui est ignorée ; la voiture la dépasse et se perd.
+        self.ecart_aligne_arrivee_mm = 19.0
         ## Robot seulement (3 déc., accord de Mehdi ; mis à 12 par conduire.py, 19 = valeur d'origine de la simulation) :
         ## écart (mm) à partir duquel une lecture compte « en virage » pour maintien_virage_s. Journal
         ## ligne_20261203_055358, 8,0 à 8,8 s : entrée de virage avec la ligne entre les sondes 2 et 3 (~15 mm), maintien
@@ -352,7 +357,7 @@ class SuiviLigne:
                        else self.vitesse_virage_mm_s)
             sortie = Vec2(sortie.x, gd.minf(sortie.y, plafond))
         self._derniere_sortie = sortie
-        if self.ligne == SuiviLigne.Ligne.VUE and gd.absf(self._erreur) <= 19.0:
+        if self.ligne == SuiviLigne.Ligne.VUE and gd.absf(self._erreur) <= self.ecart_aligne_arrivee_mm:
             self._t_aligne += dt
             self._t_aligne_avant = 0.0                # la tolérance ne vaut que juste après la remise à 0
         else:

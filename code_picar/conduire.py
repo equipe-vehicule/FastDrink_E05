@@ -61,7 +61,7 @@ COURT_RECUL_MM = 195.0
 COURT_2_PHASES_VITESSE_MM_S = 200.0
 COURT_2_PHASES_TRANSITION_S = 0.5
 COURT_2_PHASES_BRAQUAGE_DEG = 30.0
-COURT_2_PHASES_VITESSE_RECUL_MM_S = 150.0
+COURT_2_PHASES_VITESSE_RECUL_MM_S = 120.0   # 150 avant le 10 déc. 12 h 34 (bille tombée au recul, voir PAUSE_AVANT_RECUL_S)
 COURT_RECUL_MARGE_MM = 25.0   # 10 avant le 3 déc. au soir ; 25 = voiture arrêtée jusqu'à ~5° de biais (212138 : 3,7°)
 # Côté du contournement : toujours le même (demande de Mehdi après les essais du 3 déc. au soir : le journal
 # contournement_20261203_212053 est parti à gauche parce que la ligne s'était perdue juste avant l'arrêt et que le
@@ -280,9 +280,14 @@ VITESSE_REPRISE_MM_S = 150.0
 # (Controleur._surveiller_recul) : après 50 mm comptés, la boîte doit s'être éloignée de 20 mm ; sinon recul recommencé
 # avec un départ franc à 85 mm/s (25 %). Départ franc à chaque recul essayé : bille à 63-77 % du bord au simulateur
 # (53 % sans). Pause avant le contournement 0,6 s au lieu de 0,3 (bille stabilisée).    (--recul-doux pour revenir)
+# 10 déc. 12 h 34 (Hugo, journal contournement_20261210_173133, course entière en 73,5 s : bille tombée au recul de la
+# boîte 2). Freinage jusqu'à l'arrêt puis recul 0,3 s après : les deux poussent la bille vers l'avant (freiner en avant
+# puis accélérer en arrière) ; recul à 200 mm/s² jusqu'à 150 mm/s puis ~190 mm/s² pour s'arrêter. Maintenant : pause de
+# 0,8 s avant le recul (bille revenue au centre), recul à 120 mm/s² jusqu'à 120 mm/s, pause 0,6 s avant le contournement.
 RECUL_VERIF_MM = 50.0
 RECUL_VITESSE_DEPART_MM_S = 85.0
-RECUL_ACCELERATION_MM_S2 = 200.0
+RECUL_ACCELERATION_MM_S2 = 120.0
+PAUSE_AVANT_RECUL_S = 0.8
 PAUSE_AVANT_CONTOURNEMENT_S = 0.6
 SUIVI_DOUX_KD = 0.04                 # moitié de reglages_algorithmes.json (0,08) : la dérivée amplifiait le bruit
 # Vitesse selon le braquage (7 déc., Hugo ; voir SuiviLigne.vitesse_selon_braquage). Journaux ligne_20261203_220233
@@ -549,6 +554,7 @@ def regler_suivi_doux(c, args):
         c.recul_acceleration_mm_s2 = RECUL_ACCELERATION_MM_S2
         c.recul_verif_mm = RECUL_VERIF_MM
         c.epreuve.pause_avant_contournement_s = PAUSE_AVANT_CONTOURNEMENT_S
+        c.epreuve.pause_avant_recul_s = PAUSE_AVANT_RECUL_S
     c.plancher_reprise_mm_s = 0.0 if args.reprise_lente else (
         args.vitesse_reprise if args.vitesse_reprise > 0.0 else args.vitesse_contour)
     if not any(r.startswith("suivi:kd=") for r in args.reglage):

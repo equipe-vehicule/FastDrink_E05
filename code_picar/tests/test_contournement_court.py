@@ -255,7 +255,7 @@ def test_deux_phases_s_doux_ou_secours_apres_le_recul(cap0):
 
 
 def test_vitesse_recul():
-    assert controleur().recul.vitesse_recul_ligne_mm_s == 150.0
+    assert controleur().recul.vitesse_recul_ligne_mm_s == 120.0
     assert controleur("--vitesse-recul", "60").recul.vitesse_recul_ligne_mm_s == 60.0
     assert controleur("--reglage", "recul:vitesse_recul_ligne_mm_s=70").recul.vitesse_recul_ligne_mm_s == 70.0
 

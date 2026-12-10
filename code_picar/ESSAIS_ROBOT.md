@@ -1757,3 +1757,11 @@ s'être éloignée de 20 mm, sinon recul recommencé une fois avec départ franc
 contournement 0,6 s (0,3). Départ franc à chaque recul essayé : bille 63-77 % du bord au simulateur (53 % sans).
 Simulateur : 9/9, 69-73 s, 8 déc. 26 s, bille 54 % (48 avant) ; aucune fausse relance. Blocage non simulé (pas de
 frottement statique dans le modèle) : relance vérifiée par un test unitaire seulement.
+
+## Recul plus doux et pause avant le recul (10 déc. 12 h 34, Hugo) — `--recul-doux --vitesse-recul 150` pour revenir à 0,3 s
+
+Journal `contournement_20261210_173133` : course entière en 73,5 s (4 boîtes, arrivée), bille tombée au recul de la
+boîte 2. Reculs des boîtes 1 et 2 identiques : arrêt (123 -> 0 mm/s en 0,5 s), 0,3 s, recul à ~200 mm/s² jusqu'à
+150 mm/s puis ~190 mm/s² pour s'arrêter. Freiner en avant puis accélérer en arrière poussent tous deux la bille vers
+l'avant. Maintenant : pause avant le recul 0,8 s (0,3), recul à 120 mm/s² (200) jusqu'à 120 mm/s (150), pause avant le
+contournement 0,6 s ; relance si bloqué gardée. Simulateur : bille 46 % du bord (54), 73-76 s (69-73), 9/9.

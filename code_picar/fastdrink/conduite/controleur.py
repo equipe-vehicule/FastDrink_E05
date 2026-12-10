@@ -96,6 +96,8 @@ class Controleur:
     def __init__(self):
         # ----- Réglages propres au contrôleur
         self.contournement_fluide = False
+        self.deceleration_suivi_mm_s2 = 0.0  # robot seulement (conduire.py) : freinage en suivi sans obstacle ; 0 = commun
+        self._obstacle_devant = False
         self.elan_mm = 0.0                   # essai « F1 » (voir _elan) : 0 = désactivé
         self.elan_seuil_mm = 25.0
         self.elan_cote_seul = 0              # 0 = virages des deux côtés ; -1 = à gauche seulement ; 1 = à droite
@@ -265,6 +267,11 @@ class Controleur:
             angle = self.reprise.limiter_angle(angle, dt, self.braquage_max_suivi_deg_s)
         self.reprise.memoriser_angle(angle)
         acceleration = self.robot.deceleration_freinage_mm_s2
+        # Robot seulement (10 déc., Hugo : bille tombée au 2e virage, journal contournement_20261210_154621) : en
+        # suivi, sans obstacle devant, ralentissement à décélération constante plus douce (virage, ligne perdue).
+        if (self.deceleration_suivi_mm_s2 > 0.0 and self._etat == Etat.SUIVI and not self._obstacle_devant
+                and cible * self._v_mm_s >= 0.0):
+            acceleration = gd.minf(acceleration, self.deceleration_suivi_mm_s2)
         # Changement de sens (cible * _v_mm_s < 0) : décélération de freinage, choix volontaire
         if (self.robot.acceleration_montee_mm_s2 > 0.0 and gd.absf(cible) > gd.absf(self._v_mm_s)
                 and cible * self._v_mm_s >= 0.0):
@@ -384,6 +391,7 @@ class Controleur:
                       and self.suivi.temps_sans_ligne() >= self.hors_ligne_apres_s)
         portee = self.portee_hors_ligne_mm if hors_ligne else self._portee_utile_mm()
         d_chemin = d_mm if d_mm >= 0.0 and d_mm <= portee else -1.0
+        self._obstacle_devant = d_chemin >= 0.0
         if d_chemin >= 0.0:
             cible = self.arret.limiter(d_chemin, cible, self.epreuve.distance_arret_mm,
                                        self.odo.distance_glissement_mm())

@@ -248,7 +248,15 @@ SUIVI_DOUX_INTEGRALE_ZONE_MORTE = True
 # permanence à sa vitesse limite (3,6° par pas) et oscille de 56 à 125° (période ~2,4 s) : il arrive toujours en
 # retard. Les sauts de 80° en un pas du 3 déc. (fausses pertes de ligne) restent limités à 9° par pas, et les fausses
 # pertes sont traitées par le reste du suivi doux. HYPOTHÈSE à vérifier sur le robot ; --servo-suivi 60 pour l'ancien.
-SUIVI_DOUX_SERVO_DEG_S = 150.0
+SUIVI_DOUX_SERVO_DEG_S = 100.0
+# 10 déc. (Hugo : bille tombée au 2e virage, journal contournement_20261210_154621). À l'entrée de chaque virage, en
+# même temps : freinage ~330 mm/s² (228 -> 110 mm/s en 0,4 s), servo à 150°/s de droite à gauche en butée et ~85 mm/s²
+# sur le côté. En suivi sans obstacle devant : freinage à 100 mm/s² (= accélération de montée : vitesse qui monte et
+# descend à pente constante) ; servo limité à 100°/s (150 depuis le 7 déc.). Le freinage devant un obstacle reste à
+# 300 mm/s². Simulateur : accélération totale en suivi (hors approche d'obstacle) max 295 -> 177 mm/s² (latérale
+# 119 -> 150, la voiture entre plus vite dans les virages), 79-80 s au lieu de 81-83, 9/9. HYPOTHÈSE à vérifier sur la
+# bille. Revenir : --freinage-suivi 0 --servo-suivi 150
+FREINAGE_SUIVI_MM_S2 = 100.0
 SUIVI_DOUX_KD = 0.04                 # moitié de reglages_algorithmes.json (0,08) : la dérivée amplifiait le bruit
 # Vitesse selon le braquage (7 déc., Hugo ; voir SuiviLigne.vitesse_selon_braquage). Journaux ligne_20261203_220233
 # et 222055 (cdeaf46, ligne droite) : 50 % du suivi à la vitesse de virage, 11-12 freinages en 18 s (seuil du
@@ -332,6 +340,9 @@ def lire_arguments(argv=None):
     ap.add_argument("--suivi-ancien", action="store_true",
                     help="suivi d'avant le 3 déc. au soir (sans fausses pertes corrigées, filtre, zone morte ni "
                          "limite de vitesse du servo ; kd du JSON)")
+    ap.add_argument("--freinage-suivi", type=float, default=FREINAGE_SUIVI_MM_S2, metavar="MM_S2",
+                    help="décélération en suivi de ligne sans obstacle devant (défaut %.0f ; 0 = 300 comme avant le "
+                         "10 déc.)" % FREINAGE_SUIVI_MM_S2)
     ap.add_argument("--servo-suivi", type=float, default=SUIVI_DOUX_SERVO_DEG_S,
                     help="vitesse maximale du servo en suivi, °/s (défaut %(default)s ; 60 avant le 7 déc.)")
     ap.add_argument("--sans-gain-vitesse", action="store_true",
@@ -488,6 +499,7 @@ def regler_suivi_doux(c, args):
     if args.servo_suivi < 0.0:
         raise SystemExit("--servo-suivi doit être >= 0 (0 = sans limite)")
     c.braquage_max_suivi_deg_s = args.servo_suivi
+    c.deceleration_suivi_mm_s2 = args.freinage_suivi
     if not any(r.startswith("suivi:kd=") for r in args.reglage):
         c.suivi.kd = SUIVI_DOUX_KD
 

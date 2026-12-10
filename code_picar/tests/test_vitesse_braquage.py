@@ -128,5 +128,11 @@ def test_gain_reduit_a_grande_vitesse():
 
 
 def test_servo_plus_rapide_par_defaut_et_option():
-    assert controleur().braquage_max_suivi_deg_s == conduire.SUIVI_DOUX_SERVO_DEG_S == 150.0
+    assert controleur().braquage_max_suivi_deg_s == conduire.SUIVI_DOUX_SERVO_DEG_S == 100.0
     assert controleur("--servo-suivi", "60").braquage_max_suivi_deg_s == 60.0
+
+
+def test_freinage_doux_en_suivi_et_option():
+    """10 déc. : freinage à 100 mm/s² en suivi sans obstacle devant ; 0 = freinage commun (300)."""
+    assert controleur().deceleration_suivi_mm_s2 == conduire.FREINAGE_SUIVI_MM_S2 == 100.0
+    assert controleur("--freinage-suivi", "0").deceleration_suivi_mm_s2 == 0.0

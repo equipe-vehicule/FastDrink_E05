@@ -1711,3 +1711,11 @@ refusé (voiture de travers : 31 cm nécessaires à -8,6°) -> S à 40 (`Contour
 0,5 s ne trouve aucun S). Simulateur, graines 1 à 4 : évaluation boîte 2 à 30 cm 83 s, à 44 cm 80-81 s, 8 déc. 29 s,
 12/12, bille 55 % (81/79/28 s avant). Recul 195 mm avec braquage 45 : la voiture se perd (durée max 150 s). 230 mm/s
 et braquage 30 : 78-81 s mais ~156 mm/s² latéral, non essayé sur la bille (`--vitesse-contour 230`).
+
+## Freinage doux en suivi et servo à 100°/s (10 déc., Hugo) — `--freinage-suivi 0 --servo-suivi 150` pour revenir
+
+Journal `contournement_20261210_154621` : bille tombée au 2e virage. À l'entrée des deux virages : freinage ~330 mm/s²
+(228 -> 110 mm/s, ligne perdue), servo à ~150°/s de 98 (droite) à 45 (butée gauche), ~85 mm/s² latéral, en même
+temps. L'élan « F1 » n'était pas actif (pas de --elan). Changements : en SUIVI sans obstacle devant, décélération
+100 mm/s² (`Controleur.deceleration_suivi_mm_s2`, `--freinage-suivi`) ; servo du suivi 100°/s. Simulateur, graines
+1 à 3 : 9/9, 77-80 s (80-83 avant) ; accélération totale en suivi hors approche d'obstacle max 295 -> 177 mm/s².

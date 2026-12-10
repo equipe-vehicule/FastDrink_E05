@@ -1,30 +1,4 @@
-"""Contournement « court » depuis l'arrêt (robot seulement, 3 déc. ; demande de Mehdi après l'épreuve du 3 déc. :
-contournement trop lent et trop long, la place sera plus petite le jour J). Il remplace ContournementFluide dans le
-Controleur (même interface : choisir, demarrer, calculer, termine, e_reprise, fin_sans_ligne) ; la simulation Godot
-n'a pas de module équivalent et n'est pas changée.
-
-Principe : la manœuvre la plus petite possible. Le braquage du servo est joué selon la DISTANCE parcourue (odométrie),
-pas selon le temps : la forme de la trajectoire ne dépend pas de la vitesse ni des accélérations.
-
-    S de sortie : braquage vers le côté, palier, contre-braquage, palier, retour à 0  -> voiture décalée de `ecart`
-    droite de longueur b (la plus courte qui passe sans toucher la boîte, souvent 0)
-    S de retour : braquage vers la ligne, palier, contre-braquage, palier, retour à 0  -> voiture droite sur la ligne
-
-Les passages d'un angle à l'autre sont des rampes (transition_s) : le servo ne saute jamais, la bille est moins
-secouée. Le retour commence dès que la voiture ne peut plus toucher la boîte, souvent AVANT que l'arrière de la
-voiture ait dépassé la boîte (calcul du 3 déc. : essieu arrière ~67 mm avant la face arrière).
-
-Calcul fait une fois, voiture arrêtée (choisir) : forme des deux S (modèle bicyclette, servo idéal le long de la
-distance), puis plus courte droite b sans contact (contour de la voiture contre la boîte élargie de la tolérance de
-centrage et du jeu). Aucune droite ne passe : la boîte est trop près, choisir() rend False (le Controleur prend alors
-le contournement par phases) ; distance_min_mm() dit la distance qu'il faudrait, donc le recul à faire.
-
-HYPOTHÈSES (non mesurées) : rayon de braquage du modèle bicyclette (empattement 138 mm, braquage des roues de
-reglages_robot.json) ; odométrie sans encodeurs (commande -> vitesse) ; ligne droite sous la boîte (précision du
-professeur) ; voiture à peu près dans l'axe de la ligne au départ (le cap de départ n'est compté que pour le contact).
-Repère : celui de la manœuvre, y le long de la ligne, x vers la droite (x = 0 sur la ligne), essieu arrière en
-(x0, 0) au départ ; servo > 90 = braquage à droite.
-"""
+"""Contournement court depuis l'arrêt."""
 from . import constantes
 from . import godot as gd
 from .godot import Vec2
@@ -35,63 +9,41 @@ class ContournementCourt:
     DROITE_MAX_MM = 600.0        # au-delà, on renonce (boîte trop près)
 
     def __init__(self, robot, odo, epreuve):
-        # ----- Réglages (valeurs de conduire.py ; ici des valeurs de départ, même calcul que le 3 déc.)
-        self.braquage_sortie_deg = 45.0    # servo depuis 90 (45 = butée) : plus grand = manœuvre plus courte
+        # ----- Réglages (remplacés par conduire.py)
+        self.braquage_sortie_deg = 45.0    # servo depuis 90 (45 = butée)
         self.braquage_retour_deg = 45.0
-        self.transition_s = 0.3            # durée d'une rampe de braquage 0 -> butée (s) : plus grand = plus doux, plus long
-        self.jeu_mm = 10.0                 # espace voulu entre la voiture et la boîte (en plus de la tolérance de centrage)
+        self.transition_s = 0.3            # durée d'une rampe de braquage 0 -> butée (s)
+        self.jeu_mm = 10.0                 # espace voulu entre la voiture et la boîte
         self.vitesse_mm_s = 160.0          # vitesse pendant la manœuvre
-        self.reprise_avant_fin_mm = 60.0   # la ligne vue à moins de ça de la fin : le suivi reprend tout de suite
-        self.corriger_cap_depart = True    # S de sortie qui ramène le cap de départ à 0 (False = avant le 3 déc. au soir)
-        self.reprise_au_retour = True      # ligne vue pendant le S de retour : le suivi reprend (False = avant le 3 déc. au soir)
-        # Options du banc du 8 déc. (analyse/banc_contournement.py), défauts = comportement d'avant :
-        # forme_rampe "cosinus" : braquage (1 - cos)/2 entre deux angles, dérivée nulle aux deux bouts (courbure à
-        # dérivée continue, proche du minimum de secousse, Flash et Hogan 1985) au lieu de la rampe linéaire.
+        self.reprise_avant_fin_mm = 60.0   # ligne vue à moins de ça de la fin : le suivi reprend
+        self.corriger_cap_depart = True    # S de sortie qui ramène le cap de départ à 0
+        self.reprise_au_retour = True      # ligne vue pendant le S de retour : le suivi reprend
+        # forme_rampe "cosinus" : rampe de braquage douce au lieu de linéaire.
         self.forme_rampe = "lineaire"
-        # vitesse_droite_mm_s > vitesse_mm_s : vitesse selon le braquage (accélération latérale ~ v² x courbure) :
-        # vitesse_droite_mm_s servo droit, vitesse_mm_s au braquage le plus fort, braquage lu anticipation_mm plus loin.
+        # vitesse_droite_mm_s > vitesse_mm_s : vitesse variable selon le braquage.
         self.vitesse_droite_mm_s = 0.0
         self.anticipation_mm = 40.0
-        # Essais robot du 8 déc. au soir (journal 234240) : une tache au sol vue par une sonde à ~150 mm de la ligne a
-        # fait reprendre le suivi au mauvais endroit. reprise_ecart_max_mm > 0 : la ligne vue n'est acceptée que si
-        # le point vu est à moins de ça de la ligne d'origine (odométrie). 0 = toute ligne vue (comportement d'avant).
+        # reprise_ecart_max_mm > 0 : ignore une ligne vue trop loin de la ligne d'origine. 0 = toute ligne vue.
         self.reprise_ecart_max_mm = 0.0
-        # surplus_ecart_mm : décalage latéral en plus du minimum, SANS élargir la boîte. Au minimum, le flanc longe la
-        # zone interdite et le retour ne peut commencer qu'une fois la boîte dépassée ; un surplus le laisse tourner
-        # plus tôt. 0 = comportement d'avant.
+        # surplus_ecart_mm : décalage latéral en plus du minimum.
         self.surplus_ecart_mm = 0.0
         # depassement_retour_mm : le S de retour vise tant au-delà de la ligne (braque plus longtemps vers elle)
         self.depassement_retour_mm = 0.0
-        # marge_retour_mm >= 0 (essai robot du 9 déc., demande de Mehdi : retour trop tardif) : pendant le S de RETOUR
-        # seulement, le contact est vérifié contre la boîte réelle (largeur_a_contourner) élargie de cette marge, au
-        # lieu de la boîte élargie de la tolérance de centrage et du jeu. Le retour peut commencer avant que la voiture
-        # ait dépassé la boîte. < 0 = comportement d'avant (même marge partout).
+        # marge_retour_mm >= 0 : marge propre au S de retour. < 0 = même marge partout.
         self.marge_retour_mm = -1.0
-        # droite_min_mm (essai robot du 9 déc., demande de Mehdi : la marge de retour ne changeait rien à l'œil, car elle
-        # n'ajoute de droite que si le retour toucherait la boîte) : longueur droite minimale, parallèle à la ligne,
-        # entre la fin de la sortie et le début du retour, quoi que fasse la boîte. 0 = comportement d'avant.
+        # droite_min_mm : longueur droite minimale, parallèle à la ligne, entre la sortie et le retour. 0 = désactivé.
         self.droite_min_mm = 0.0
-        # servo_droit_deg (essai robot du 9 déc., demande de Mehdi : voiture pas parallèle à la ligne en longeant la
-        # boîte) : angle du servo pour aller tout droit, mesuré en suivi juste avant la boîte (Controleur,
-        # servo_droit_mesure). Tout le plan est joué autour de cet angle au lieu de 90, et l'odométrie de la manœuvre
-        # le prend comme droit. 90 = comportement d'avant.
+        # servo_droit_deg : angle du servo pour aller tout droit, mesuré en suivi juste avant la boîte.
         self.servo_droit_deg = 90.0
-        # gain_cap_droite / gain_cap_gauche (essais robot du 9 déc., demande de Mehdi : voiture pas parallèle à la boîte,
-        # elle part vers l'extérieur, et revient trop tard) : rotation réelle de la voiture / rotation du modèle, pour
-        # une même distance comptée par l'odométrie, quand les roues braquent à droite / à gauche (côté physique, pas
-        # celui du contournement). Le plan des S est calculé avec ces gains : le contre-braquage dure plus longtemps du
-        # côté qui tourne moins, la voiture finit la sortie parallèle à la ligne. Mesure du 9 déc. en butée, commande
-        # 23 (mesures/mesure_rayon_braquage.py, rayon_braquage_20261209_034831.csv) : droite 0,98, gauche 0,94.
-        # HYPOTHÈSE : même gain pour les braquages partiels (rampes). 1 et 1 = comportement d'avant. L'odométrie de la
-        # manœuvre (_ligne_plausible, _cote_de_la_ligne) garde le modèle sans gains (écart ~1,6 deg en fin de sortie).
+        # gain_cap_droite / gain_cap_gauche : rotation réelle / rotation du modèle, de chaque côté (1 = modèle).
         self.gain_cap_droite = 1.0
         self.gain_cap_gauche = 1.0
-        # ----- Interface commune avec ContournementFluide (lue par le Controleur)
+        # ----- Interface commune avec ContournementFluide
         self.cote = 1
         self.termine = False
         self.fin_sans_ligne = False
         self.e_reprise = 0.0
-        self.raison_refus = ""             # journal / message : pourquoi choisir() a refusé
+        self.raison_refus = ""             # pourquoi choisir() a refusé
         self._robot = robot
         self._odo = odo
         self._epreuve = epreuve
@@ -102,16 +54,16 @@ class ContournementCourt:
         self._s = 0.0                      # distance parcourue depuis le départ (mm)
         self._px = 0.0
         self._py = 0.0
-        self.droite_mm = 0.0               # journal : droite entre les deux S
-        self._longueur_avant_retour = 0.0  # longueur de la sortie et de la droite : au-delà, S de retour
-        self._avant_retour_calcule = 0.0   # même chose pour le dernier plan calculé (resume, distance_min_mm)
+        self.droite_mm = 0.0               # droite entre les deux S
+        self._longueur_avant_retour = 0.0  # au-delà : S de retour
+        self._avant_retour_calcule = 0.0   # idem pour le dernier plan calculé
 
     # =================================================================================================================
     # Interface
 
     @property
     def marge_obstacle_mm(self):
-        """Marge passée au contournement par phases (repli) : le même jeu."""
+        """Marge passée au contournement par phases (repli)."""
         return self.jeu_mm
 
     def ecart_mm(self):
@@ -119,9 +71,7 @@ class ContournementCourt:
         return self._demi_boite_mm() + self._robot.largeur_voiture_mm / 2.0
 
     def choisir(self, d_capteur_mm, cote_voulu, x0_mm=0.0, cap0=0.0):
-        """d_capteur_mm : distance lue par l'ultrason, voiture arrêtée ; cote_voulu : 1 = droite, -1 = gauche ;
-        x0_mm, cap0 : position et cap de l'essieu par rapport à la ligne. Prépare la manœuvre ; False si elle ne passe
-        pas (raison_refus dit pourquoi)."""
+        """d_capteur_mm : distance lue par l'ultrason, voiture arrêtée ; cote_voulu : 1 = droite, -1 = gauche ; x0_mm, cap0 : position et cap de l'essieu par rapport à la ligne."""
         self.cote = cote_voulu
         self._x0 = self.cote * x0_mm
         self._cap0 = self.cote * cap0
@@ -147,13 +97,11 @@ class ContournementCourt:
         self._odo.servo_droit = self.servo_droit_deg
 
     def calculer(self, somme, n):
-        """Retourne Vec2(angle servo, vitesse cible). Regarder `termine` ensuite."""
+        """Retourne Vec2(angle servo, vitesse cible)."""
         self._s += gd.sqrt((self._odo.x - self._px) ** 2 + (self._odo.y - self._py) ** 2)
         self._px = self._odo.x
         self._py = self._odo.y
-        # Ligne vue pendant le S de retour : le suivi reprend tout de suite (3 déc. au soir : les sondes, 217 mm devant
-        # l'essieu, voient la ligne quand l'essieu en est encore à 80-145 mm ; finir le S faisait passer l'avant de
-        # l'autre côté, 2 fins en RETROUVER sur 4, journaux 212053 et 212340).
+        # Ligne vue pendant le S de retour : le suivi reprend tout de suite.
         au_retour = self.reprise_au_retour and self._s > self._longueur_avant_retour
         if n > 0 and not self._ligne_plausible(somme / n):
             n = 0
@@ -163,7 +111,7 @@ class ContournementCourt:
             self.e_reprise = somme / n if n > 0 else self._cote_de_la_ligne() * constantes.ERREUR_MAX_MM
             self._odo.servo_droit = 90.0
             return Vec2(self.servo_droit_deg, self._vitesse_a(self._s))
-        angle = gd.clampf(self.servo_droit_deg + self.cote * self.braquage_a(self._s), 45.0, 135.0)   # butées d'avant
+        angle = gd.clampf(self.servo_droit_deg + self.cote * self.braquage_a(self._s), 45.0, 135.0)
         return Vec2(angle, self._vitesse_a(self._s))
 
     def en_croisement(self):
@@ -226,7 +174,7 @@ class ContournementCourt:
         av = self._robot.avant_voiture_mm()
         dl = self._robot.largeur_voiture_mm / 2.0
         largeur = max(x + dl * gd.cos(c) + fy * gd.sin(c) for x, y, c, s in points
-                      for fy in (av, -self._robot.arriere_voiture_mm))   # coin le plus loin de la ligne
+                      for fy in (av, -self._robot.arriere_voiture_mm))
         return ("Contournement court : décalage %.0f mm (dont surplus %.0f), braquage sortie %.0f / retour %.0f, transition %.2f s, "
                 "jeu %.0f mm ; trajet %.0f mm (%.1f s à %.0f mm/s), %.0f mm sur le côté de la ligne ; voiture droite "
                 "sur la ligne %.0f mm après l'arrière de la boîte (nez)"
@@ -253,8 +201,7 @@ class ContournementCourt:
         return self.gain_cap_droite == 1.0 and self.gain_cap_gauche == 1.0
 
     def _courbure(self, braquage_deg):
-        """Courbure (1/mm, > 0 = vers le côté du contournement) au braquage braquage_deg (côté du contournement),
-        corrigée du gain de cap du côté physique où braquent les roues (self.cote : 1 = droite)."""
+        """Courbure (1/mm, > 0 = vers le côté du contournement) au braquage braquage_deg."""
         delta = gd.deg_to_rad(self._robot.servo_vers_roues_deg(braquage_deg))
         k = gd.tan(delta) / self._robot.empattement_mm
         if braquage_deg * self.cote > 0.0:
@@ -264,13 +211,7 @@ class ContournementCourt:
         return k
 
     def _s_forme(self, braquage_deg, lateral_mm, cap0=0.0):
-        """S qui décale de lateral_mm (> 0 = côté du contournement) en partant du cap cap0 et finit au cap 0 (dans
-        l'axe de la ligne) : segments [(longueur, braquage début, braquage fin)].
-        cap0 = 0 : S symétrique, palier ajusté ; si le S sans palier décale déjà trop, braquage réduit (calcul du 3 déc.).
-        cap0 != 0 (3 déc. au soir, journal 212138 : voiture arrêtée tournée vers la boîte, S refusé à tort) : les deux
-        paliers diffèrent pour corriger le cap (le cap varie linéairement avec la longueur d'un palier), puis le 1er
-        palier est ajusté pour le décalage ; si le plus petit S décale déjà trop, on le garde (plus de place).
-        Gains de cap différents de 1 : _s_forme_gains (droite et gauche ne tournent plus pareil)."""
+        """S qui décale de lateral_mm (> 0 = côté du contournement) en partant du cap cap0 et finit au cap 0."""
         if not self._gains_neutres():
             return self._s_forme_gains(braquage_deg, lateral_mm, cap0 if self.corriger_cap_depart else 0.0)
         if cap0 == 0.0 or not self.corriger_cap_depart:
@@ -308,8 +249,7 @@ class ContournementCourt:
         return [(l, signe * a0, signe * a1) for l, a0, a1 in forme(p1) if l > 0.0]
 
     def _s_forme_symetrique(self, braquage_deg, lateral_mm):
-        """S qui décale de lateral_mm (> 0 = côté du contournement) et finit au cap de départ : segments
-        [(longueur, braquage début, braquage fin)]. Palier ajusté ; si le S sans palier décale déjà trop, braquage réduit."""
+        """S qui décale de lateral_mm (> 0 = côté du contournement) et finit au cap de départ : segments [(longueur, braquage début, braquage fin)]."""
         signe = 1.0 if lateral_mm >= 0.0 else -1.0
         h = gd.absf(lateral_mm)
         if h < 1.0:
@@ -344,11 +284,7 @@ class ContournementCourt:
         return [(l, signe * a0, signe * a1) for l, a0, a1 in segments if l > 0.0]
 
     def _s_forme_gains(self, braquage_deg, lateral_mm, cap0):
-        """S avec gains de cap (droite et gauche tournent différemment), calculé directement dans le repère du
-        contournement : décale de lateral_mm en partant du cap cap0 et finit au cap 0. Les deux paliers sont choisis
-        pour finir au cap 0 (le cap varie linéairement avec la longueur d'un palier), le 1er ajusté pour le décalage.
-        Si le S le plus court décale déjà trop : cap0 = 0, braquage réduit (comme _s_forme_symetrique) ; cap0 != 0,
-        on le garde (comme _s_forme)."""
+        """Comme _s_forme, quand les gains de cap droite et gauche diffèrent."""
         signe = 1.0 if lateral_mm >= 0.0 else -1.0
         h = gd.absf(lateral_mm)
         if h < 1.0 and cap0 == 0.0:
@@ -460,8 +396,7 @@ class ContournementCourt:
         return poses
 
     def _premier_contact(self, plan, x0, cap0, y_face, demi_mm=None):
-        """Distance s du premier contact entre la voiture et la boîte élargie (demi-largeur demi_mm, par défaut celle
-        du jeu et de la tolérance), ou -1 si aucun."""
+        """Distance s du premier contact entre la voiture et la boîte élargie (demi-largeur demi_mm, par défaut celle du jeu et de la tolérance), ou -1 si aucun."""
         demi = (self._demi_boite_mm() if demi_mm is None else demi_mm) - 0.5
         y_arriere_boite = y_face + self._epreuve.profondeur_a_contourner_mm()
         av = self._robot.avant_voiture_mm()
@@ -487,10 +422,7 @@ class ContournementCourt:
         return -1.0
 
     def _ligne_plausible(self, e_mm):
-        """Faux si la ligne vue (e_mm à droite du centre des sondes) est à plus de reprise_ecart_max_mm de la ligne
-        d'origine (x = 0) du côté du contournement. De l'autre côté, on accepte : l'odométrie surestime le cap pendant
-        le S (servo en retard ; journal 231306 : 41 deg selon l'odométrie au retour), ce qui place une vraie ligne à tort
-        jusqu'à ~100 mm de ce côté-là."""
+        """Faux si la ligne vue (e_mm à droite du centre des sondes) est à plus de reprise_ecart_max_mm de la ligne d'origine (x = 0) du côté du contournement."""
         if self.reprise_ecart_max_mm <= 0.0:
             return True
         c = self._odo.cap

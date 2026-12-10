@@ -1,5 +1,4 @@
 ## Decor fixe : ciel, soleil, sol 8 x 8 m (dessus a y = 0) et paysage autour (herbe, foret, brume).
-## Le paysage est purement visuel : seule la collision du sol (couche SOL) compte pour la simulation.
 class_name Monde
 extends Node3D
 
@@ -41,11 +40,11 @@ func _creer_soleil() -> void:
 	soleil.light_color = Color(1.0, 0.96, 0.88)
 	soleil.light_energy = 1.2
 	soleil.shadow_enabled = true
-	soleil.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL   # une seule passe d'ombres au lieu de quatre
+	soleil.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
 	soleil.directional_shadow_max_distance = 6.0
 	add_child(soleil)
 
-# Sol sur sa propre couche (ni ruban ni obstacle). Sa collision ne change pas ; on le voit en herbe (_creer_paysage).
+# Sol sur sa propre couche (ni ruban ni obstacle).
 func _creer_sol() -> void:
 	var sol := StaticBody3D.new(); sol.name = "Sol"
 	sol.collision_layer = Couches.SOL; sol.collision_mask = 0
@@ -53,7 +52,7 @@ func _creer_sol() -> void:
 	cs.shape = bx; cs.position.y = -0.01; sol.add_child(cs)
 	add_child(sol)
 
-## Grande prairie (juste sous le ruban et la route) et foret tout autour de la zone de jeu.
+## Prairie et foret autour de la zone de jeu.
 func _creer_paysage() -> void:
 	var herbe := MeshInstance3D.new(); herbe.name = "Herbe"
 	var plan := PlaneMesh.new(); plan.size = Vector2(TAILLE_PAYSAGE, TAILLE_PAYSAGE)

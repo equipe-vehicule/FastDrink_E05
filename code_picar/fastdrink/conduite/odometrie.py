@@ -1,18 +1,10 @@
-"""Position estimée de l'essieu arrière (portage de simulation/odometrie.gd, modèle « bicyclette »).
-
-Repère : origine = essieu arrière au début de la manœuvre, x = vers la droite, y = vers l'avant ; cap en rad, > 0 vers
-la droite. Le servo ne braque pas instantanément : on suit l'angle qu'il a réellement atteint (servo_estime), en le
-faisant tourner vers la commande à ReglagesRobot.vitesse_servo_deg_s.
-
-Exemple de style pour le portage : mêmes noms qu'en GDScript, scalaires en float (double, comme GDScript), Vec2
-(float32) partout où le .gd construit un Vector2.
-"""
+"""Position estimée de l'essieu arrière, modèle « bicyclette »."""
 from . import godot as gd
 from .godot import Vec2
 
 
 class Odometrie:
-    VITESSE_ARRET_MM_S = 1.0              # sous cette vitesse estimée, la voiture est considérée à l'arrêt (choix)
+    VITESSE_ARRET_MM_S = 1.0              # sous cette vitesse, la voiture est à l'arrêt
 
     def __init__(self, robot):
         self.x = 0.0                      # mm
@@ -20,8 +12,7 @@ class Odometrie:
         self.cap = 0.0                    # rad, > 0 = vers la droite
         self.parcours = 0.0               # distance parcourue en marche arrière (mm)
         self.servo_estime = 90.0          # angle réellement atteint par le servo (deg)
-        # Angle du servo qui fait aller la voiture tout droit, utilisé par integrer() (repère de manœuvre) seulement.
-        # 90 = comportement d'avant. Réglé par ContournementCourt pendant sa manœuvre (option --servo-droit-mesure).
+        # Angle du servo qui fait aller la voiture tout droit.
         self.servo_droit = 90.0
         # Position globale : suivie en permanence depuis le départ, jamais remise à zéro
         self.x_global = 0.0
@@ -56,7 +47,7 @@ class Odometrie:
         self.y_global += v_mm_s * gd.cos(self.cap_global) * dt
 
     def point_devant_global(self, distance_mm):
-        """Point situé à distance_mm devant l'essieu arrière, dans le repère global (Vec2 : float32 comme Godot)."""
+        """Point à distance_mm devant l'essieu arrière, dans le repère global."""
         return Vec2(self.x_global + distance_mm * gd.sin(self.cap_global),
                     self.y_global + distance_mm * gd.cos(self.cap_global))
 
@@ -65,11 +56,10 @@ class Odometrie:
         self.cap += v_mm_s / self._robot.empattement_mm * gd.tan(delta) * dt
         self.x += v_mm_s * gd.sin(self.cap) * dt
         self.y += v_mm_s * gd.cos(self.cap) * dt
-        self.parcours -= v_mm_s * dt          # > 0 en marche arrière
+        self.parcours -= v_mm_s * dt
 
     def estimer_vitesse(self, v_commande_mm_s, dt):
-        """Vitesse que le moteur a réellement atteinte (mm/s) : premier ordre de constante
-        ReglagesRobot.constante_temps_moteur_s. À appeler une fois par pas."""
+        """Vitesse que le moteur a réellement atteinte (mm/s) : premier ordre de constante ReglagesRobot.constante_temps_moteur_s."""
         dt = self._temps_en_marche(v_commande_mm_s, dt)
         if dt <= 0.0:
             return self.v_estimee
@@ -81,8 +71,7 @@ class Odometrie:
         return self.v_estimee
 
     def _temps_en_marche(self, v_commande_mm_s, dt):
-        """Part du pas dt (s) où le moteur répond : 0 tant que la voiture, partie à reculons depuis l'arrêt, ne bouge
-        pas encore (ReglagesRobot.retard_depart_arriere_s ; 0 = pas de retard, comme la simulation)."""
+        """Part du pas dt où le moteur répond (retard au départ à reculons)."""
         retard = self._robot.retard_depart_arriere_s
         if retard <= 0.0 or v_commande_mm_s >= 0.0:
             self._attente_depart_s = -1.0

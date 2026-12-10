@@ -1,9 +1,4 @@
-"""Les 5 sondes de ligne : lecture I2C, étalonnage ligne/fond, conversion en 0/1.
-
-Protocole repris du code fourni (SunFounder_Line_Follower/Line_Follower.py) : adresse 0x11, bus 1,
-bloc de 10 octets, octet fort puis octet faible pour chaque sonde.
-Les valeurs rendues sont de GAUCHE à DROITE (config.SONDES_INVERSEES corrige un montage inversé).
-"""
+"""Les 5 sondes de ligne : lecture I2C, étalonnage ligne/fond, conversion en 0/1."""
 import datetime
 import json
 import os
@@ -11,9 +6,9 @@ import os
 from fastdrink import config
 
 ADRESSE = 0x11
-ESSAIS_LECTURE = 5          # comme le code fourni
-VALEUR_MAX = 1023           # HYPOTHÈSE : convertisseur 10 bits ; au-delà, lecture rejetée
-CONTRASTE_MIN = 30          # HYPOTHÈSE : écart minimal ligne/fond pour accepter l'étalonnage
+ESSAIS_LECTURE = 5          # essais de lecture I2C
+VALEUR_MAX = 1023           # convertisseur 10 bits
+CONTRASTE_MIN = 30          # écart minimal ligne/fond pour accepter l'étalonnage
 CHEMIN_ETALONNAGE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "etalonnage_sondes.json")
 
 
@@ -27,7 +22,7 @@ class Sondes:
         self.inversees = inversees
 
     def lire_analogiques(self):
-        """5 valeurs brutes, de gauche à droite. IOError après ESSAIS_LECTURE échecs."""
+        """5 valeurs brutes, de gauche à droite."""
         erreur = None
         for _ in range(ESSAIS_LECTURE):
             try:

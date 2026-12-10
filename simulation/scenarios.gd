@@ -1,42 +1,4 @@
-## Scenarios courts et rejouables : cas difficiles choisis a la main (le banc aleatoire ne les vise pas).
-## Donnees seulement. Lancement sans editeur :
-##   godot --headless --path . --fixed-fps 240 res://simulation/simulation.tscn -- --scenarios=tous --quitter
-##   (--scenarios=nom1,nom2 pour quelques cas ; --scenarios=robustesse pour le groupe hors verdict d'epreuve, voir plus bas). Resultats : journaux/scenarios_<date>.csv et une ligne par cas.
-##
-## Format d'un scenario :
-##   "nom", "but" (ce qu'il verifie et sa source) ;
-##   "rayon_mm" : rayon des virages (une case = 2 x rayon) ;
-##   "chemin" : une lettre par deplacement depuis la case de depart (cap de depart : vers le haut de la grille) :
-##       T tout droit, G gauche, D droite. Les 2 premieres cases doivent rester droites (la voiture y est posee) ;
-##   "obstacles" : liste de {"troncon": k, "face": ..., "taille_mm": [largeur, hauteur, profondeur]} :
-##       troncon = k-ieme troncon de ligne droite (0 = le premier, voir GenerateurPiste._troncons_droits) ;
-##       face (position de la face avant, depuis le debut du troncon) :
-##         "min" : au plus tot permis (place pour l'arret et le recul + marge_droite_avant, comme le generateur) ;
-##         "max" : au plus tard permis (droite_apres_min apres l'arriere, avant la fin du troncon) ;
-##         "apres_precedent" : espacement minimal derriere l'obstacle precedent du meme troncon ; avec "ecart_mm" (dans
-##             l'obstacle) : face a face de cette valeur depuis l'arriere du precedent (ex. 150, voir deux_obstacles_proches) ;
-##         un nombre : distance en mm ;
-##       "decalage_mm" (facultatif) : decalage lateral, > 0 = a droite ;
-##   "trace" (au lieu de chemin) : trace libre, GenerateurLibre : liste [["T", longueur_mm], ["G", angle_deg],
-##       ["D", angle_deg], ...] depuis le cap de depart ; virages de rayon rayon_mm et d'angle quelconque. Dans les
-##       obstacles, "troncon" compte alors les segments droits (le 0 est le premier, depart compris) ;
-##   "piste" (au lieu de chemin et obstacles) : index d'une piste Blender de Pistes.LISTE ;
-##   "groupe" (facultatif) : "robustesse" = cas d'obstacle pose autrement que debout et droit ; exclu de « tous » (verdict d'epreuve),
-##       lance par --scenarios=robustesse ;
-##   "groupe" = "hors_perimetre" : cas ecarte (geometriquement impossible), exclu de « tous » et de « robustesse », rejouable par son nom ;
-##   "fin_attendue" (facultatif, ARRIVEE par defaut) : resultat attendu en fin d'essai ;
-##   "reglages_essai" (facultatif) : reglages du controleur pour ce cas seulement (meme format que le noeud
-##       Simulation). Les cles "robot:" sont interdites ici (lues au lancement seulement) : les passer au lancement.
-##
-## Obstacle : 75 x 114 x 62 mm (mesures reelles, #20 ; avant : 100 x 150 x 50), VERTICAL, droit et centre (selon Mehdi, date non
-## precisee, ~19 nov. ; boites en carton).
-## Les cas « face_* » et « pire_cas_* » (6 poses : debout, tourne, sur le flanc, couche ; largeur x hauteur x profondeur) et
-## recul_court_flanc / recul_court_deux_obstacles (bloc de 114 de large) sont du groupe « robustesse » : hors verdict d epreuve
-## (la precision du 13 nov. sur les faces est remplacee).
-## Groupe « hors_perimetre » : deux_obstacles_proches / _ecart_150 / _ecart_200 (face a face de 150 et 200 mm), ECARTES le 20 nov. parce que
-## geometriquement impossibles (voiture de 280 mm ; arret a D_arret du 2e, recul et retour exigent >= 529 mm) ; selon Mehdi, le professeur
-## (date non precisee) : pas de distance de recul imposee, distance d arret libre, toujours largement la place entre obstacles enchaines.
-## Rejouables par leur nom.
+## Scenarios courts et rejouables : cas difficiles choisis a la main.
 extends RefCounted
 
 const OBSTACLE_DEBOUT := [75, 114, 62]
@@ -98,11 +60,11 @@ const LISTE := [
 	{"nom": "s_serre", "but": "Gauche puis droite colles, rayon 120 mm (guide : rayon ; enchainement non exclu)",
 	 "rayon_mm": 120, "chemin": "TTTTGDTTTT", "obstacles": []},
 	{"nom": "courbes_120", "but": "Piste Blender « Courbes de 120 mm » : bille a 0,94 le 12 nov. (#67)", "piste": 1,
-	 "fin_attendue": "ARRET"},   # pas de barre d arrivee : arret (ARRET, pas BLOQUE) en fin de ligne (SUIVI_SIMULATION.md, section 2)
+	 "fin_attendue": "ARRET"},   # pas de barre d'arrivee : arret (ARRET, pas BLOQUE) en fin de ligne
 	{"nom": "parcours_fourni", "but": "Parcours fourni par le cours : pertes de ligne dans les virages serres (#74)", "piste": 5},
 	{"nom": "demi_tour", "but": "Deux virages du meme cote colles : demi-tour de 240 mm de large (idem)",
 	 "rayon_mm": 120, "chemin": "TTTTDDTTTT", "obstacles": []},
-	# Recul court (#72) : D_arret 100 + D_recul 50 = 150 mm devant l'obstacle, le contournement fluide n'a pas la place
+	# Recul court : pas la place pour le contournement fluide
 	{"nom": "recul_court_debout", "but": "D_recul 50 : contournement par phases verifie (#72), obstacle debout",
 	 "rayon_mm": 120, "chemin": "TTTTTTTTTT", "reglages_essai": {"epreuve:distance_recul_mm": 50.0},
 	 "obstacles": [{"troncon": 0, "face": "min", "taille_mm": OBSTACLE_DEBOUT}]},
@@ -113,7 +75,7 @@ const LISTE := [
 	 "rayon_mm": 120, "chemin": "TTTTTTTTTTTTTT", "reglages_essai": {"epreuve:distance_recul_mm": 50.0},
 	 "obstacles": [{"troncon": 0, "face": "min", "taille_mm": [114, 75, 62]},
 			{"troncon": 0, "face": "apres_precedent", "taille_mm": [114, 75, 62]}]},
-	# Trace libre (GenerateurLibre) : virages d'angle quelconque, le guide n'impose que le rayon (#73)
+	# Trace libre : virages d'angle quelconque
 	{"nom": "virage_45", "but": "Virage de 45 deg au rayon minimal (guide : aucun angle impose, #73)",
 	 "rayon_mm": 120, "trace": [["T", 1200], ["D", 45], ["T", 1500]], "obstacles": []},
 	{"nom": "virage_135", "but": "Virage de 135 deg au rayon minimal (guide : aucun angle impose, #73)",
@@ -127,9 +89,9 @@ const LISTE := [
 	 "obstacles": [{"troncon": 1, "face": "min", "taille_mm": OBSTACLE_DEBOUT}]},
 ]
 
-## Scenarios demandes : "tous" (sans robustesse ni hors_perimetre), "robustesse" ou "nom1,nom2". Un nom inconnu est signale.
+## Scenarios demandes : "tous" (sans robustesse ni hors_perimetre), "robustesse" ou "nom1,nom2".
 static func choisir(demande: String) -> Array:
-	if demande == "tous":   # verdict d'epreuve : sans le groupe robustesse
+	if demande == "tous":
 		return LISTE.filter(func(s): return s.get("groupe", "") == "")
 	if demande == "robustesse":   # obstacles poses autrement que debout : hors verdict
 		return LISTE.filter(func(s): return s.get("groupe", "") == "robustesse")

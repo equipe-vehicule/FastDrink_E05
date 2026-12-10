@@ -1,18 +1,10 @@
 #!/usr/bin/env python3
 """Mesure du ralentissement : commande haute, puis commande basse, puis stop(), vitesse réelle lue à l'ultrason.
 
-But (série du 1er déc., 21:07) : au freinage, la commande descend (40 -> 19) mais la vitesse réelle reste haute,
-puis le robot s'arrête d'un coup à la commande 0. Deux hypothèses à départager :
-  1. à commande réduite, le moteur n'est pas freiné (roue libre) : la vitesse descend lentement après la bascule ;
-  2. la table commande -> vitesse (reglages_robot.json, #18) est fausse à basse commande : la vitesse descend vite,
-     mais vers une valeur bien plus haute que la table (51,6 mm/s à 20 %).
-Aucun filtre ni algorithme de conduite : seulement la distance corrigée (gain, biais) et des régressions linéaires.
-
-    python3 mesures/mesure_ralentissement.py                     # 3 essais, 40 puis 20
-    python3 mesures/mesure_ralentissement.py --haute 40 --basse 25 -n 3
+python3 mesures/mesure_ralentissement.py                     # 3 essais, 40 puis 20
+python3 mesures/mesure_ralentissement.py --haute 40 --basse 25 -n 3
 
 Obstacle droit devant, à ~900 mm. Arrêt de sécurité à 200 mm de l'avant du robot. Ctrl+C = arrêt immédiat.
-Fichier : ralentissement_<date>.csv (une ligne par mesure du capteur).
 """
 import argparse
 import time
@@ -41,8 +33,7 @@ def vitesse_regression(points):
 
 
 def un_essai(bw, capteur, haute, basse, t_haute=1.2, t_basse=1.5, t_arret=0.6, d_securite=200.0):
-    """Roule à `haute` pendant t_haute, à `basse` pendant t_basse, puis stop() et mesure encore t_arret.
-    Arrêt immédiat si l'avant du robot passe sous d_securite (mm). Renvoie le journal (une ligne par mesure)."""
+    """Roule à `haute` pendant t_haute, à `basse` pendant t_basse, puis stop() et mesure encore t_arret."""
     journal = []
     phases = [("haute", haute, t_haute), ("basse", basse, t_basse), ("arret", 0, t_arret)]
     t0 = time.perf_counter()
@@ -62,7 +53,7 @@ def un_essai(bw, capteur, haute, basse, t_haute=1.2, t_basse=1.5, t_arret=0.6, d
                 journal.append({"phase": phase, "t_s": time.perf_counter() - t0, "brut_mm": capteur.dernier_brut,
                                 "corrige_mm": z, "commande": commande})
                 if commande and 0.0 <= z - CAPTEUR_AVANT_MM < d_securite:
-                    break                       # trop près : on passe directement à l'arrêt
+                    break
             else:
                 i += 1
                 continue
@@ -78,8 +69,7 @@ def _points(journal, phase):
 
 
 def resume(journal):
-    """v_haute_mm_s, v_basse_mm_s (régime, fin de phase), t_ralenti_s (de la bascule jusqu'à la vitesse basse,
-    à SEUIL_RALENTI près ; None si jamais), glissement_mm (distance parcourue après stop())."""
+    """Analyse un essai : vitesses, temps de ralentissement, glissement."""
     def regime(pts):
         if not pts:
             return None
@@ -120,7 +110,7 @@ def main():
     if not (0 < args.basse < args.haute <= 100):
         p.error("il faut 0 < --basse < --haute <= 100")
 
-    modele = controleur_arret(100.0).robot          # table commande -> vitesse de reglages_robot.json
+    modele = controleur_arret(100.0).robot
     print(f"Table : {args.haute} % -> {modele.vitesse_mm_s(args.haute):.1f} mm/s ; "
           f"{args.basse} % -> {modele.vitesse_mm_s(args.basse):.1f} mm/s")
     reglages = reglages_ultrason()

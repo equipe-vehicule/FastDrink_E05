@@ -1,27 +1,18 @@
-"""Recherche de la ligne perdue depuis longtemps (virage raté après un contournement...) : au lieu de s'arrêter, la
-voiture va, toujours en avançant, devant le dernier point de ligne vu (dans le sens de marche), puis cherche en
-spirale jusqu'à croiser la ligne. (Journal Godot du 6 novembre, 19 h 17 : la voiture tournait en rond 8 s puis
-s'arrêtait seule.) Les transitions (ligne revue, obstacle, abandon) sont décidées par le Contrôleur.
-
-Portage de simulation/retrouver_ligne.gd (lot C).
-"""
+"""Recherche de la ligne perdue depuis longtemps : la voiture va devant le dernier point de ligne vu, puis cherche en spirale."""
 from . import godot as gd
 from .godot import Vec2
 
 
 class RetrouverLigne:
-    ## Réglages : les valeurs sont dans reglages_algorithmes.json (objet « retrouver »), lues au démarrage ; ici : type
-    ## et justification seulement.
     REGLAGES = {
-        # ligne perdue depuis ça en suivi. Pas moins : en virage serré, la voiture retrouve la ligne seule en
-        # tournant (à 4 s, elle bouclait)
+        # ligne perdue depuis ça en suivi.
         "apres_s": float,
         "max_s": float,                     # ensuite BLOQUE
-        "approche_max_s": float,            # ensuite, ou une fois la cible atteinte : recherche en spirale
-        "avance_cible_mm": float,           # la cible est devant le dernier point vu, dans le sens de marche : jamais en arrière
+        "approche_max_s": float,            # durée maximale avant la recherche en spirale
+        "avance_cible_mm": float,           # cible placée devant le dernier point de ligne vu
         "rayon_cible_mm": float,            # cible considérée comme atteinte
         "spirale_s": float,                 # plus grand = la spirale s'ouvre plus lentement
-        "vitesse_mm_s": float,              # (= ancienne commande 18 à 4 mm/s par commande)
+        "vitesse_mm_s": float,              # vitesse de recherche
         "gain": float,                      # degrés de roue par degré d'écart de direction
         "rayon_obstacle_recent_mm": float,  # si près de l'obstacle évité, on s'en écarte d'abord
     }
@@ -44,8 +35,7 @@ class RetrouverLigne:
         self._cote_spirale = 1
 
     def cible_ligne(self, memoire):
-        """Où chercher la ligne : devant le dernier point vu (ou devant l'obstacle qui vient d'être passé), dans le
-        sens de marche. Revenir au dernier point vu ramenait la voiture sur le chemin déjà parcouru."""
+        """Où chercher la ligne : devant le dernier point vu (ou devant l'obstacle qui vient d'être passé), dans le sens de marche."""
         base = memoire.ligne[-1]
         proches = [memoire.obstacle_hors_ligne]
         if memoire.obstacles:

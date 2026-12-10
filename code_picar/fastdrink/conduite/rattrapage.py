@@ -1,13 +1,4 @@
-"""Rattrapage d'un virage serré en marche arrière (méthode de line_follower.py, code de départ SunFounder).
-Portage de simulation/rattrapage.gd.
-Le rayon de braquage (138 mm à 45 deg) ne permet pas aux sondes, 217 mm devant l'essieu, de rester sur une courbe de
-120 à 170 mm : un point de la barre décrit au moins racine(138^2 + 217^2) = 257 mm. Quand la ligne est perdue en
-virage, la voiture s'arrête, braque du côté opposé, recule jusqu'à ce que la sonde centrale revoie la ligne, s'arrête
-de nouveau, puis reprend le suivi : chaque marche arrière la fait tourner vers la courbe (manœuvre en plusieurs fois).
-
-Ce module surveille aussi la ligne pendant le suivi pour distinguer un virage raté d'une fin de ligne : ligne perdue
-alors qu'elle était centrée et suivie sans interruption depuis un moment = fin de ligne -> arrêt (pas de rattrapage).
-"""
+"""Rattrapage d'un virage serré en marche arrière."""
 from . import constantes
 from . import godot as gd
 from .godot import Vec2
@@ -17,33 +8,22 @@ from .suivi_ligne import SuiviLigne
 class Rattrapage:
     Reaction = constantes.Reaction    # enum Reaction { AUCUNE, RATTRAPER, ARRETER, FIN_LIGNE }
 
-    ## Réglages : les valeurs sont dans reglages_algorithmes.json (objet « rattrapage »), lues au démarrage ; ici : type
-    ## et justification seulement.
     REGLAGES = {
         "actif": bool,
-        "apres_s": float,             # ligne perdue depuis ça (après l'avoir suivie) : on recule. Plus court, la voiture
-                                      # reculait dans les virages de 90 deg qu'elle retrouve seule en 0,35 s
+        "apres_s": float,             # ligne perdue depuis ça (après l'avoir suivie) : on recule
         "pause_s": float,             # arrêt avant et après la marche arrière (bille : pas d'aller-retour brusque)
         "vitesse_mm_s": float,        # (= ancienne commande 15 à 4 mm/s par commande) vitesse de recul, en valeur absolue
         "distance_max_mm": float,     # recul maximal par tentative
         "glissement_max_mm": float,   # roue libre maximale après l'ordre d'arrêt : plafonne la vitesse de recul
-        ## Tentatives sans retrouver la ligne durablement. Étape 10 (14 nov., #75, retenu par l'équipe) : avec
-        ## garder_cote = true et 4 tentatives (HYPOTHÈSE : plus petite valeur qui passe), la graine 47515 des pistes libres
-        ## passe (épingles de rayon 125 à 140 mm, sous le rayon minimal de la voiture, 138 mm) ; garder_cote seul ou 5
-        ## tentatives seules : BLOQUE. Change aussi le modèle idéal.
+        ## Tentatives sans retrouver la ligne durablement.
         "tentatives_max": int,
         "ligne_retrouvee_s": float,   # ligne suivie au moins ça : le compteur de tentatives repart à zéro
         "arret_si_introuvable": bool,  # après tentatives_max (ou fin de ligne) : arrêt de sécurité (BLOQUE)
-        "fin_ligne_ecart_mm": float,  # ligne perdue alors qu'elle était à moins de ça du centre...
+        "fin_ligne_ecart_mm": float,  # ligne perdue alors qu'elle était à moins de ça du centre
         "fin_ligne_vue_s": float,     # ... et suivie sans interruption au moins ça : fin de ligne
-        ## Étape 10 (#75) : tant que la ligne n'a pas été suivie durablement (ligne_retrouvee_s), les tentatives suivantes
-        ## reculent du même côté que la première (côté du virage). Pourquoi (graine 47515, journal du 14 nov.) : dans une
-        ## épingle plus serrée que la voiture, la 2e marche arrière finit la barre presque parallèle à la ligne (cap -98 deg
-        ## par rapport à elle) avec la ligne sous les sondes de gauche (11100) ; le PID braque à gauche, perd la ligne, et la
-        ## 3e tentative, prise de ce côté, ramenait la voiture au point de la 1re (boucle, puis BLOQUE). Comportement
-        ## d'avant : essai par --reglage=rattrapage:garder_cote=false --reglage=rattrapage:tentatives_max=3.
+        ## Les tentatives suivantes reculent du même côté, pour ne pas tourner en boucle.
         "garder_cote": bool,
-        "pause_a_l_arret": bool,      # AJOUT du 3 déc. (valeur : reglages_algorithmes.json depuis le 8 déc.)
+        "pause_a_l_arret": bool,
     }
 
     def __init__(self, odo, suivi):
@@ -70,18 +50,10 @@ class Rattrapage:
         self._fini = False                   # ligne revue : arrêt avant de repartir en avant
         self._t_fin = 0.0
         self._t_arret = 0.0
-        # Pause avant la marche arrière comptée une fois arrêté (ajout du 3 déc.) ; valeur dans reglages_algorithmes.json.
         self.pause_a_l_arret = False
-        # Robot seulement (conduire.py, 9 déc.) : roues droites (servo 90) pendant le freinage, braquées du côté opposé
-        # seulement une fois arrêté (essai 192539 : bille tombée, braquage 45 -> 135 à ~100 mm/s). False = comme avant.
+        # Robot seulement : roues droites pendant le freinage, braquées du côté opposé seulement une fois arrêté, pour la bille.
         self.braquer_a_l_arret = False
-        # Robot seulement (conduire.py, 7 déc.) : rattrapage déclenché aussi quand la voiture a tourné ça (deg, odométrie)
-        # sans revoir la ligne ; apres_s reste un filet de sécurité. 0 = temps seul, comme la simulation (rattrapage.gd).
-        # Pourquoi : la durée d'une perte en virage dépend de la vitesse (4,2 à 6,2 s à 60 mm/s, 2,7 à 3,7 s à 90), pas
-        # l'angle tourné (67 à 100 deg ; journaux ligne_20261207_214806 à 220906).
-        # Correction (7 déc., soir, journal ligne_20261207_232018) : comparer odo.cap_global, toujours intégré. odo.cap
-        # n'est intégré qu'en manœuvre (controleur._appliquer) : en suivi il restait fixe et la condition n'était jamais
-        # vraie (203° tournés sans ligne, aucun rattrapage).
+        # Robot seulement (0 = désactivé) : rattrapage aussi après cet angle tourné (deg) sans voir la ligne.
         self.apres_cap_deg = 0.0
         self._cap_vue = 0.0                  # cap global (rad, odométrie) au dernier pas où la ligne était vue
         # Surveillance de la ligne pendant le suivi
@@ -114,9 +86,7 @@ class Rattrapage:
         return self._ligne_suivie and self._suivi.ligne == SuiviLigne.Ligne.PERDUE
 
     def reaction(self):
-        """Que faire de la ligne perdue : rien (pas encore), rattraper en marche arrière, ou s'arrêter :
-        FIN_LIGNE (bout de ruban : arrêt normal,
-        HYPOTHÈSE) ou ARRETER (tentatives épuisées : échec)."""
+        """Que faire de la ligne perdue : attendre, rattraper, ou s'arrêter (fin de ligne ou échec)."""
         if not (self.actif and self.ligne_perdue() and (self._suivi.temps_sans_ligne() >= self.apres_s
                                                          or self._tourne_sans_ligne())):
             return Rattrapage.Reaction.AUCUNE
@@ -146,12 +116,9 @@ class Rattrapage:
         self.termine = False
 
     def calculer(self, sondes, somme, n, v_mm_s, t_etat, dt):
-        """v_mm_s : vitesse de consigne actuelle (mm/s) ; t_etat : temps depuis le début de la manœuvre.
-        Retourne Vec2(angle servo, vitesse cible). Regarder `termine` ensuite."""
+        """v_mm_s : vitesse de consigne actuelle (mm/s) ; t_etat : temps depuis le début de la manœuvre."""
         if not self._recule:
-            # 1) arrêt complet, roues braquées du côté opposé, pendant au moins pause_s. Robot (pause_a_l_arret) : pause
-            # comptée une fois arrêté, comme celle de fin ; sinon (simulation) depuis le début de la manœuvre, donc pendant
-            # le freinage, et la marche arrière part dès l'arrêt (essais ligne_20261203_011822 et 012042 : bille tombée)
+            # 1) arrêt complet, roues braquées du côté opposé, pendant au moins pause_s.
             self._t_arret += 0.0 if gd.absf(v_mm_s) >= 2.0 else dt
             pause = self._t_arret if self.pause_a_l_arret else t_etat
             if gd.absf(v_mm_s) < 2.0 and pause >= self.pause_s:
@@ -166,7 +133,7 @@ class Rattrapage:
             if self._t_fin >= self.pause_s:
                 self.termine = True
             return Vec2(90.0, 0.0)
-        # 2) marche arrière jusqu'à ce que la sonde centrale revoie la ligne (lf.wait_tile_center() du code de départ)
+        # 2) marche arrière jusqu'à ce que la sonde centrale revoie la ligne
         if n > 0:
             self._suivi.derniere_erreur = somme / n if somme != 0.0 else self._suivi.derniere_erreur
         if sondes[2] == 1 or self._odo.parcours >= self.distance_max_mm:

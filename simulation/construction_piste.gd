@@ -1,12 +1,4 @@
-## Transforme une piste generee (matrice + chemin) en noeuds 3D organises comme les pistes Blender :
-##   "Ruban" (MeshInstance3D + StaticBody3D), "Obstacle_n" (MeshInstance3D + StaticBody3D) et un repere "Depart".
-## Pistes._regler_couches les range ensuite sur les bonnes couches, comme pour un .glb.
-##
-## Dans chaque case, le ruban va du milieu du bord d'entree au milieu du bord de sortie :
-##   - meme direction  -> segment droit ;
-##   - virage          -> quart de cercle de rayon = demi-case (= rayon de la piste), centre sur le coin interieur.
-## Les obstacles sont poses sur une partie droite du ruban, a leur position le long de la ligne, et orientes dans le sens
-## de la marche.
+## Transforme une piste generee en noeuds 3D : "Ruban", "Obstacle_n" et "Depart".
 class_name ConstructionPiste
 
 const POINTS_PAR_ARC := 12
@@ -34,8 +26,7 @@ static func construire(g: GenerateurPiste) -> Node3D:
 	var c := _centre(g.chemin[0], origine, t)
 	return construire_depuis_ligne(ligne, obstacles, c, p.largeur_ruban, g.rayon, g.graine)
 
-## Piste a partir de l'axe du ruban (points (x, z) en m), des obstacles [centre: Vector2, taille: Vector3,
-## tangente: Vector2] et de la position de depart. Commun a la grille et au generateur libre.
+## Piste a partir de l'axe du ruban (m), des obstacles [centre, taille, tangente] et du depart.
 static func construire_depuis_ligne(ligne: PackedVector2Array, obstacles: Array, depart_pos: Vector2, largeur_ruban: float,
 		rayon: float, graine: int) -> Node3D:
 	var racine := Node3D.new()
@@ -49,10 +40,10 @@ static func construire_depuis_ligne(ligne: PackedVector2Array, obstacles: Array,
 		var tangente: Vector2 = obstacles[n][2]
 		racine.add_child(_obstacle(pos, taille, tangente, n))
 		description_obstacles.append([pos.x, pos.y, taille.x, taille.z, atan2(tangente.x, tangente.y)])
-	# Geometrie gardee pour le journal CSV (JournalCSV enregistre la piste a cote de l'essai)
+	# Geometrie gardee pour le journal CSV
 	racine.set_meta("ligne", ligne)
 	racine.set_meta("obstacles", description_obstacles)
-	racine.add_child(DecorPiste.construire(ligne, description_obstacles, rayon, graine))   # purement visuel
+	racine.add_child(DecorPiste.construire(ligne, description_obstacles, rayon, graine))
 	var depart := Node3D.new()
 	depart.name = "Depart"
 	depart.position = Vector3(depart_pos.x, 0, depart_pos.y)
@@ -63,8 +54,7 @@ static func construire_depuis_ligne(ligne: PackedVector2Array, obstacles: Array,
 static func _centre(case: Vector2i, origine: Vector2, t: float) -> Vector2:
 	return origine + (Vector2(case) + Vector2(0.5, 0.5)) * t
 
-## Milieu du ruban dans la case i (centre de la case en ligne droite, milieu de l'arc en virage)
-## et direction de la marche a cet endroit. Retourne [position (x, z), tangente unitaire].
+## Milieu du ruban dans la case i (centre de la case en ligne droite, milieu de l'arc en virage) et direction de la marche a cet endroit.
 static func _point_sur_ruban(g: GenerateurPiste, i: int, origine: Vector2, t: float) -> Array:
 	var h := t / 2.0
 	var c := _centre(g.chemin[i], origine, t)
@@ -99,8 +89,7 @@ static func _ligne_centrale(g: GenerateurPiste, origine: Vector2, t: float) -> P
 				points.append(coin + Vector2.from_angle(a0 + da * k / POINTS_PAR_ARC) * h)
 	return points
 
-## Barre d'arrivee : ruban noir en travers de la piste, juste avant le bout de la ligne. Plus large que la barre
-## de sondes (140 mm contre 76 mm) : les 5 sondes la voient en meme temps, ce qui arrete la voiture (SuiviLigne).
+## Barre d'arrivee : ruban noir en travers de la piste, juste avant le bout de la ligne.
 const LARGEUR_ARRIVEE := 0.14     # m, en travers de la piste
 const EPAISSEUR_ARRIVEE := 0.05   # m, dans le sens de la marche
 static func _barre_arrivee(ligne: PackedVector2Array) -> MeshInstance3D:
@@ -109,7 +98,7 @@ static func _barre_arrivee(ligne: PackedVector2Array) -> MeshInstance3D:
 	var centre := fin - tangente * (EPAISSEUR_ARRIVEE / 2.0 + 0.02)
 	var cote := Vector2(-tangente.y, tangente.x) * LARGEUR_ARRIVEE / 2.0
 	var barre := _ruban(PackedVector2Array([centre - cote, centre + cote]), EPAISSEUR_ARRIVEE)
-	barre.name = "RubanArrivee"            # commence par "Ruban" : vue par les sondes comme la ligne
+	barre.name = "RubanArrivee"            # le prefixe "Ruban" la rend visible par les sondes
 	return barre
 
 ## Bande plate de largeur constante le long des points, avec sa collision (vue par les sondes).
@@ -169,7 +158,7 @@ static func _obstacle(c: Vector2, taille: Vector3, tangente: Vector2, n: int) ->
 	mi.add_child(corps)
 	return mi
 
-## Caisse en bois (texture de bruit etiree dans le sens des planches). Le materiau ne change rien a la detection.
+## Caisse en bois.
 static func _materiau_caisse() -> StandardMaterial3D:
 	var mat := StandardMaterial3D.new()
 	mat.albedo_texture = DecorPiste.texture_bruit(Color(0.45, 0.28, 0.13), Color(0.72, 0.5, 0.27), 0.03, 3)

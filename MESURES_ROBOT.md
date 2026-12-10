@@ -117,6 +117,10 @@ reculons, table de marche arrière). Seul le contournement garde des valeurs pro
 | Vitesse du recul en suivant la ligne | 90 mm/s | 60 | `recul:vitesse_recul_ligne_mm_s` | à 60 mm/s, moteur qui force sans tourner (journaux 212213 et 212318 du 3 déc.) | HYPOTHÈSE |
 | Reprise douce : durée, vitesse, braquage | 3 s ; 60 mm/s ; 120°/s | 1 s ; 100 ; 60 | `reprise:*` | journaux du 2 et du 3 déc. (`conduire.py`) | HYPOTHÈSES |
 
+## Profil de course (10 déc., `reglages_course.json`, copie des valeurs du robot)
+
+Toutes sont des **hypothèses** ou des réglages d'essai, expliqués dans `code_picar/reglages_complet.json` (`_origine`). À noter : gains de cap 0,98 (droite) et 0,90 (gauche), mesure du 9 déc. sur la voiture réelle, que le modèle Godot ne reproduit pas ; obstacle supposé de 150 mm de haut et 80 mm de profondeur par le programme du robot, contre 114 et 62 mm mesurés (#20).
+
 ## Épreuve (à demander au professeur)
 
 Ce ne sont pas des valeurs du robot : elles restent dans les fichiers de la simulation.

@@ -1,9 +1,4 @@
-## Journal CSV d'un essai (un fichier horodate par activation).
-## En plus des mesures du vehicule, il enregistre ce que pense le controleur (etat, phase du contournement, cote,
-## position estimee par odometrie) et la position reelle dans la scene : de quoi comprendre un echec apres coup
-## avec outils/analyser_journal.py. Pour une piste aleatoire, la ligne et les obstacles sont enregistres a cote,
-## un fichier par piste chargee pendant le journal (piste_<date>.csv, puis piste_<date>_2.csv, ...) ; la colonne
-## "piste" indique laquelle est en cours.
+## Journal CSV d'un essai.
 class_name JournalCSV
 extends RefCounted
 
@@ -19,22 +14,21 @@ var _n_piste := 0
 func actif() -> bool:
 	return _fichier != null
 
-## piste : noeud de la piste en cours ; si elle a ete generee (metadonnees "ligne" et "obstacles"), on l'enregistre aussi.
 func basculer(piste: Node3D = null) -> void:
 	if _fichier:
 		_fichier.close(); _fichier = null; return
 	DirAccess.make_dir_recursive_absolute(DOSSIER)
-	# Sans ce fichier, Godot importe chaque CSV du projet comme fichier de traduction (.translation, .csv.import)
+	# Empeche Godot d'importer les CSV comme traductions
 	if not FileAccess.file_exists(DOSSIER + "/.gdignore"):
 		FileAccess.open(DOSSIER + "/.gdignore", FileAccess.WRITE).close()
-	# PID : deux essais lances dans la meme seconde n'ecrivent pas dans le meme fichier (comme le banc)
+	# numero de processus : evite deux fichiers identiques
 	_horodatage = "%s_%d" % [Time.get_datetime_string_from_system().replace(":", "-"), OS.get_process_id()]
 	_fichier = FileAccess.open("%s/essai_%s.csv" % [DOSSIER, _horodatage], FileAccess.WRITE)
 	_fichier.store_csv_line(PackedStringArray(ENTETE))
 	_n_piste = 0
 	nouvelle_piste(piste)
 
-## A appeler a chaque piste chargee (touches 1-7, G) : elle est enregistree si elle a ete generee.
+## A appeler a chaque piste chargee.
 func nouvelle_piste(piste: Node3D) -> void:
 	if _fichier == null: return
 	_n_piste += 1
@@ -42,7 +36,6 @@ func nouvelle_piste(piste: Node3D) -> void:
 		var suffixe := "" if _n_piste == 1 else "_%d" % _n_piste
 		_enregistrer_piste("%s/piste_%s%s.csv" % [DOSSIER, _horodatage, suffixe], piste)
 
-## bille_bord : position de la bille rapportee au bord de la cuvette (0 = centre, 1 = chute).
 func ecrire(temps: float, v: Vehicule, bille_tombee: bool, c: Controleur, bille_bord := 0.0) -> void:
 	if _fichier == null: return
 	var avant := -v.global_transform.basis.z

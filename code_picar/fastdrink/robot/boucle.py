@@ -1,14 +1,11 @@
-"""Boucle de conduite : lit les capteurs, appelle le contrôleur avec le dt réel, commande, journalise.
-
-Aucun accès direct au matériel : tout passe par le pilote, ce qui permet de tester la boucle sur PC.
-"""
+"""Boucle de conduite : lit les capteurs, appelle le contrôleur, commande, journalise."""
 import time
 
 from fastdrink.conduite.controleur import Controleur
 from fastdrink.conduite.reglages import ReglagesEpreuve, regler_controleur
 
 MODES = ("ligne", "arret", "recul", "recul-seul", "contournement", "complet")
-DT_MAX_S = 0.2               # HYPOTHÈSE (borne à mesurer, #64) : un tour bloqué n'est pas intégré tel quel
+DT_MAX_S = 0.2               # un tour bloqué n'est pas intégré tel quel
 
 ENTETES = ["t_s", "dt_s", "a0", "a1", "a2", "a3", "a4", "s0", "s1", "s2", "s3", "s4", "distance_cm",
            "mesure_nouvelle", "distance_filtree_mm", "etat", "ligne", "commande", "angle", "commande_envoyee",
@@ -20,12 +17,7 @@ FILTRES = ("final", "mediane_kalman", "mediane3")
 
 def creer_controleur(mode, d_arret=None, d_recul=None, essai=None, filtre=None, tau_s=None, table_arriere=None,
                      retard_depart_arriere_s=None):
-    """Contrôleur réglé pour le mode. d_arret et d_recul en mm (None = reglages_algorithmes.json).
-    filtre : filtre de l'ultrason (None = filtre_ultrason de reglages_robot.json) ; tau_s : retard du moteur (s) pour
-    l'odométrie (None = constante_temps_moteur_s de reglages_robot.json) ; table_arriere : [[commande, mm/s], ...] en
-    marche arrière (None = table_vitesse_arriere_mm_s de reglages_robot.json) ; retard_depart_arriere_s : temps avant
-    de bouger en partant à reculons (None = retard_depart_arriere_s de reglages_robot.json). Ces valeurs ne changent que ce contrôleur : le JSON, partagé avec la simulation, n'est pas
-    modifié."""
+    """Contrôleur réglé pour le mode (d_arret et d_recul en mm ; None = valeur des JSON)."""
     if mode not in MODES:
         raise ValueError("mode inconnu : %s" % mode)
     essai = dict(essai or {})
@@ -96,8 +88,7 @@ class Fin:
 
 def boucle(controleur, pilote, etalonnage, mode, ecrire=None, duree_s=120.0, apres_s=3.0,
            horloge=time.perf_counter, dormir=time.sleep, afficher=print):
-    """Conduit jusqu'à la fin du mode ou duree_s. Retourne la raison de la fin. Les moteurs sont arrêtés à la
-    sortie, même sur erreur ou Ctrl-C."""
+    """Conduit jusqu'à la fin du mode ou duree_s."""
     periode = 1.0 / controleur.robot.frequence_controle_hz
     if mode == "recul-seul":
         controleur.demarrer_recul(controleur.epreuve.distance_recul_mm)
@@ -119,7 +110,6 @@ def boucle(controleur, pilote, etalonnage, mode, ecrire=None, duree_s=120.0, apr
             dt_c = min(dt, DT_MAX_S)
             commande, angle = controleur.calculer(sondes, distance_cm, dt_c, nouvelle)
             raison = fin.verifier(commande, dt_c)
-            # Trajet fini : on n'envoie plus rien, l'arrêt de sécurité ci-dessous s'en charge.
             envoyee, angle_envoye = (0, pilote.angle_servo(angle)) if raison else pilote.commander(commande, angle)
             if ecrire is not None:
                 o = controleur.odo

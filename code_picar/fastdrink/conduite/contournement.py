@@ -1,54 +1,4 @@
-"""Contournement d'un obstacle en quittant la ligne-guide, en boucle fermée sur le cap (odométrie)
-et sur l'ultrason : la manœuvre s'adapte à la taille et au décalage de l'obstacle.
-(Portage de simulation/contournement.gd.)
-
-Phases :
-  ECART      : on prend le cap d'évitement jusqu'à ce que l'ultrason ne voie plus l'obstacle. À cet instant,
-               le bord de l'obstacle est forcément en deçà du rayon extrême du cône : on en déduit sa position
-               latérale et on s'écarte jusqu'à ce bord + demi-largeur de voiture + marge
-               (minimum : obstacle de ReglagesEpreuve centré sur la ligne, à la tolérance de centrage près).
-  LONGER     : cap parallèle à la ligne, à ce décalage, jusqu'à avoir dépassé l'obstacle le plus long prévu.
-               Si les sondes voient la ligne (près d'un virage, elle revient sous la voiture), le PID reprend la main.
-  RETOUR     : cap de retour vers la ligne, jusqu'à ce que les sondes la voient.
-  RECHERCHE  : la ligne n'était pas là où prévu (elle a tourné) : virage serré vers elle ; dès qu'elle est vue,
-               le PID reprend la main.
-  Pendant LONGER et RECHERCHE, la ligne retrouvée a pu tourner : CROISEMENT / ALIGNEMENT, qui supposent une
-  ligne parallèle au cap de départ, viseraient à côté. Le PID, lui, suit les sondes quelle que soit sa direction
-  (en simulation : +10 points de réussite près et dans les virages, aucun recul en ligne droite).
-  CROISEMENT : ligne vue ; tout droit jusqu'au point où le virage d'alignement finira dessus.
-               On vérifie d'abord que la ligne est bien parallèle au cap de départ : en avançant, le point où elle
-               coupe la barre de sondes glisse lentement du côté du contournement (ligne parallèle, vue sous ~30 deg)
-               ou vite de l'autre côté (ligne qui a tourné : virage opposé au contournement). Dans ce cas, ou si
-               elle quitte la barre en quelques cm, le PID reprend la main (+12 points près des virages en simulation).
-  ALIGNEMENT : virage qui finit sur la ligne, dans l'axe -> terminé.
-  ORBITE     : (remplace RECHERCHE) la ligne n'était pas là où prévu. L'obstacle est posé SUR la ligne : la ligne
-               part de l'obstacle et s'en éloigne, donc tout cercle centré sur l'obstacle la coupe, quel que soit
-               le sens du virage. La voiture tourne autour de l'obstacle (essieu à rayon_orbite_mm du centre) ;
-               dès que les sondes voient la ligne (hors de la ligne entrante, derrière l'obstacle) :
-  SORTIE_ORBITE : elle tourne vers l'extérieur jusqu'à pointer à l'opposé de l'obstacle, puis le PID suit la ligne
-               dans le bon sens (en s'éloignant de l'obstacle).
-  TRAVERS    : la ligne est coupée presque de face (au moins n_sondes_travers sondes : plus de ~60 deg avec le cap).
-               L'écart lu vaut ~0 : le PID partait tout droit et sortait de la ligne (journaux Godot : ligne revue
-               6 à 8 % du temps ensuite). Braquage maximal du côté qui s'éloigne de l'obstacle : les sondes passent
-               la ligne, puis y reviennent après ~70 deg de rotation, et le PID reprend.
-Un obstacle vu devant pendant LONGER ou RETOUR (obstacle suivant, ou décalé) relance ECART, à deux conditions :
-  - l'écho ne vient pas d'un obstacle déjà contourné (mémoire de sa zone : en le longeant, le cône de l'ultrason
-    attrape souvent son coin) ;
-  - il est confirmé par echos_confirmation pas consécutifs sur la mesure brute (un écho isolé ne suffit pas).
-(Journal Godot du 5 novembre : un seul écho à 23 cm sur le coin de l'obstacle longé relançait tout l'ECART.)
-En cas d'impossibilité (trop loin sur le côté, ligne introuvable), `echec` passe à True : le contrôleur s'arrête
-(BLOQUE) au lieu de partir au hasard.
-Le servo met du temps à braquer : les changements de phase sont anticipés (_retard_mm).
-Le Controleur choisit ce contournement quand le contournement fluide n'a pas la place (ContournementFluide.choisir :
-aucun rayon ne passe sans toucher l'obstacle), et pour éviter un obstacle quand la voiture n'est pas sur la ligne.
-VÉRIFICATION (13 nov., #72) : avant de partir, choisir_cap() rejoue la manœuvre prévue (ECART, LONGER, début du
-RETOUR) avec la même loi de commande et le modèle bicyclette, et vérifie que la voiture ne touche pas l'obstacle
-(GeometrieVoiture). Premier cap de caps_evitement_candidats_deg qui passe ; aucun : la manœuvre est refusée et le
-Controleur s'arrête (choix de Mehdi : arrêt sûr plutôt que contact, pas de recul supplémentaire).
-Avant : cap de 40 deg sans vérification ; avec arrêt + recul = 150 mm, le coin avant touchait un bloc de 150 de
-large (banc D_recul 50, graine 63353 : la loi de cap proportionnelle n'avait décalé la voiture que de 43 mm après
-142 mm d'avance).
-"""
+"""Contournement par phases : quitte la ligne et évite l'obstacle en boucle fermée sur le cap (odométrie) et l'ultrason."""
 from . import constantes
 from . import godot as gd
 from .constantes import Phase
@@ -59,8 +9,6 @@ from .godot import Vec2
 class Contournement:
     Phase = Phase
 
-    ## Réglages : les valeurs sont dans reglages_algorithmes.json (objet « contournement »), lues au démarrage ; ici :
-    ## type et justification seulement.
     REGLAGES = {
         "actif": bool,
         "cote_par_defaut": int,
@@ -106,51 +54,43 @@ class Contournement:
     }
 
     def __init__(self, robot, odo, epreuve):
-        self.actif = False                 # False = on s'arrête devant l'obstacle (test "Arrêt devant obstacle")
+        self.actif = False                 # False = on s'arrête devant l'obstacle
         self.cote_par_defaut = 0           # 1 = par la droite, -1 = par la gauche (en ligne droite)
         self.cote_interieur_virage = False  # en virage, passer par l'intérieur (la ligne revient vers la voiture)
         self.seuil_virage_deg = 0.0        # braquage moyen (servo, par rapport à 90) au-dessus duquel on est en virage
-        ## (= ancienne commande 25 à 4 mm/s par commande) Banc d'essai du 12 nov. : à la commande 40, la bille tombait
-        ## dans 4 pistes sur 6 (braquage par paliers) ; 25 = valeur d'origine
         self.vitesse_manoeuvre_mm_s = 0.0
         ## Hors de la ligne seulement (évitement) : distance d'arrêt avant d'éviter un obstacle.
-        ## Sur la ligne, la séquence arrêt / recul / contournement utilise ReglagesEpreuve.
         self.distance_manoeuvre_cm = 0.0
         self.distance_securite_mm = 0.0    # arrêt d'urgence si un obstacle apparaît tout près pendant la manœuvre
         self.braquage_manoeuvre = 0.0      # degrés de servo par rapport à 90 (max 45)
-        self.cap_evitement_deg = 0.0       # cap pris pour s'écarter de la ligne (évitement hors ligne, sans vérification)
+        self.cap_evitement_deg = 0.0       # cap pris pour s'écarter de la ligne (hors ligne)
         ## Sur la ligne : caps essayés par choisir_cap, du plus doux au plus serré (90 = perpendiculaire à la ligne).
         self.caps_evitement_candidats_deg = []
-        self.cap_retour_deg = 0.0          # cap pris pour revenir vers la ligne (45 plutôt que 30 : on reste moins loin de la ligne)
+        self.cap_retour_deg = 0.0          # cap pris pour revenir vers la ligne
         self.gain_cap = 0.0                # degrés de roue par degré d'erreur de cap
         self.gain_lateral = 0.0            # rad de cap par mm d'écart latéral (phase LONGER)
         self.correction_laterale_max_deg = 0.0
         # Détection pendant la manœuvre
         self.distance_vue_mm = 0.0         # en ECART, un écho plus proche que ça = l'obstacle est encore devant
         self.distance_obstacle_suivant_mm = 0.0  # en LONGER / RETOUR, un écho plus proche = nouvel obstacle à éviter
-        self.echos_confirmation = 0        # pas consécutifs (à 50 Hz) avec écho brut : au moins 2 mesures de l'ultrason (20 Hz)
+        self.echos_confirmation = 0        # pas consécutifs avec écho pour confirmer un obstacle
         self.tolerance_memoire_mm = 0.0    # marge autour de la zone d'un obstacle déjà contourné
-        self.marge_couloir_mm = 0.0        # en LONGER, une ligne vue plus loin que le couloir prévu + ça est ignorée...
+        self.marge_couloir_mm = 0.0        # en LONGER, une ligne vue plus loin que le couloir prévu + ça est ignorée
         self.largeur_passe_mm = 0.0        # ... sauf à hauteur de l'obstacle ou après, jusqu'à couloir + ça (ligne en travers)
         self.decalage_max_mm = 0.0         # au-delà, on abandonne (BLOQUE)
         self.depassement_max_mm = 0.0      # en RETOUR, on dépasse la position prévue de la ligne de ça avant de la chercher
-        self.recherche_max_deg = 0.0       # rotation maximale pendant la recherche de la ligne (si recherche_en_orbite = False)
+        self.recherche_max_deg = 0.0       # rotation maximale pendant la recherche de la ligne
         # Recherche en orbite autour de l'obstacle
         self.recherche_en_orbite = False
         self.rayon_orbite_mm = 0.0         # essieu arrière -> centre de l'obstacle
         self.gain_rayon_orbite = 0.0       # rad de cap par mm d'écart au rayon
         self.correction_orbite_max_deg = 0.0
-        self.arc_orbite_max_deg = 0.0      # tour presque complet ; ensuite une 2e orbite plus large, puis abandon (BLOQUE)
+        self.arc_orbite_max_deg = 0.0      # tour presque complet
         self.rayon_orbite_plus_mm = 0.0    # élargissement de la 2e orbite
-        ## Ligne entrante : points de la ligne vus par les sondes sur le dernier mètre avant l'arrêt (repère de la
-        ## manœuvre), fournis par le contrôleur (liste de Vec2). Pendant l'orbite, une ligne vue à moins de
-        ## distance_entrante_mm de ce chemin est celle par laquelle la voiture est arrivée : refusée, même en virage
-        ## (journal Godot : la voiture repartait vers le départ).
+        ## Ligne entrante : points de la ligne vus avant l'arrêt (repère de la manœuvre).
         self.chemin_entrant = []
         self.distance_entrante_mm = 0.0
-        ## SORTIE_ORBITE rend la main au PID dès que le cap est à moins de ça de la direction "opposée à l'obstacle" :
-        ## la ligne est déjà sous les sondes, il suffit que le bon sens soit le plus proche des deux (journal Godot :
-        ## à 35 deg, la voiture continuait de tourner plus d'une seconde avec la ligne sous les sondes).
+        ## Le PID reprend dès que le cap est à moins de ça de la direction opposée à l'obstacle.
         self.sortie_orbite_tolerance_deg = 0.0
         # Direction de la ligne retrouvée (CROISEMENT)
         self.distance_observation_mm = 0.0  # distance parcourue avant de juger la direction de la ligne
@@ -162,8 +102,7 @@ class Contournement:
         self.n_sondes_travers = 0
         self.rotation_travers_min_deg = 0.0  # avant, la ligne encore sous les sondes est celle que l'on vient de couper
         self.rotation_travers_max_deg = 0.0
-        # Dimensions (mm). Obstacle : ReglagesEpreuve, plus grande emprise possible (largeur + tolérance de centrage de
-        # chaque côté, profondeur) : le bloc peut être posé sur n'importe quelle face.
+        # Dimensions (mm).
         self.marge_laterale_mm = 0.0
         self.marge_longitudinale_mm = 0.0
 
@@ -171,13 +110,13 @@ class Contournement:
         self.cote = 1
         self.termine = False
         self.echec = False
-        self.hors_ligne = False            # évitement d'un obstacle qui n'est pas sur la ligne (demarrer_hors_ligne)
+        self.hors_ligne = False            # évitement d'un obstacle hors ligne
 
         self._robot = robot
         self._odo = odo
         self._epreuve = epreuve
         self._x_requis = 0.0               # décalage latéral visé (mm, positif du côté du contournement)
-        self._cap_ecart_deg = 40.0         # cap de la phase ECART en cours (choisir_cap, sinon cap_evitement_deg)
+        self._cap_ecart_deg = 40.0         # cap de la phase ECART en cours
         self._perdu = False                # l'ultrason a perdu l'obstacle pendant ECART
         self._d_vu = 0.0                   # dernière distance à laquelle l'obstacle a été vu (mm)
         self._e_reprise = gd.NAN           # écart lu par les sondes quand le PID reprend directement la main (mm)
@@ -211,8 +150,7 @@ class Contournement:
         return self._epreuve.profondeur_a_contourner_mm()
 
     def demarrer(self, d0_mm, braquage_moyen):
-        """d0_mm : distance de l'obstacle à l'arrêt. braquage_moyen : braquage moyen récent (servo - 90), pour le choix
-        du côté."""
+        """d0_mm : distance de l'obstacle à l'arrêt. braquage_moyen : braquage moyen récent (servo - 90), pour le choix du côté."""
         self._odo.reinitialiser()
         self.cote = self.cote_par_defaut
         if self.cote_interieur_virage and gd.absf(braquage_moyen) >= self.seuil_virage_deg:
@@ -230,11 +168,7 @@ class Contournement:
         self._cap_ecart_deg = self.cap_evitement_deg
 
     def choisir_cap(self, d0_mm, marge_mm):
-        """Sur la ligne, juste après demarrer() : premier cap de caps_evitement_candidats_deg dont la manœuvre prévue
-        passe sans toucher l'obstacle (centré sur la ligne, plus grande emprise, tolérance de centrage). False : aucun
-        ne passe.
-        marge_mm : marge de la vérification géométrique (le Controleur passe ContournementFluide.marge_obstacle_mm : une
-        seule valeur)."""
+        """Après demarrer() : retient le premier cap candidat dont la manœuvre simulée ne touche pas l'obstacle."""
         for cap_deg in self.caps_evitement_candidats_deg:
             if self._manoeuvre_libre(float(cap_deg), d0_mm, marge_mm):
                 self._cap_ecart_deg = cap_deg
@@ -242,16 +176,13 @@ class Contournement:
         return False
 
     def _manoeuvre_libre(self, cap_deg, d0_mm, marge_mm):
-        """Rejoue ECART, LONGER et le début du RETOUR avec les mêmes lois que _phase_ecart, _phase_longer et
-        _phase_retour (côté droit ; le gauche est symétrique). Hypothèses : vitesse de manœuvre dès le départ (prudent :
-        plus de chemin pendant que le servo braque), obstacle perdu par l'ultrason dès le début d'ECART, servo à sa
-        vitesse nominale."""
+        """Simule les phases ECART, LONGER et le début du RETOUR (côté droit ; le gauche est symétrique)."""
         demi = self._largeur_obstacle() / 2.0 + marge_mm
         face = d0_mm + self._robot.longueur_avant_mm
         obs_min = Vec2(-demi, face - marge_mm)
         obs_max = Vec2(demi, face + self._longueur_obstacle() + marge_mm)
         v = self.vitesse_manoeuvre_mm_s
-        dt = gd.div_reel(1.0, self._robot.frequence_controle_hz)   # pas de la prévision = période de la boucle du robot (doit être > 0)
+        dt = gd.div_reel(1.0, self._robot.frequence_controle_hz)   # pas de la prévision (s)
         p = Vec2.ZERO
         cap = 0.0
         servo = self._odo.servo_estime
@@ -291,9 +222,7 @@ class Contournement:
         return False
 
     def demarrer_hors_ligne(self, d0_mm, cote_voulu):
-        """La voiture n'est pas sur la ligne : on contourne l'obstacle du côté demandé (ECART, LONGER), puis on rend la
-        main. Toute ligne vue en LONGER (sauf la ligne déjà parcourue) est reprise ; aucune recherche de ligne derrière
-        l'obstacle, elle n'y passe pas forcément."""
+        """La voiture n'est pas sur la ligne : on contourne l'obstacle du côté demandé (ECART, LONGER), puis on rend la main."""
         self.demarrer(d0_mm, 0.0)
         self.cote = cote_voulu
         self.hors_ligne = True
@@ -302,8 +231,7 @@ class Contournement:
         return Phase(self.phase).name + (" (droite)" if self.cote > 0 else " (gauche)")
 
     def ecart_ligne_mm(self):
-        """Écart de la ligne à la fin de la manœuvre (mm, > 0 = à droite), pour le suivi si les sondes ne la voient
-        pas."""
+        """Écart de la ligne à la fin de la manœuvre (mm, > 0 = à droite), pour le suivi si les sondes ne la voient pas."""
         if not gd.is_nan(self._e_reprise):
             return self._e_reprise
         return gd.clampf(self._x_ligne - self._odo.x, -constantes.ERREUR_MAX_MM, constantes.ERREUR_MAX_MM)
@@ -314,19 +242,13 @@ class Contournement:
         self.termine = True
 
     def _ligne_dans_couloir(self, erreur_mm):
-        """En LONGER : vrai si la ligne vue n'est pas plus loin sur le côté que le couloir prévu. À l'entrée de LONGER,
-        la voiture est encore inclinée et ses sondes sont 300 à 500 mm sur le côté : une ligne vue là est le plus
-        souvent une autre partie de la piste (journal Godot du 5 novembre). La vraie ligne qui tourne vers la voiture
-        traverse le couloir (vers _x_requis)."""
+        """En LONGER : vrai si la ligne vue n'est pas plus loin sur le côté que le couloir prévu."""
         x_ligne = self.cote * (self._odo.x + self._robot.distance_sondes_mm * gd.sin(self._odo.cap)
                                + erreur_mm * gd.cos(self._odo.cap))
         return x_ligne <= self._x_requis + self.marge_couloir_mm
 
     def _ligne_en_travers(self, erreur_mm):
-        """En LONGER : vrai si la ligne vue hors du couloir est celle qui tourne en travers sous la voiture (obstacle
-        dans un virage) : à hauteur de l'obstacle ou après, à moins de largeur_passe_mm du côté, et pas sur la ligne
-        entrante. (Pistes du journal Godot du 6 novembre rejouées au banc : rejetée, la voiture revenait vers l'ancienne
-        ligne et se perdait ; +4 points d'obstacles franchis sur les 37 pistes.)"""
+        """En LONGER : vrai si la ligne vue hors du couloir tourne en travers sous la voiture."""
         q = Vec2(self._odo.x + self._robot.distance_sondes_mm * gd.sin(self._odo.cap) + erreur_mm * gd.cos(self._odo.cap),
                  self._odo.y + self._robot.distance_sondes_mm * gd.cos(self._odo.cap) - erreur_mm * gd.sin(self._odo.cap))
         return q.y >= self._centre.y - self._longueur_obstacle() / 2.0 \
@@ -347,14 +269,10 @@ class Contournement:
             self._obs_dernier = p
             return parcouru >= self.distance_observation_mm \
                 and gd.div_reel(self.cote * (self._e_vu - self._obs_e), parcouru) < self.pente_ligne_tournee
-        # Une ligne parallèle traverse toute la barre et la quitte du côté du contournement. Si elle la quitte de
-        # l'autre côté, elle tourne dans le sens où va la voiture (obstacle dans un virage) : l'alignement braquerait à
-        # l'envers (journal Godot du 6 novembre, 19 h 17 : la voiture perdait la ligne juste après l'avoir retrouvée).
+        # Une ligne parallèle traverse toute la barre et la quitte du côté du contournement.
         if parcouru < self.sortie_rapide_mm or self.cote * self._e_vu < 0.0:
             return True
         # Angle de la ligne (repère de la manœuvre) d'après son balayage de la barre : cap + c * atan(c * de/ds).
-        # Ligne parallèle au cap de départ : ~0. Sinon elle a tourné : l'alignement suppose une ligne parallèle et la
-        # voiture filerait tout droit sans jamais la rejoindre (journal Godot du 6 novembre, 19 h 49).
         balaye = self._obs_dernier.distance_to(self._obs_depart)
         if balaye >= self.distance_observation_mm:
             angle_ligne = self._odo.cap + self.cote * gd.atan(gd.div_reel(self.cote * (self._e_vu - self._obs_e), balaye))
@@ -364,8 +282,7 @@ class Contournement:
         return p.distance_to(self._obs_dernier) > self.croisement_max_mm
 
     def calculer(self, somme, n, v_mm_s, d_mm, d_brut_mm=-1.0, _dt=0.02):
-        """v_mm_s : vitesse actuelle ; d_mm : distance ultrason filtrée (-1 = rien) ; d_brut_mm : dernière mesure brute.
-        Retourne Vec2(angle servo, vitesse cible). Regarder `termine` et `echec` ensuite."""
+        """v_mm_s : vitesse actuelle ; d_mm : distance ultrason filtrée (-1 = rien) ; d_brut_mm : dernière mesure brute."""
         c = float(self.cote)
         x = c * self._odo.x               # décalage latéral, positif du côté du contournement
         obstacle_devant = False
@@ -474,7 +391,7 @@ class Contournement:
             self.phase = Phase.SORTIE_ORBITE
         elif n == 0 and self._arc > gd.deg_to_rad(self.arc_orbite_max_deg):
             if self._n_orbite == 0:
-                self._n_orbite = 1                   # on ne se décourage pas : 2e orbite, plus large
+                self._n_orbite = 1
                 self._rayon_orbite += self.rayon_orbite_plus_mm
                 self._arc = 0.0
             else:
@@ -520,12 +437,7 @@ class Contournement:
         return 90.0
 
     def _phase_alignement(self, c, somme, n, v_mm_s):
-        """Braquage constant : on finit dans l'axe, l'essieu arrière sur la ligne.
-        Ligne parallèle : elle revient sous la barre du côté du contournement (c * e > 0) et s'arrête près du centre.
-        Si elle traverse la barre jusqu'à l'autre côté, elle tourne à l'opposé du contournement : le PID reprend dès
-        maintenant, la ligne sous les sondes. (Banc D_recul 50, graine 79191, 14 nov. : obstacle 0,65 m avant un virage
-        à gauche ; la ligne passait de 00001 à 10000 puis était perdue, le suivi repartait à droite d'après
-        l'odométrie : 9 s en cercle, RETROUVER, ligne à contresens, DEMI_TOUR, bille tombée.)"""
+        """Braquage constant pour finir dans l'axe, l'essieu arrière sur la ligne."""
         if n > 0:
             e = somme / n
             self._e_alignement = e
@@ -541,12 +453,7 @@ class Contournement:
         return 90.0 + c * self.braquage_manoeuvre
 
     def _ecart_fin_alignement_sans_ligne(self, c):
-        """Fin d'ALIGNEMENT sans ligne sous les sondes : de quel côté la chercher (mm, > 0 = à droite).
-        L'estimation odométrique (_x_ligne - x) suppose une ligne droite ; si elle est plus petite que ERREUR_MAX_MM, la
-        ligne devrait être sous les sondes : elle a tourné et le signe de l'estimation n'est que du bruit (graine 63353,
-        D_recul 50 : 2,4 mm d'écart entre deux essais, l'un repartait du bon côté, l'autre non et la bille tombait). On
-        prend alors le dernier côté où elle a été vue : en ALIGNEMENT s'il y a lieu, sinon le côté du contournement, par
-        où elle a quitté la barre en CROISEMENT."""
+        """Fin d'ALIGNEMENT sans ligne : côté où la chercher (mm, > 0 = à droite)."""
         if not gd.is_nan(self._e_alignement) and self._e_alignement != 0.0:
             return gd.signf(self._e_alignement) * constantes.ERREUR_MAX_MM
         estime = self._x_ligne - self._odo.x
@@ -554,11 +461,9 @@ class Contournement:
             return gd.clampf(estime, -constantes.ERREUR_MAX_MM, constantes.ERREUR_MAX_MM)
         return c * constantes.ERREUR_MAX_MM
 
-    # ----- Outils
 
     def _detecter_ligne_de_face(self, somme, n):
-        """Passe en TRAVERS si la ligne de sortie est coupée de face. Côté du virage : celui qui s'éloigne de
-        l'obstacle."""
+        """Passe en TRAVERS si la ligne de sortie est coupée de face."""
         if self.hors_ligne or n < self.n_sondes_travers or self.phase not in (
                 Phase.LONGER, Phase.RETOUR, Phase.CROISEMENT, Phase.ALIGNEMENT, Phase.ORBITE, Phase.SORTIE_ORBITE):
             return
@@ -588,8 +493,7 @@ class Contournement:
         self._nouvel_obstacle(d_mm)
 
     def _nouvel_obstacle_devant(self, d_mm, d_brut_mm):
-        """Vrai si un NOUVEL obstacle est devant (LONGER, RETOUR) : écho proche, hors de la zone d'un obstacle déjà
-        contourné, et confirmé sur plusieurs pas de mesure brute."""
+        """Vrai si un nouvel obstacle est devant (écho proche, confirmé, pas déjà contourné)."""
         if not (d_mm >= 0.0 and d_mm < self.distance_obstacle_suivant_mm) or self._echo_connu(d_mm):
             self._n_echos = 0
             return False
@@ -614,9 +518,7 @@ class Contournement:
         return gd.atan2(p.y - self._centre.y, p.x - self._centre.x)
 
     def _ligne_entrante(self, erreur_mm):
-        """Vrai si la ligne vue par les sondes est la ligne entrante (sur le chemin suivi avant l'arrêt) : on ne la
-        reprend pas. Sans mémoire (piste Blender démarrée près d'un obstacle...), on se rabat sur "derrière l'obstacle,
-        dans l'axe"."""
+        """Vrai si la ligne vue par les sondes est la ligne entrante (sur le chemin suivi avant l'arrêt) : on ne la reprend pas."""
         q = Vec2(self._odo.x + self._robot.distance_sondes_mm * gd.sin(self._odo.cap) + erreur_mm * gd.cos(self._odo.cap),
                  self._odo.y + self._robot.distance_sondes_mm * gd.cos(self._odo.cap) - erreur_mm * gd.sin(self._odo.cap))
         if len(self.chemin_entrant) == 0:
@@ -627,18 +529,16 @@ class Contournement:
         return False
 
     def _reperer_ligne(self, erreur_mm):
-        """Position x de la ligne (repère odométrie) à partir de l'écart lu par les sondes (mm, > 0 = à droite).
-        La barre de sondes est à distance_sondes_mm devant l'essieu, perpendiculaire au cap."""
+        """Position x de la ligne (repère odométrie) à partir de l'écart lu par les sondes (mm, > 0 = à droite)."""
         self._x_ligne = self._odo.x + self._robot.distance_sondes_mm * gd.sin(self._odo.cap) + erreur_mm * gd.cos(self._odo.cap)
         self._e_vu = erreur_mm
-        self._obs_actif = False                    # la direction de la ligne sera observée en CROISEMENT
+        self._obs_actif = False
 
     def _angle_vers_cap(self, cap_voulu):
         """Angle servo pour rejoindre le cap voulu (rad), braquage limité à braquage_manoeuvre."""
         return self._angle_cap(cap_voulu, self._odo.cap)
 
     def _angle_cap(self, cap_voulu, cap):
-        """Même loi pour un cap donné (prévision de _manoeuvre_libre)."""
         servo = self._robot.roues_vers_servo(gd.rad_to_deg(cap_voulu - cap) * self.gain_cap)
         return 90.0 + gd.clampf(servo, -self.braquage_manoeuvre, self.braquage_manoeuvre)
 

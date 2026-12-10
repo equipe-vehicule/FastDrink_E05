@@ -4,6 +4,14 @@ Mis à jour le 20 novembre 2026 (corrections de l'audit : obstacles debout seule
 
 ## 0. Où en est le projet et ce qu'il reste à faire (état au 20 novembre 2026)
 
+### Mise à jour du 10 décembre (branche essai/suivi-ligne, profil de course ; non commitée)
+
+- **Exigence** (guide étudiant, p. 4) : la simulation utilise les mêmes algorithmes de décision et de contrôle que le robot. Les ajouts du robot qui manquaient sont traduits en GDScript, dont le contournement court (`contournement_court.gd`). Code Python du robot inchangé.
+- **Profil de course** : `--profil=course` (ou `profil_course` du nœud Simulation) donne à la simulation les réglages de `conduire.py complet --fichier reglages_complet.json --d-arret 100 --d-recul 90`, écrits dans `reglages_course.json`.
+- **Vérifié** : 6 traces Godot avec le profil de course, 5036 tours, rejouées par le code du robot : mêmes états et mêmes commandes. 3 traces sans le profil : identiques aussi. Tests Python : 1103 réussis, 10 sautés, 2 échecs antérieurs (`test_profil_complet.py`, pas mis à jour après des changements de `reglages_complet.json`).
+- **Scénarios** : profil de course 14/16, par défaut 12/16 (comme avant ces changements). Échecs du profil de course : `courbes_120` (BLOQUE, échouait déjà) et `obstacle_apres_virage` (collision). Avec les gains de cap à 1, ce dernier passe avec 3 mm de marge. HYPOTHÈSE : les gains 0,98 et 0,90 corrigent une asymétrie de la vraie voiture que le modèle Godot n'a pas.
+- **À décider par Mehdi** : faire du profil de course le réglage par défaut de la simulation.
+
 ### Mise à jour du 8 décembre (branche essai/suivi-ligne, traduction des ajouts du robot ; étapes 1 à 3 commitées, étape 4 non commitée)
 
 - Étapes 1 (suivi de ligne) et 2 (contrôleur) faites : `suivi_ligne.gd` et `controleur.gd` ont les ajouts du robot. Les valeurs de la combinaison 20 sont dans `reglages_algorithmes.json`, communes au robot et à la simulation. Le rejeu Python des traces Godot est identique ; 1031 tests réussis. Détail : `LISEZMOI_SIMULATION.md`, dernière section.

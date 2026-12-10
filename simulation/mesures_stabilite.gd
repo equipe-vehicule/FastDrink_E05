@@ -1,21 +1,4 @@
-## Mesures de stabilite d'un essai : activite du braquage, oscillation du braquage comparee a la frequence propre de la
-## bille, marge de la bille. Pure logique (aucun noeud) : portable en Python.
-##
-## Ce sont des CHOIX DE METHODE, pas des exigences (le guide ne chiffre pas la stabilite) :
-##   - activite = somme des |variations de l'angle reel des roues| / distance parcourue (deg/m), sur tout l'essai ;
-##   - vitesse de braquage RMS (deg/s), sur tout l'essai ;
-##   - spectre d'amplitude de l'angle des roues pendant le suivi de ligne (manoeuvres exclues) : chaque segment d'au
-##     moins SEGMENT_MIN_S est analyse a part (on ne recolle pas les segments), apres retrait de la moyenne glissante
-##     sur FENETRE_TENDANCE_S et fenetre de Hann. Deux mesures distinctes :
-##       * OSCILLATION DU SUIVI : segments de suivi en ligne droite seulement (« en_droite », donne par qui appelle,
-##         depuis la geometrie de la piste). Un virage est une impulsion de braquage d'environ 1 s : son spectre
-##         tombe pres de la frequence de la bille et aucun filtre ne le separe d'une oscillation (essai du 13 nov.).
-##         Frequence dominante = pic le plus fort (bande F_MIN..F_MAX) ;
-##       * EXCITATION DE LA BILLE : tout le suivi, virages compris (voulu : un virage excite vraiment la bille) ;
-##         plus forte amplitude dans la bande f_bille +/- DEMI_BANDE_BILLE_HZ.
-##   - Le retrait de la moyenne glissante attenue un peu les basses frequences : environ -13 % a 1,2 Hz (sinusoide
-##     de 3 deg mesuree a 2,6 deg), moins de 1 % au-dessus de 4 Hz.
-##   - Sans segment assez long, la mesure vaut NAN (« non mesure »), pas 0.
+## Mesures de stabilite d'un essai : activite du braquage, oscillation et marge de la bille.
 extends RefCounted
 
 const FENETRE_TENDANCE_S := 2.0
@@ -27,8 +10,7 @@ const DEMI_BANDE_BILLE_HZ := 0.3
 const AMPLITUDE_MIN_DEG := 0.05     # en dessous : aucune oscillation (frequence dominante non definie)
 
 var f_bille_hz := 0.0               # frequence propre de la bille (BilleCuvette.frequence_propre_hz)
-## Frequence a laquelle le braquage est re-echantillonne (Hz) = frequence de la boucle du robot (ReglagesRobot.frequence_controle_hz),
-## fournie par qui appelle ; doit etre > 0.
+## Frequence de la boucle du robot (Hz), fournie par l'appelant.
 var f_echantillon_hz := 0.0
 
 var _angle_prec := NAN
@@ -76,8 +58,6 @@ func reinitialiser() -> void:
 	_droite = _Segments.new()
 
 ## A appeler a chaque pas physique.
-##   angle_deg : angle reel des roues ; distance_m : distance parcourue cumulee ; en_suivi : etat SUIVI du controleur ;
-##   en_droite : la voiture est entierement sur une ligne droite (sondes et essieu arriere).
 func ajouter(t: float, dt: float, angle_deg: float, distance_m: float, marge: float, en_suivi: bool,
 		en_droite: bool) -> void:
 	if not is_nan(_angle_prec) and dt > 0.0:
@@ -144,7 +124,6 @@ func _sans_tendance(x: PackedFloat32Array) -> PackedFloat32Array:
 	return y
 
 ## Spectre d'amplitude (deg) aux frequences F_MIN, F_MIN + PAS_F, ..., F_MAX, fenetre de Hann.
-## Amplitude d'une sinusoide pure = sa valeur crete.
 func _spectre(x: PackedFloat32Array) -> PackedFloat32Array:
 	var n := x.size()
 	var w := PackedFloat32Array()

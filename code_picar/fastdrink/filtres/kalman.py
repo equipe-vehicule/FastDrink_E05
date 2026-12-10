@@ -1,12 +1,4 @@
-"""Filtre de Kalman à vitesse constante pour le capteur ultrason.
-
-État x = [d, v] : distance (mm) et sa dérivée (mm/s, négative quand le robot s'approche).
-Écrit sans numpy (matrices 2x2 à la main) pour tourner tel quel sur le Raspberry Pi.
-
-Exemple :
-    kf = KalmanDistance()
-    d, v = kf.mettre_a_jour(z_mm, t_s)   # z_mm = -1 si l'écho manque
-"""
+"""Filtre de Kalman à vitesse constante pour l'ultrason."""
 from fastdrink import config
 
 MESURE_RATEE = -1.0
@@ -23,13 +15,9 @@ class KalmanDistance:
         self.seuil_rejet = seuil_rejet
         self.rejets_avant_reset = rejets_avant_reset
         self.d_min, self.d_max = d_min, d_max
-        # Ecart voulu avec la version du 9 nov. (14 nov., simulation/filtre_ultrason.gd, redemarrer_si_vitesse_impossible) :
-        # si |v estimée| > vitesse maximale du robot, on repart de la mesure. Cause : les obstacles sont fixes, la
-        # distance ne varie pas plus vite que le robot ; graine 300923 des pistes libres : bord d'obstacle balayé en
-        # virage (660 -> 572 mm en 62 ms), vitesse estimée -1400 mm/s, bille tombée. None = pas de contrôle.
+        # Les obstacles sont fixes : une vitesse estimée impossible fait repartir de la mesure.
         self.vitesse_max_mm_s = vitesse_max_mm_s
-        # Ajout du 3 déc. (config.KALMAN_REJETS_PROCHES_AVANT_RESET) : après ce nombre de rejets consécutifs d'une mesure
-        # plus proche que la prédiction, on repart de la mesure (freiner plus tôt est prudent). None = règle d'origine.
+        # Après ce nombre de rejets d'une mesure plus proche que la prévision, on repart de la mesure.
         self.rejets_proches_avant_reset = rejets_proches_avant_reset
         self.reinitialiser()
 
@@ -52,15 +40,14 @@ class KalmanDistance:
         (p11, p12), (p21, p22) = self.P
         self.d += self.v * T
         q = self.sigma_a ** 2
-        # P = F P F^T + Q, avec F = [[1, T], [0, 1]] et Q = sigma_a² [[T⁴/4, T³/2], [T³/2, T²]]
+        # prédiction du Kalman
         n11 = p11 + T * (p12 + p21) + T * T * p22 + q * T ** 4 / 4
         n12 = p12 + T * p22 + q * T ** 3 / 2
         n22 = p22 + q * T * T
         self.P = [[n11, n12], [n12, n22]]
 
     def mettre_a_jour(self, z, t):
-        """Traite une mesure brute z (mm, ou -1) prise à l'instant t (s). Renvoie (d, v).
-        Avant la première mesure valide, renvoie (None, 0.0)."""
+        """Traite une mesure brute z (mm, ou -1) prise à l'instant t (s)."""
         self.derniere_mesure_acceptee = False
         valide = z != MESURE_RATEE and self.d_min <= z <= self.d_max
         if self.d is None:
@@ -71,10 +58,10 @@ class KalmanDistance:
 
         self._predire(max(t - self.t, 0.0))
         self.t = t
-        if not valide:                      # écho manqué : prédiction seule
+        if not valide:
             return self.d, self.v
 
-        y = z - self.d                      # écart entre mesure et prédiction
+        y = z - self.d
         S = self.P[0][0] + self.R
         if y * y / S > self.seuil_rejet:    # mesure trop surprenante : ignorée
             self.rejets += 1
@@ -82,7 +69,7 @@ class KalmanDistance:
             proche = (self.rejets_proches_avant_reset is not None
                       and self.rejets_proches >= self.rejets_proches_avant_reset)
             if self.rejets >= self.rejets_avant_reset or proche:
-                self._demarrer(z, t)        # on s'était trompé : on repart de la mesure
+                self._demarrer(z, t)
                 self.derniere_mesure_acceptee = True
             return self.d, self.v
 
@@ -93,7 +80,7 @@ class KalmanDistance:
         self.d += k1 * y
         self.v += k2 * y
         if self.vitesse_max_mm_s is not None and abs(self.v) > self.vitesse_max_mm_s:
-            self._demarrer(z, t)            # vitesse impossible : on repart de la mesure (v = 0)
+            self._demarrer(z, t)
             self.derniere_mesure_acceptee = True
             return self.d, self.v
         self.P = [[(1 - k1) * p11, (1 - k1) * p12],
@@ -106,11 +93,7 @@ class KalmanDistance:
         return None if self.d is None else self.d + self.v * delai_s
 
     def delai_avant(self, d_cible, horizon_s):
-        """Temps (s) avant d'atteindre d_cible si on y arrive dans moins de horizon_s, sinon None.
-
-        Sert à programmer l'arrêt ENTRE deux mesures : à 300 mm/s le robot parcourt 18 mm
-        pendant les 60 ms qui séparent deux mesures, presque la moitié de la tolérance.
-        """
+        """Temps (s) avant d'atteindre d_cible si c'est dans moins de horizon_s, sinon None."""
         if self.d is None:
             return None
         if self.d <= d_cible:

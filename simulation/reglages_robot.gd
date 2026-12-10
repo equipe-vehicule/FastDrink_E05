@@ -1,14 +1,11 @@
 ## Caracteristiques du robot partagees par tous les algorithmes (geometrie, moteur, servo).
-## Ce fichier ne depend pas de Godot : la meme logique peut tourner sur le vrai robot.
-## Les valeurs physiques viennent du fichier unique reglages_robot.json (racine du depot), par appliquer() :
-## aucune valeur du robot n'est ecrite ici. Les reglages des algorithmes (rampe, freinage) sont declares ici, leurs valeurs sont dans reglages_algorithmes.json (objet robot).
 class_name ReglagesRobot
 extends RefCounted
 
 const ANGLE_MIN := 45.0           # servo, braquage maximal a gauche (commande)
 const ANGLE_MAX := 135.0          # servo, braquage maximal a droite (commande)
 
-## Champ de cette classe <- cle de reglages_robot.json (seul endroit ou les noms se correspondent).
+## Champ de cette classe <- cle de reglages_robot.json.
 const CLES_JSON := {
 	"empattement_mm": "empattement_mm",
 	"longueur_avant_mm": "essieu_ultrason_mm",
@@ -34,48 +31,34 @@ var ultrason_avant_mm := 0.0      # de la face de l'ultrason a l'avant de la voi
 var largeur_voiture_mm := 0.0     # largeur hors tout
 var arriere_voiture_mm := 0.0     # depassement derriere l'essieu arriere
 var angle_roues_max_deg := 0.0    # angle reel des roues quand le servo est a 45 ou 135
-var vitesse_servo_deg_s := 0.0    # vitesse du servo de direction (deg de servo par s ; 0 = instantane)
-var constante_temps_moteur_s := 0.0  # temps de reponse du moteur (s, premier ordre ; 0 = instantane) : l odometrie le modelise comme le servo
+var vitesse_servo_deg_s := 0.0    # vitesse du servo de direction (deg de servo par s
+var constante_temps_moteur_s := 0.0  # temps de reponse du moteur (s, premier ordre
 var demi_angle_ultrason_deg := 0.0  # demi-ouverture du cone de l'ultrason
 var erreur_vitesse_odometrie := 0.0  # erreur relative de l'odometrie sur la vitesse (0 = etalonnage parfait)
-## Table de vitesse [[commande, mm/s], ...] (commandes croissantes, marche avant ; l'arriere est symetrique : hypothese).
-## Vide = modele lineaire (mode ideal) : vitesse = commande x mm_s_par_cmd. Cle : table_vitesse_mm_s.
+## Table de vitesse [[commande, mm/s], ...] (commandes croissantes, marche avant).
 var table_vitesse_mm_s: Array = []
-## Table en marche arriere (meme forme ; vide = meme table qu'en avant). Mesure du robot du 2 dec. (cle
-## table_vitesse_arriere_mm_s, facultative). Ajout du robot, dans la simulation depuis le 8 dec.
+## Table en marche arriere (meme forme ; vide = meme table qu'en avant).
 var table_vitesse_arriere_mm_s: Array = []
-## Temps (s) avant que la voiture bouge en partant a reculons de l'arret (cle retard_depart_arriere_s, facultative ;
-## 0 = aucun). HYPOTHESE du robot (conduire.py, 3 dec.), non mesuree.
+## Temps (s) avant que la voiture bouge en partant a reculons.
 var retard_depart_arriere_s := 0.0
-var mm_s_par_cmd := 0.0           # modele lineaire seulement (table vide) : mm/s par unite de commande (cle vitesse_mm_s_par_cmd)
-## Choix du filtre de l'ultrason : "mediane3" ou "mediane_kalman" (voir FiltreUltrason). Cle : filtre_ultrason.
+var mm_s_par_cmd := 0.0           # mm/s par unite de commande (si la table est vide)
+## Filtre de l'ultrason : "mediane3", "mediane_kalman" ou "final".
 var filtre_ultrason := "mediane3"
-## Etalonnage de l'ultrason connu de l'algorithme : mesure z = gain x d + biais (d depuis la face du capteur).
-## Le robot reel utilisera la droite d'etalonnage du 19 nov. (valeurs provisoires du TEX section 6.5 d'ici la).
+## Etalonnage de l'ultrason : mesure z = gain x d + biais.
 var gain_ultrason := 1.0
 var biais_ultrason_mm := 0.0
-var frequence_controle_hz := 0.0  # frequence de la boucle du programme du robot (Hz ; 0 = a chaque pas physique)
+var frequence_controle_hz := 0.0  # frequence de la boucle du programme du robot (Hz
 
-## Reglages : les valeurs sont dans reglages_algorithmes.json (objet « robot »), lues au demarrage ; ici : type et justification seulement.
-# ----- Algorithmes : vitesses et freinage (unites physiques ; la table convertit en commande a la sortie du controleur)
-## Deceleration maximale de la vitesse de consigne au freinage (bille) ; vitesse_freinage() en depend.
-## (= ancienne rampe_freinage_cmd_par_s 125 commandes/s a 4 mm/s par commande.)
+## ----- Vitesses et freinage
+## Deceleration maximale au freinage (bille).
 @export var deceleration_freinage_mm_s2: float
-## Etape 5 (#67, 13 nov.) : acceleration de la vitesse de consigne, a l'acceleration seulement (mm/s^2 ; 0 = deceleration_freinage_mm_s2).
-## (= ancienne rampe_montee_cmd_par_s 60 commandes/s a 4 mm/s par commande.)
-## Le freinage garde deceleration_freinage_mm_s2 (vitesse_freinage en depend : arret devant l'obstacle).
-## Cause visee : fin de la reprise douce apres un rattrapage, la vitesse passe de 100 a 180 mm/s en 0,16 s pendant que la
-## bille oscille encore (parcours fourni 0,96 ; demi_tour 0,99).
-## Avant le 13 nov. : 0 (500 mm/s^2). Avec 240 : bille max 0,99 -> 0,82 (17 scenarios), 0,84 -> 0,80 (banc 40),
-## rattrapages 14 -> 10, temps +3 %. 160 et 100 essayes (ex-commandes 40 et 25) : voir LISEZMOI_SIMULATION.md (etape 5).
-## Depuis le 8 dec. : 150 (montee) et 250 (freinage), valeurs du robot communes a la simulation (reglages_algorithmes.json).
-## Provisoire : depend de la frequence propre de la bille (a mesurer sur le robot).
+## Acceleration en montee (mm/s^2 ; 0 = comme le freinage).
 @export var acceleration_montee_mm_s2: float
 @export var marge_freinage: float # 0..1 : fraction de la deceleration utilisee pour freiner
-## Vitesse minimale d'approche (evite de caler avant la cible). (= ancienne commande 8 a 4 mm/s par commande.)
+## Vitesse minimale d'approche (evite de caler).
 @export var vitesse_approche_min_mm_s: float
 
-## Remplit les valeurs du robot depuis {cle JSON: valeur} (FichierReglages.lire). Signale toute cle absente.
+## Remplit les valeurs du robot depuis {cle JSON: valeur} (FichierReglages.lire).
 func appliquer(valeurs: Dictionary) -> void:
 	for champ in CLES_JSON:
 		var cle: String = CLES_JSON[champ]
@@ -96,8 +79,7 @@ func appliquer(valeurs: Dictionary) -> void:
 	retard_depart_arriere_s = float(valeurs.get("retard_depart_arriere_s", 0.0))
 	filtre_ultrason = str(valeurs.get("filtre_ultrason", "mediane3"))
 
-## Compensation de l'etalonnage de l'ultrason (etape 10) : d = (z - biais) / gain, en cm. -1 (pas d'echo) n'est pas
-## transforme. Sans etalonnage (gain 1, biais 0 : modele ideal), z est rendu tel quel : resultats identiques.
+## Compensation de l'etalonnage de l'ultrason : d = (z - biais) / gain, en cm. -1 (pas d'echo) n'est pas transforme.
 func corriger_ultrason_cm(z_cm: float) -> float:
 	if z_cm < 0.0 or (gain_ultrason == 1.0 and biais_ultrason_mm == 0.0):
 		return z_cm
@@ -111,13 +93,11 @@ func avant_voiture_mm() -> float:
 func est_lineaire() -> bool:
 	return table_vitesse_mm_s.size() < 2
 
-## Vitesse maximale (mm/s) : vitesse a la commande maximale (100, plage -100 a 100). Avec la table actuelle, 655 mm/s =
-## point haut de la table (mesure du coequipier, #18).
+## Vitesse maximale (mm/s) : vitesse a la commande maximale (100, plage -100 a 100).
 func vitesse_max_mm_s() -> float:
 	return vitesse_mm_s(100.0)
 
-## Vitesse reelle (mm/s, signee) pour une commande de -100 a 100 : table du sens de marche (_table, interpolation
-## lineaire), ou commande x mm_s_par_cmd si la table est vide (calcul ideal, inchange).
+## Vitesse (mm/s) pour une commande de -100 a 100.
 func vitesse_mm_s(cmd: float) -> float:
 	if est_lineaire():
 		return cmd * mm_s_par_cmd
@@ -131,8 +111,7 @@ func _table(signe: float) -> Array:
 		return table_vitesse_arriere_mm_s
 	return table_vitesse_mm_s
 
-## Inverse de vitesse_mm_s, sur la partie strictement croissante de la table (au-dela de la zone morte) : commande
-## (signee) qui donne mm_s. 0 pour une vitesse nulle ; bornee a la derniere commande de la table au-dela de sa vitesse.
+## Inverse de vitesse_mm_s : commande qui donne la vitesse mm_s.
 func commande_pour_vitesse(mm_s: float) -> float:
 	if est_lineaire():
 		return mm_s / mm_s_par_cmd
@@ -165,8 +144,7 @@ func _vitesse_table(c: float, t: Array) -> float:
 			return a[1] + (c - a[0]) / (b[0] - a[0]) * (b[1] - a[1])
 	return t[n - 1][1]
 
-## Vitesse (mm/s, >= 0) permettant encore de s'arreter sur restante_mm en freinant a deceleration_freinage_mm_s2 x
-## marge_freinage : v = racine(2 x a x marge x d). Ne depend pas du moteur (l'ancienne formule en commandes en dependait).
+## Vitesse maximale (mm/s) permettant de s'arreter sur restante_mm.
 func vitesse_freinage(restante_mm: float) -> float:
 	return sqrt(2.0 * deceleration_freinage_mm_s2 * marge_freinage * restante_mm)
 

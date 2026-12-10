@@ -1,21 +1,4 @@
-"""Filtre A pour l'ultrason du PiCar : mediane des 3 dernieres mesures, puis lissage exponentiel.
-
-Utilisé par le filtre final (filtre_final.py) quand le robot est immobile.
-Meme algorithme que _filtrer_distance() dans godot/controleur.gd, pour comparer simulation et robot.
-
-    m_k = mediane(z_k, z_k-1, z_k-2)
-    y_k = a * m_k + (1 - a) * y_k-1,   a = 1 - exp(-T / tau)
-
-tau = 0 donne la mediane seule.
-
-Utilisation sur le Pi :
-    from fastdrink.capteurs import Ultrason
-    from fastdrink.filtres import FiltreA
-    f = FiltreA()
-    with Ultrason() as capteur:
-        while True:
-            d_mm = f.mettre_a_jour(capteur.mesurer_mm(), time.perf_counter())   # -1 = pas d'obstacle
-"""
+"""Filtre A de l'ultrason : médiane des 3 dernières mesures, puis lissage exponentiel."""
 import math
 from collections import deque
 
@@ -40,12 +23,12 @@ class FiltreA:
         self._y = -1.0           # sortie de l'exponentiel (-1 = pas initialisee)
         self.sortie = -1.0       # distance filtree (mm), -1 = pas d'obstacle
         self.mediane = -1.0
-        self.retard_s = 0.0      # retard du filtre sur une distance qui varie a vitesse constante
+        self.retard_s = 0.0      # retard du filtre (s)
         self._t_prec = None
         self._t_absence = 0.0
 
     def mettre_a_jour(self, z_mm, t_s):
-        """z_mm : mesure brute en mm (-1 si pas d'echo). t_s : instant de la mesure (s). Retourne la sortie (mm)."""
+        """z_mm : mesure brute en mm (-1 si pas d'echo). t_s : instant de la mesure (s)."""
         periode = 0.0 if self._t_prec is None else t_s - self._t_prec
         self._t_prec = t_s
         self.mediane = -1.0

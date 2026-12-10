@@ -1,9 +1,4 @@
-## Banc d'essai automatique : enchaine des pistes aleatoires (graines successives) et ecrit une ligne de resultat par
-## piste dans journaux/banc_<date>.csv. Sert a verifier le comportement sur beaucoup de situations, pas seulement sur
-## les pistes de la demonstration. Active par le reglage `banc_essai_pistes` du noeud Simulation.
-## Avec une liste de scenarios (simulation/scenarios.gd, option --scenarios=) : un cas par scenario, resultats dans
-## journaux/scenarios_<date>.csv (colonne « cas » en tete) et une ligne de resume par cas dans la console.
-## Colonnes ajoutees a la fin (les 21 premieres ne changent pas) : mesures de stabilite (MesuresStabilite), verdict.
+## Banc d'essai : enchaine des pistes aleatoires ou des scenarios (--scenarios=) et ecrit les resultats dans journaux/.
 class_name BancEssai
 extends RefCounted
 
@@ -17,20 +12,16 @@ const ENTETE := ["graine", "obstacles", "resultat", "temps_s", "bille_marge_max"
 const COLONNES_STABILITE := ["braquage_activite_deg_m", "braquage_vitesse_rms_deg_s", "braquage_f_dom_hz",
 		"braquage_amp_f_dom_deg", "f_bille_hz", "braquage_amp_f_bille_deg", "bille_marge_moy", "segments_droits",
 		"segments_suivi"]
-## Colonnes de l'etape 4 (obstacles poses sur differentes faces), apres celles de la stabilite.
+## Colonnes des obstacles poses sur differentes faces.
 const COLONNES_OBSTACLES := ["marge_obstacle_min_mm", "poses"]
-## Colonnes de l'etape 5 (stabilite du suivi, #74).
+## Colonnes de la stabilite du suivi.
 const COLONNES_SUIVI := ["pertes_ligne_ailleurs"]
-## Colonnes de la revue 04 (marche arriere) : ecart maximal a l'axe du ruban, a la fin des reculs, du centre de la barre
-## de sondes et du milieu de l'essieu arriere (vide = piste sans axe connu, ex. piste Blender, ou aucun recul).
+## Colonnes de la marche arriere (ecart a l'axe du ruban).
 const COLONNES_RECUL := ["ecart_sondes_fin_recul_max_mm", "ecart_essieu_fin_recul_max_mm"]
-## Colonnes de la revue 05 (contournement) : etat (et phase) et instant de la marge obstacle minimale ; temps et distance
-## (parcourue dans le monde) entre le debut d'un contournement et le retour stable sur la ligne (SUIVI, ligne vue
-## RETOUR_STABLE_S de suite ; on compte jusqu'au debut de cette periode), maximum par cas ; contournements sans ce retour
-## (un autre contournement ou la fin du cas arrive avant).
+## Colonnes du contournement.
 const COLONNES_CONTOURNEMENT := ["marge_obstacle_etat", "marge_obstacle_t_s", "retour_ligne_max_s", "retour_ligne_max_mm",
 		"contournements_sans_retour"]
-## HYPOTHESE (choix de mesure, pas une exigence) : ligne vue 0,5 s de suite = retour stable.
+## Ligne vue 0,5 s de suite = retour stable.
 const RETOUR_STABLE_S := 0.5
 const ETATS_CONTOURNEMENT := ["CONTOURNEMENT_FLUIDE", "CONTOURNEMENT"]
 ## Ligne perdue « apres un contournement » : l'episode commence moins de ca apres la fin du contournement.
@@ -40,18 +31,15 @@ const PERTE_MIN_S := 0.1          # plus court : ligne entre deux sondes, pas un
 var nombre_pistes := 0
 var graine_depart := 1
 var duree_max_s := 200.0
-## Scenarios a enchainer (dictionnaires de simulation/scenarios.gd) ; vide = pistes aleatoires.
+## Scenarios a enchainer ; vide = pistes aleatoires.
 var scenarios: Array = []
-## Obstacles de la piste en cours : [x, z, largeur, profondeur, angle] (m, rad), metadonnee « obstacles » de
-## ConstructionPiste. Vide pour une piste Blender. A donner apres chaque chargement de piste.
+## Obstacles de la piste en cours : [x, z, largeur, profondeur, angle] (m, rad), metadonnee « obstacles » de ConstructionPiste.
 var obstacles: Array = []
-## Dernier point de la ligne de la piste en cours (x, z en m ; NAN = inconnu), Pistes.fin_de_ligne(). A donner apres chaque
-## chargement de piste. Sert au controle « fin de ligne atteinte » des scenarios dont fin_attendue vaut ARRET.
+## Dernier point de la ligne de la piste en cours (x, z en m ; NAN = inconnu), Pistes.fin_de_ligne().
 var fin_ligne := Vector2(NAN, NAN)
-## Axe du ruban de la piste en cours (x, z en m), metadonnee « ligne » ; vide = inconnu. A donner apres chaque chargement.
+## Axe du ruban de la piste en cours (x, z en m), metadonnee « ligne » ; vide = inconnu.
 var axe_ligne := PackedVector2Array()
-## HYPOTHESE (non issue d'une exigence) : fin_attendue = ARRET seulement si la barre de sondes est a moins de ca du
-## dernier point de la ligne au moment de l'arret ; sinon la voiture s'est bloquee en route (ECHEC « bloque_loin_fin_ligne » ; un BLOQUE est toujours un echec (revue 08)).
+## distance maximale a la fin de la ligne pour accepter un ARRET
 var distance_fin_ligne_max_mm := 150.0
 
 var termine := false
@@ -63,11 +51,11 @@ var _stabilite := MesuresStabilite.new()
 var _ok := 0
 var _marge_max := 0.0
 var _collision := false
-var _marge_obstacle := INF        # m, plus petite distance vue de dessus entre la voiture et un obstacle
+var _marge_obstacle := INF        # m, plus petite distance voiture - obstacle
 var _compteurs := {}
 var _etat_prec := ""
-var _erreur_arret_max := 0.0      # mm, ecart maximal (en valeur absolue) entre l'arret mesure et distance_arret_mm
-var _reculs: Array[float] = []    # mm, distance reellement reculee devant chaque obstacle (position dans le monde)
+var _erreur_arret_max := 0.0      # mm, ecart maximal a distance_arret_mm
+var _reculs: Array[float] = []    # mm, distance reculee devant chaque obstacle
 var _debut_recul := Vector3.ZERO
 var _ecart_sondes_recul := NAN    # mm, ecart maximal des sondes a l'axe du ruban a la fin d'un recul
 var _ecart_essieu_recul := NAN    # mm, idem pour le milieu de l'essieu arriere
@@ -98,11 +86,10 @@ func demarrer() -> void:
 	if not scenarios.is_empty():
 		nombre_pistes = scenarios.size()
 	var prefixe := "banc" if scenarios.is_empty() else "scenarios"
-	# Numero du processus dans le nom : deux essais lances dans la meme seconde n'ecrivent pas dans le meme fichier
+	# Numero du processus dans le nom : evite deux fichiers identiques
 	var nom := "%s/%s_%s_%d.csv" % [DOSSIER, prefixe, Time.get_datetime_string_from_system().replace(":", "-"),
 			OS.get_process_id()]
 	_fichier = FileAccess.open(nom, FileAccess.WRITE)
-	# Ligne lue par les scripts d'essai pour retrouver le fichier de resultats (voulue, pas du debogage)
 	print("FICHIER %s" % ProjectSettings.globalize_path(nom))
 	var entete := ([] if scenarios.is_empty() else ["cas"]) + ENTETE + COLONNES_STABILITE + ["verdict", "raisons_echec"] \
 			+ COLONNES_OBSTACLES + COLONNES_SUIVI + COLONNES_RECUL + COLONNES_CONTOURNEMENT
@@ -111,7 +98,7 @@ func demarrer() -> void:
 	_ok = 0
 	termine = false
 
-## Prochain cas : graine de la piste aleatoire (suite fixe : les memes essais peuvent etre rejoues) ou scenario.
+## Prochain cas : piste aleatoire (graine) ou scenario.
 func prochain_cas() -> Variant:
 	_reinitialiser()
 	if scenarios.is_empty():
@@ -151,12 +138,7 @@ func _reinitialiser() -> void:
 	_sans_retour = 0
 	_stabilite.reinitialiser()
 
-## Arret (entree en DECISION) : distance REELLE (verite terrain, vue de dessus) entre la boite d'encombrement de la
-## voiture, dont l'avant est a avant_voiture_mm de l'essieu, et l'obstacle le plus proche, comparee a la distance voulue.
-## Etape 10 (14 nov.) : avant, la mesure etait la derniere lecture de l'ultrason simule ; exacte en modele ideal (a la
-## geometrie du cone pres), elle portait en modele realiste le bruit, l'aberrante eventuelle et la cadence du capteur.
-## Piste sans obstacles connus (Blender) : ancienne mesure par l'ultrason (corrigee de l'etalonnage).
-## Recul (etat RECUL_OBSTACLE) : distance parcourue dans le monde.
+## Mesure l'erreur de distance a l'arret.
 func _mesurer_sequence(etat: String, v: Vehicule, c: Controleur) -> void:
 	if etat == "DECISION":
 		var avant_obstacle := NAN
@@ -186,8 +168,7 @@ func _distance_axe(p: Vector2) -> float:
 		d = minf(d, p.distance_to(Geometry2D.get_closest_point_to_segment(p, axe_ligne[i], axe_ligne[i + 1])))
 	return d
 
-## Episodes de ligne perdue pendant le suivi : classes « apres un contournement » (commences moins de
-## FENETRE_APRES_CONTOURNEMENT_S apres sa fin) ou « ailleurs » (virages, approche d'un obstacle...).
+## Compte les pertes de ligne pendant le suivi.
 func _mesurer_ligne(temps: float, etat: String, v: Vehicule, c: Controleur) -> void:
 	if _etat_prec in ETATS_CONTOURNEMENT and etat not in ETATS_CONTOURNEMENT:
 		_fin_contournement = temps
@@ -213,7 +194,7 @@ func _fermer_perte(temps: float) -> void:
 static func _texte_recul(valeur) -> String:
 	return "" if valeur == null else str(snapped(float(valeur), 0.1))
 
-## Tailles des obstacles en mm, largeur x hauteur x profondeur, ex. « 114x75x62;75x62x114 ».
+## Tailles des obstacles en mm.
 static func _texte_poses(g: GenerateurPiste) -> String:
 	var t: PackedStringArray = []
 	if g != null:
@@ -227,8 +208,7 @@ static func _texte_raisons(d: Dictionary) -> String:
 		t.append("%s:%d" % [k, d[k]])
 	return ";".join(t)
 
-## Fin de ligne atteinte : distance (mm) de la barre de sondes au dernier point de la ligne, mesuree a l'arret d'un
-## scenario dont fin_attendue vaut ARRET. NAN = non controle (autre fin attendue, autre resultat, ligne inconnue).
+## Distance (mm) des sondes au bout de la ligne a l'arret.
 func _mesurer_fin_ligne(v: Vehicule, c: Controleur) -> float:
 	if _fin_attendue != "ARRET" or is_nan(fin_ligne.x):
 		return NAN
@@ -240,14 +220,13 @@ func _mesurer_fin_ligne(v: Vehicule, c: Controleur) -> float:
 func _texte_fin_ligne() -> String:
 	return "" if is_nan(_distance_fin_ligne_mm) else " (fin de ligne a %.0f mm)" % _distance_fin_ligne_mm
 
-## Verdict selon le guide (section 1) et les precisions du 12 nov. : arrivee, sans collision ni chute, arret a
-## +/- TOLERANCE_ARRET_MM, recul de moins de RECUL_MAX_MM, et un arret et un recul devant CHAQUE obstacle.
+## Verdict du cas : arrivee, sans collision ni chute, arrets et reculs conformes.
 func _raisons_echec(resultat: String, nb_obstacles: int) -> PackedStringArray:
 	var r: PackedStringArray = []
 	if resultat != _fin_attendue:
 		r.append(resultat)
 	if _compteurs["BLOQUE"] > 0 and resultat != "BLOQUE":
-		r.append("passage en BLOQUE")   # BLOQUE = echec, meme si la voiture est repartie
+		r.append("passage en BLOQUE")   # BLOQUE = echec
 	if _collision:
 		r.append("collision")
 	if _erreur_arret_max > ReglagesEpreuve.TOLERANCE_ARRET_MM:
@@ -292,8 +271,7 @@ func _avancer() -> void:
 		_fichier.close()
 		print("BILAN : %d cas OK sur %d" % [_ok, nombre_pistes])
 
-## Voiture entierement sur une ligne droite : barre de sondes ET essieu arriere sur une case droite (sinon l'entree
-## dans un virage, vue d'abord par les sondes, compterait comme une oscillation). Sans piste generee : faux.
+## Voiture entierement sur une ligne droite.
 static func _en_droite(v: Vehicule, c: Controleur, g: GenerateurPiste) -> bool:
 	if g == null:
 		return false
@@ -302,8 +280,7 @@ static func _en_droite(v: Vehicule, c: Controleur, g: GenerateurPiste) -> bool:
 	var sondes := essieu - t.basis.z * (c.robot.distance_sondes_mm / 1000.0)
 	return g.sur_case_droite(essieu.x, essieu.z) and g.sur_case_droite(sondes.x, sondes.z)
 
-## Marge laterale : plus petite distance, vue de dessus, entre la boite d'encombrement de la voiture et chaque
-## obstacle (0 = contact). Mesure de la simulation (verite terrain), pas du robot.
+## Plus petite distance voiture - obstacle (0 = contact).
 func _mesurer_marge_obstacle(temps: float, v: Vehicule, c: Controleur) -> void:
 	if obstacles.is_empty():
 		return
@@ -360,8 +337,7 @@ static func _rectangle(centre: Vector2, axe_u: Vector2, axe_v: Vector2, demi_u: 
 	var w := axe_v.normalized() * demi_v
 	return PackedVector2Array([centre + u + w, centre - u + w, centre - u - w, centre + u - w])
 
-## Distance entre deux rectangles (coins dans l'ordre) : 0 s'ils se chevauchent (axes separateurs), sinon la plus
-## petite distance d'un coin de l'un aux cotes de l'autre (exact pour deux polygones convexes disjoints).
+## Distance entre deux rectangles (0 s'ils se chevauchent).
 static func distance_rectangles(a: PackedVector2Array, b: PackedVector2Array) -> float:
 	var separes := false
 	for poly in [a, b]:
@@ -385,8 +361,7 @@ static func distance_rectangles(a: PackedVector2Array, b: PackedVector2Array) ->
 				d = minf(d, p.distance_to(Geometry2D.get_closest_point_to_segment(p, poly[i], poly[(i + 1) % 4])))
 	return d
 
-## A appeler a chaque pas. Retourne true quand la piste en cours est finie (resultat ecrit).
-## g : piste generee (aleatoire ou scenario), null pour une piste Blender.
+## A appeler a chaque pas.
 func suivre(temps: float, dt: float, v: Vehicule, bille: BilleCuvette, c: Controleur, g: GenerateurPiste) -> bool:
 	var nb_obstacles := g.obstacles.size() if g != null else 0
 	if termine:
@@ -433,7 +408,7 @@ func suivre(temps: float, dt: float, v: Vehicule, bille: BilleCuvette, c: Contro
 			_texte_raisons(c.raisons_repli), str(_pertes_apres), str(snapped(_perte_apres_max, 0.01)),
 			str(snapped(_perte_ailleurs_max, 0.01)), str(_fins_sans_ligne)])
 	for col in COLONNES_STABILITE:
-		ligne.append("" if is_nan(float(s[col])) else str(snapped(float(s[col]), 0.001)))   # vide = non mesure
+		ligne.append("" if is_nan(float(s[col])) else str(snapped(float(s[col]), 0.001)))
 	ligne.append("OK" if raisons.is_empty() else "ECHEC")
 	ligne.append("; ".join(raisons))
 	ligne.append("" if is_inf(_marge_obstacle) else str(snapped(_marge_obstacle * 1000.0, 0.1)))

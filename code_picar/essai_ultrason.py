@@ -1,14 +1,10 @@
 #!/usr/bin/env python3
-"""Essai du capteur ultrason sur le robot : compare chaque mesure brute avec la
-sortie du filtre final (FiltreFinal), puis affiche un bilan sans filtre / avec filtre.
+"""Essai du capteur ultrason sur le robot : compare chaque mesure brute avec la sortie du filtre final (FiltreFinal), puis affiche un bilan sans filtre / avec filtre.
 
-Les distances affichées sont mesurées depuis l'AVANT du véhicule (mesure capteur - CAPTEUR_AVANT_MM).
-Une ligne marquée « <- pic corrigé » est une mesure brute aberrante que le filtre a écartée.
-
-    python3 essai_ultrason.py                          # 50 mesures, robot à l'arrêt (filtre A)
-    python3 essai_ultrason.py -n 300 -d 300            # 300 mesures, obstacle à 300 mm de l'avant, à la règle
-    python3 essai_ultrason.py -n 300 -d 300 -o essai.csv   # idem + enregistrement pour tracer_essai.py
-    python3 essai_ultrason.py -n 100 --mouvement       # robot en mouvement (filtre B, Kalman)
+python3 essai_ultrason.py                          # 50 mesures, robot à l'arrêt (filtre A)
+python3 essai_ultrason.py -n 300 -d 300            # 300 mesures, obstacle à 300 mm de l'avant, à la règle
+python3 essai_ultrason.py -n 300 -d 300 -o essai.csv   # idem + enregistrement pour tracer_essai.py
+python3 essai_ultrason.py -n 100 --mouvement       # robot en mouvement (filtre B, Kalman)
 """
 import argparse
 import csv
@@ -56,10 +52,9 @@ def main():
     with Ultrason() as capteur:
         t0 = time.perf_counter()
         for i in range(1, args.n + 1):
-            z = capteur.mesurer_mm()               # mesure brute du capteur, ou MESURE_RATEE
+            z = capteur.mesurer_mm()
             t = time.perf_counter() - t0
-            # Le filtre travaille sur la mesure brute (c'est sur elle qu'il a été réglé)
-            # et gère lui-même les mesures ratées.
+            # Le filtre gère lui-même les mesures ratées.
             sortie = filtre.mettre_a_jour(z, t, en_mouvement=args.mouvement)
             d_filtre = None if sortie is None else sortie - CAPTEUR_AVANT_MM
             txt_filtre = f"{d_filtre:12.1f}" if d_filtre is not None else f"{'-':>12s}"

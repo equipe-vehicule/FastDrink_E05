@@ -1,20 +1,12 @@
-## Piste aleatoire LIBRE (sans grille) : droites et virages d'angle quelconque (angle_min_deg a angle_max_deg).
-## Pure logique (aucun noeud 3D) : ConstructionPiste.construire_depuis_ligne transforme le resultat en piste.
-##
-## Le guide (section 1) n'impose que le rayon de courbure minimal (120 mm), aucun angle (#73). Le trace est de type
-## « tortue » : une droite, puis des virages (arcs de cercle de rayon `rayon`) et des droites, jusqu'a la longueur visee.
-## Repere : celui de ConstructionPiste (sol centre sur l'origine, points (x, z) en m). La voiture part vers -Z :
-## direction (0, -1), sa droite est vers +x. Un virage a droite (angle > 0) tourne (0, -1) vers (+1, 0).
-## Herite de GenerateurPiste pour garder l'interface (Pistes.generateur, banc d'essai, Simulation) ; les champs de
-## grille (matrice, chemin, colonnes, lignes) restent vides.
+## Piste aleatoire libre (sans grille) : droites et virages d'angle quelconque, de rayon `rayon`.
 class_name GenerateurLibre
 extends GenerateurPiste
 
 const PAS_POINTS := 0.01          # m, espacement des points sur les arcs (et pour les verifications)
-const ESSAIS_SEGMENT := 50        # tirages d'un segment avant d'abandonner (specification)
+const ESSAIS_SEGMENT := 50        # tirages d'un segment avant d'abandonner
 const FENETRE_VOISINS := 0.6      # m de chemin juste avant un point : voisins immediats, exclus du test d'ecart
 const TOLERANCE_ECART := 1e-4     # m, tolerance numerique sur l'ecart minimal (deux lignes a 2 x rayon exactement)
-const RECOMMENCER_MAX := ESSAIS_MAX / 100   # traces complets recommences au plus (garde-fou, cf. ESSAIS_MAX)
+const RECOMMENCER_MAX := ESSAIS_MAX / 100   # traces complets recommences au plus
 const HAUTEUR_REPLI := 3.0        # m, longueur de la droite de repli si aucun trace n'aboutit
 
 ## Axe du ruban : un point tous les ~10 mm sur les arcs, aux extremites sur les droites.
@@ -55,12 +47,12 @@ func en_texte() -> String:
 	return "Piste libre, graine %d, rayon %d mm, %d virages (angles : %s), longueur %.1f m, %d obstacle(s)" % [
 		graine, roundi(rayon * 1000.0), angles_virages.size(), ", ".join(angles), _s, obstacles.size()]
 
-# ---------------------------------------------------------------- trace
+# ----- Trace
 func _tracer() -> void:
 	var t := taille_case()
 	var cible := float(_rng.randi_range(p.longueur_min, maxi(p.longueur_min, p.longueur_max))) * t
 	var minimum := float(p.longueur_min) * t
-	var court: Dictionary = {}     # meilleur trace valide mais plus court que le minimum
+	var court: Dictionary = {}
 	for essai in RECOMMENCER_MAX:
 		var etat := _essai(cible, minimum)
 		if etat == 1:
@@ -75,7 +67,7 @@ func _tracer() -> void:
 	_reinitialiser(Vector2(0.0, 3.4))
 	_ajouter_droite(HAUTEUR_REPLI)
 
-## Un trace complet. Retourne 1 = termine et assez long, 0 = termine mais trop court, -1 = echec (a recommencer).
+## Un trace complet.
 func _essai(cible: float, minimum: float) -> int:
 	var t := taille_case()
 	_reinitialiser(Vector2(_rng.randf_range(-1.5, 1.5), 3.4))
@@ -113,7 +105,7 @@ func _terminer(minimum: float) -> int:
 		return -1
 	return 1 if _s >= minimum else 0
 
-## Tire un virage (angle et cote au hasard) jusqu'a ESSAIS_SEGMENT fois. Vrai si l'un est valide (et pose).
+## Tire un virage (angle et cote au hasard) jusqu'a ESSAIS_SEGMENT fois.
 func _essayer_virage() -> bool:
 	for i in ESSAIS_SEGMENT:
 		var angle := _rng.randf_range(p.angle_min_deg, maxf(p.angle_min_deg, p.angle_max_deg))
@@ -123,8 +115,7 @@ func _essayer_virage() -> bool:
 			return true
 	return false
 
-## Tire une droite (longueur entre droite_libre_min et droite_libre_max). Si elle atteint la cible elle doit faire au
-## moins 2 cases (barre d'arrivee).
+## Tire une droite (longueur entre droite_libre_min et droite_libre_max).
 func _essayer_droite(cible: float) -> bool:
 	var t := taille_case()
 	for i in ESSAIS_SEGMENT:
@@ -191,8 +182,7 @@ func _ajouter_virage(angle_deg: float) -> bool:
 	_dernier_segment_droit = false
 	return true
 
-## Points dans le carre utile et a au moins ecart_lignes_min de tous les points deja poses, sauf les voisins immediats
-## (moins de FENETRE_VOISINS de chemin avant le point).
+## Points dans le carre utile et assez loin des lignes deja posees.
 func _valide(pts: PackedVector2Array, pas: float) -> bool:
 	var demi := TAILLE_SOL_UTILE / 2.0
 	var ecart := p.ecart_lignes_min - TOLERANCE_ECART
@@ -242,8 +232,7 @@ func _restaurer(d: Dictionary) -> void:
 	depart = d["depart"]
 	_dir = d["dir"]
 
-# ---------------------------------------------------------------- obstacles
-## Longueur utile de la droite k (m) : la derniere perd une case (barre d'arrivee), comme sur la grille.
+# ----- Obstacles
 func _longueur_utile(k: int) -> float:
 	var longueur: float = droites[k][2]
 	return longueur - taille_case() if k == droites.size() - 1 else longueur
@@ -255,7 +244,7 @@ func _debut_permis(k: int) -> float:
 		return float(maxi(p.cases_libres_depart, 2)) * taille_case() + avant
 	return avant
 
-## Obstacles seulement sur les segments droits (meme regle de place que la grille, voir GenerateurPiste._placer_obstacles).
+## Obstacles seulement sur les segments droits.
 func _placer_obstacles() -> void:
 	_vider_obstacles()
 	var t := taille_case()
@@ -294,9 +283,8 @@ func _ajouter_obstacle_libre(k: int, s_face: float, taille: Vector3, decalage: f
 	positions_obstacles.append(s_centre - longueur / 2.0)
 	obstacles_monde.append([centre, dir])
 
-# ---------------------------------------------------------------- scenario
-## Piste decrite par desc["trace"] : [["T", longueur_mm], ["G", angle_deg], ["D", angle_deg], ...], desc["rayon_mm"].
-## Pas de hasard. Retourne false si le trace sort du sol ou se croise.
+# ----- Scenario
+# Piste decrite par desc["trace"] : [["T", longueur_mm], ["G", angle_deg], ["D", angle_deg], ...], desc["rayon_mm"].
 func depuis_scenario(desc: Dictionary) -> bool:
 	graine = 0
 	rayon = float(desc.get("rayon_mm", 120.0)) / 1000.0
@@ -317,7 +305,6 @@ func depuis_scenario(desc: Dictionary) -> bool:
 			_:
 				push_error("Scenario %s : lettre « %s » inconnue (T, G ou D)." % [desc["nom"], lettre])
 				return false
-	# Centrage
 	var mini_p := ligne[0]
 	var maxi_p := ligne[0]
 	for q in _dpts:
@@ -328,7 +315,7 @@ func depuis_scenario(desc: Dictionary) -> bool:
 		push_error("Scenario %s : piste plus grande que le sol." % desc["nom"])
 		return false
 	_translater(decalage_trace)
-	# Croisement : meme test d'ecart que le trace aleatoire, sur le trace complet
+	# Verification des croisements
 	if not _sans_croisement():
 		push_error("Scenario %s : le chemin se croise (ou deux lignes a moins de %d mm)." % [desc["nom"],
 				roundi(p.ecart_lignes_min * 1000.0)])
@@ -395,7 +382,6 @@ func _sans_croisement() -> bool:
 		g[c].append(j)
 	return true
 
-## Meme logique que GenerateurPiste._placer_obstacles_scenario, en indices de segments droits.
 func _placer_obstacles_trace(desc: Dictionary) -> bool:
 	_vider_obstacles()
 	var avant := place_avant_obstacle + p.marge_droite_avant
@@ -435,8 +421,7 @@ func _placer_obstacles_trace(desc: Dictionary) -> bool:
 		troncon_prec = k
 	return true
 
-# ---------------------------------------------------------------- outils
-## Vrai si le point (x, z du monde, en m) se projette sur un segment droit, a moins de `rayon` de distance laterale.
+# ----- Outils
 func sur_case_droite(x: float, z: float) -> bool:
 	var q := Vector2(x, z)
 	for d in droites:

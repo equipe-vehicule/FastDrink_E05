@@ -1,16 +1,4 @@
 ## Matrice de la piste aleatoire : un chemin sans croisement, puis des obstacles sur ce chemin.
-## Pure logique (aucun noeud 3D) : ConstructionPiste transforme le resultat en piste.
-##
-## Le chemin part de la derniere ligne et monte (Vector2i.UP = cap -Z dans le monde, cap du vehicule au depart).
-## Contraintes gardees (cahier des charges et physique) :
-##   - ruban de largeur_ruban, virages de rayon >= rayon_virage (120 mm), pas de croisement de lignes ;
-##   - les 2 premieres cases sont droites et sans obstacle (la voiture est posee dessus au depart).
-## Reglable dans ParametresPiste :
-##   - rayon des virages tire au hasard pour chaque piste entre rayon_virage et rayon_virage_max ;
-##   - cases voisines autorisees : demi-tours serres, lignes paralleles a une case d'ecart ;
-##   - obstacles (precisions du professeur) : seulement sur des lignes droites, centres sur la ligne, n'importe ou le
-##     long de la droite, avec la place exigee avant et apres (voir _placer_obstacles).
-## Les virages sont des quarts de cercle (90 deg) : le guide ne donne que le rayon minimal, pas d'angle.
 class_name GenerateurPiste
 extends RefCounted
 
@@ -20,8 +8,7 @@ const ESSAIS_MAX := 20000
 const TAILLE_SOL_UTILE := 7.6     # m : la grille doit tenir sur le sol de 8 m
 
 var p: ParametresPiste
-## Ligne droite que la sequence arret + recul occupe devant un obstacle (m). Fournie par qui cree le generateur
-## (Controleur.place_avant_obstacle_mm) : suit les distances d'arret et de recul de ReglagesEpreuve.
+## Ligne droite que la sequence arret + recul occupe devant un obstacle (m).
 var place_avant_obstacle := 0.0
 var graine := 0
 var rayon := 0.12                 # rayon des virages de cette piste (m)
@@ -65,9 +52,8 @@ func en_texte() -> String:
 		texte.append(ligne)
 	return "\n".join(texte)
 
-# ---------------------------------------------------------------- chemin
-## Parcours en profondeur avec retour en arriere : on avance au hasard,
-## et quand on est coince on recule d'une case pour essayer une autre direction.
+# ----- Chemin
+# Parcours en profondeur avec retour en arriere.
 func _tracer_chemin() -> void:
 	var cible := _rng.randi_range(p.longueur_min, maxi(p.longueur_min, p.longueur_max))
 	var depart := Vector2i(_rng.randi_range(1, colonnes - 2), lignes - 1)
@@ -123,8 +109,7 @@ func _longueur_droite(dir: Vector2i) -> int:
 		n += 1
 	return n
 
-## Vrai si `v` est dans la grille et vide. Si les cases voisines sont interdites,
-## `v` ne doit en plus toucher aucune case du chemin a part `depuis`.
+## Vrai si `v` est dans la grille et vide.
 func _libre(v: Vector2i, depuis: Vector2i) -> bool:
 	if not _dans_grille(v) or matrice[v.y][v.x] != VIDE: return false
 	if p.autoriser_cases_voisines: return true
@@ -134,11 +119,8 @@ func _libre(v: Vector2i, depuis: Vector2i) -> bool:
 			return false
 	return true
 
-# ---------------------------------------------------------------- obstacles
-## Obstacles seulement sur des troncons de lignes droites, a une position tiree au hasard le long de la droite, avec au
-## moins place_avant_obstacle + marge_droite_avant de ligne droite avant la face et droite_apres_min apres l'arriere (place pour l'arret, le
-## recul et le contournement). Un obstacle peut donc etre juste avant ou juste apres un virage, et plusieurs obstacles
-## peuvent se suivre sur une meme droite. Chaque case droite recoit un obstacle avec la probabilite proba_obstacle.
+# ----- Obstacles
+# Obstacles seulement sur des lignes droites, avec la place pour la manoeuvre.
 func _placer_obstacles() -> void:
 	obstacles.clear()
 	tailles_obstacles.clear()
@@ -171,9 +153,8 @@ func _ajouter_obstacle(i: int, debut: int, s_face: float, taille: Vector3, decal
 	decalages_obstacles.append(decalage)
 	_marquer(chemin[i], OBSTACLE)
 
-# ---------------------------------------------------------------- scenario
-## Piste decrite par un scenario (simulation/scenarios.gd) : meme resultat que generer(), sans hasard.
-## La grille entoure le chemin d'une case vide de chaque cote. Retourne false si le scenario est invalide.
+# ----- Scenario
+# Piste decrite par un scenario, sans hasard.
 func depuis_scenario(desc: Dictionary) -> bool:
 	graine = 0
 	rayon = float(desc.get("rayon_mm", 120.0)) / 1000.0
@@ -254,8 +235,7 @@ func _placer_obstacles_scenario(desc: Dictionary) -> bool:
 		troncon_prec = k
 	return true
 
-## Taille (largeur, hauteur, profondeur), puis pose si faces_aleatoires (tiree APRES la taille : avec faces_aleatoires
-## faux, la suite des tirages, donc la piste, est la meme qu'avant le 13 nov.).
+## Taille (largeur, hauteur, profondeur), puis pose si faces_aleatoires.
 func _tirer_taille() -> Vector3:
 	var t_min := p.taille_obstacle
 	var t_max := p.taille_obstacle_max
@@ -284,10 +264,7 @@ func _troncons_droits() -> Array:
 		troncons.append([debut, chemin.size() - 2])
 	return troncons
 
-## Case droite (la precedente, elle et la suivante sont alignees), avec une case de chaque cote dans la grille
-## (le contournement sort de la case) et sans ruban dans ces cases laterales : « toujours la place pour la
-## manoeuvre » (precisions du 12 nov.) ; un ruban voisin a 2 x rayon (>= 240 mm) serait sous la voiture qui
-## contourne (revue 07, HYPOTHESE : somme de cotes, voir REVUE_07 section 5).
+## Case droite avec la place pour le contournement des deux cotes.
 func _case_droite(i: int) -> bool:
 	var dir := chemin[i] - chemin[i - 1]
 	if chemin[i + 1] - chemin[i] != dir: return false
@@ -296,7 +273,6 @@ func _case_droite(i: int) -> bool:
 	return not chemin.has(chemin[i] + cote) and not chemin.has(chemin[i] - cote)
 
 ## Vrai si le point (x, z du monde, en m) est sur une case droite du chemin (meme direction en entree et en sortie).
-## Meme repere que ConstructionPiste : grille centree sur l'origine du monde.
 func sur_case_droite(x: float, z: float) -> bool:
 	var t := taille_case()
 	var c := Vector2i(((Vector2(x, z) + Vector2(colonnes, lignes) * t / 2.0) / t).floor())
@@ -307,7 +283,7 @@ func sur_case_droite(x: float, z: float) -> bool:
 	var d_out := chemin[i + 1] - chemin[i] if i < chemin.size() - 1 else d_in
 	return d_in == d_out
 
-# ---------------------------------------------------------------- outils
+# ----- Outils
 func _vider_matrice() -> void:
 	matrice.clear()
 	for y in lignes:

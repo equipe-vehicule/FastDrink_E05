@@ -1,13 +1,7 @@
-## Decor "jeu video" autour d'une piste generee : route en asphalte sous le ruban, bordures rouges et blanches,
-## damier de depart, arche d'arrivee, arbres, buissons et rochers dans les zones libres.
-##
-## PUREMENT VISUEL : aucun StaticBody3D, donc rien n'est vu par les sondes (couche RUBAN), par l'ultrason
-## (couche OBSTACLE) ni par la physique. Pistes._regler_couches range tout StaticBody3D en obstacle : il ne faut
-## jamais en ajouter ici. La vegetation reste a distance_vegetation de la ligne : la voiture qui contourne un
-## obstacle (jusqu'a ~45 cm de la ligne) ne traverse pas les arbres.
+## Decor autour d'une piste generee.
 class_name DecorPiste
 
-const Y_ROUTE := 0.0001          # ruban a 0.0005 (ConstructionPiste.HAUTEUR_RUBAN), herbe a -0.002 (Monde)
+const Y_ROUTE := 0.0001          # juste sous le ruban, au-dessus de l'herbe
 const Y_BORDURE := 0.0003
 const LARGEUR_BORDURE := 0.02
 const DISTANCE_VEGETATION := 0.6 # m de la ligne et des obstacles
@@ -72,8 +66,7 @@ static func positions_libres(rng: RandomNumberGenerator, coin_min: Vector2, coin
 			res.append(c)
 	return res
 
-## Arbres (sapins et feuillus), buissons et rochers, en MultiMesh (un appel de dessin par type).
-## ombres = false pour la foret lointaine : les ombres redessinent tous les arbres et ralentissaient la simulation.
+## Arbres, buissons et rochers en MultiMesh (ombres = false : plus rapide).
 static func vegetation(places: Array[Vector2], rng: RandomNumberGenerator, echelle := 1.0, ombres := true) -> Node3D:
 	var racine := Node3D.new()
 	racine.name = "Vegetation"

@@ -1,46 +1,9 @@
 #!/usr/bin/env python3
 """Rayon de braquage ET vitesse réels en butée, à la vitesse du contournement, à droite et à gauche.
 
-Pourquoi (9 déc.) : dans les journaux du contournement (contournement_20261209_021014 à 023640), les sondes
-retrouvent le ruban alors que l'odométrie croit la voiture déjà de l'autre côté : la voiture est en réalité 20 à
-190 mm plus loin. L'odométrie calcule le cap avec cap += v / empattement · tan(roues) · dt ; elle se trompe si le
-RAYON réel (empattement / tan(roues)) ou la VITESSE réelle (TABLE_VITESSE) n'est pas celle du modèle, ou si les deux
-côtés diffèrent. Les journaux seuls ne séparent pas ces causes.
+python3 mesures/mesure_rayon_braquage.py                 # droite puis gauche, commande 23
+python3 mesures/mesure_rayon_braquage.py --cotes gauche --repetitions 2
 
-Différence avec verifier_materiel.py cercle (2 déc.) : ce cercle-là a donné le rayon (environ 215 mm à gauche,
-205 à droite, valeurs « environ ») à la commande 18, servo 45 et 135, sans la vitesse. Ici : la commande du
-contournement (23 = 90 mm/s selon TABLE_VITESSE), les angles qu'il envoie vraiment, et la vitesse réelle en virage.
-
-Angles envoyés (comme pilote.angle_servo + front_wheels.turn) : SERVO_CENTRE_DEG ± 45, puis borne 45-135 de la
-bibliothèque. Avec SERVO_CENTRE_DEG = 88 : droite 133 (+45), gauche 43 -> 45 (+-43 seulement, borne).
-
-Principe, pour chaque côté :
-  1. Marques au sol à côté des DEUX roues arrière, en face du centre du moyeu (milieu du pneu au sol).
-  2. Entrée : la voiture tourne en butée. Entrée quand elle est revenue parallèle à son départ, dans l'autre sens
-     (demi-tour) : elle s'arrête. Marquer de nouveau les deux roues arrière.
-  3. Mesurer deux cordes : roue extérieure départ -> arrivée, roue intérieure départ -> arrivée.
-     Rayon au milieu de l'essieu arrière : R = (corde ext + corde int) / 4. La demi-voie (corde ext - corde int) / 4
-     sert de contrôle (une erreur de mesure la rend absurde).
-  4. Entrée : la voiture repart. Entrée chaque fois qu'elle est de nouveau parallèle au départ (dans un sens ou
-     dans l'autre, donc tous les demi-tours), au moins 3 fois ; « f » + Entrée pour l'arrêter. La vitesse réelle vient
-     de la pente temps / demi-tours (droite ajustée) : le démarrage et le temps de réaction moyen s'annulent.
-
-Ce qui est éliminé et pourquoi :
-  - angle d'arrêt pas exactement 180° : la corde vaut 2R·sin(θ/2) ; à ±15° près, l'erreur sur R est < 1 %.
-  - largeur de la voie (non mesurée) : la moyenne des deux roues donne le milieu de l'essieu.
-  - temps de réaction : il ne compte que par sa VARIATION d'un appui à l'autre (pente ajustée sur 3 appuis ou plus).
-
-Limites :
-  - Juger « parallèle » à l'œil : environ ±10° (HYPOTHÈSE), soit ±0,3 s par appui à 90 mm/s et R ≈ 210 mm ; sur
-    3 demi-tours (~22 s), environ ±2 % sur la vitesse. Plus de demi-tours = plus précis.
-  - Mesure en régime établi, servo déjà en butée : le retard du servo et les rampes du contournement ne sont pas
-    mesurés ici. Ils restent une cause possible si rayon et vitesse sont conformes au modèle.
-  - Sol : faire la mesure sur le même sol que la piste (le glissement des pneus change le rayon et la vitesse).
-
-    python3 mesures/mesure_rayon_braquage.py                 # droite puis gauche, commande 23
-    python3 mesures/mesure_rayon_braquage.py --cotes gauche --repetitions 2
-
-Place libre : un carré d'environ 70 cm. Cuvette montée comme en course (la bille peut être retirée).
 Ctrl+C = arrêt immédiat. Fichier : mesures/rayon_braquage_<date>.csv (un essai par ligne).
 """
 import argparse
@@ -49,15 +12,14 @@ import time
 
 from commun import robot, ouvrir_csv, vitesse_m_s, demander_mm
 
-ECART_BUTEE_DEG = 45.0          # écart de servo envoyé en butée par le contournement (--braquage-sortie/retour 45)
-BORNE_MIN, BORNE_MAX = 45, 135  # front_wheels.turn (04_Code-de-depart, turning_max = 45 autour de 90)
-COMMANDE_CONTOURNEMENT = 23     # 90 mm/s (--vitesse-contour) selon TABLE_VITESSE : 0,071 m/s à 20, 0,106 à 25
+ECART_BUTEE_DEG = 45.0          # braquage en butée
+BORNE_MIN, BORNE_MAX = 45, 135  # butées du servo
+COMMANDE_CONTOURNEMENT = 23     # environ 90 mm/s
 APPUIS_MIN = 3
 
 
 def angle_envoye(centre, ecart, cote):
-    """Angle reçu par le servo pour la butée de ce côté : (angle, borné ?). Même arrondi que pilote.angle_servo,
-    puis la borne de front_wheels.turn."""
+    """Angle reçu par le servo pour la butée de ce côté : (angle, borné ?)."""
     brut = int(round(centre + (ecart if cote == "droite" else -ecart)))
     a = min(max(brut, BORNE_MIN), BORNE_MAX)
     return a, a != brut
@@ -70,8 +32,7 @@ def rayon_depuis_cordes(corde_ext, corde_int, angle_deg=180.0):
 
 
 def periode_demi_tour(temps):
-    """Durée d'un demi-tour (s) : pente de la droite temps = a + b·k ajustée sur les appuis k = 0, 1, 2…
-    Rend (pente, plus grand écart d'un appui à la droite) ; None s'il y a moins de APPUIS_MIN appuis."""
+    """Durée d'un demi-tour (s) ; None s'il n'y a pas assez d'appuis."""
     n = len(temps)
     if n < APPUIS_MIN:
         return None
@@ -88,9 +49,7 @@ def rayon_modele(ecart_servo_deg, empattement_mm, roues_max_deg):
 
 
 def bilan(rayon_mm, periode_s, commande, ecart_modele_deg, empattement_mm, roues_max_deg):
-    """Comparaison au modèle. Gains = réel / modèle, comme ceux ajustés sur les journaux :
-    gain_rayon = R_modèle / R_réel (rotation par mm parcouru), gain_vitesse = v_réelle / v_table,
-    gain_cap = leur produit (rotation par seconde, ce que l'odométrie intègre)."""
+    """Comparaison au modèle."""
     v_reelle = math.pi * rayon_mm / periode_s
     v_table = vitesse_m_s(commande) * 1000.0
     r_mod = rayon_modele(ecart_modele_deg, empattement_mm, roues_max_deg)
@@ -101,14 +60,14 @@ def bilan(rayon_mm, periode_s, commande, ecart_modele_deg, empattement_mm, roues
 
 
 def lire_modele():
-    """(empattement, angle des roues en butée) de reglages_robot.json, comme l'odométrie."""
+    """(empattement, angle des roues en butée) de reglages_robot.json."""
     from fastdrink.conduite.reglages import lire_reglages_robot
     r = lire_reglages_robot()
     return r["empattement_mm"], r["angle_roues_max_deg"]
 
 
 def compter_demi_tours(t_depart):
-    """Appuis sur Entrée pendant que la voiture tourne ; « f » arrête. Rend les instants (s depuis t_depart)."""
+    """Appuis sur Entrée pendant que la voiture tourne ; « f » arrête."""
     temps = []
     while True:
         rep = input(f"  demi-tour {len(temps) + 1} : Entrée quand la voiture est parallèle au départ "
@@ -140,7 +99,7 @@ def main():
     resultats = []
     try:
         with robot() as (bw, fw):
-            fw.wheel.offset = config.FW_WHEEL_OFFSET      # même décalage que conduire.py
+            fw.wheel.offset = config.FW_WHEEL_OFFSET
             plan = [c for c in args.cotes for _ in range(args.repetitions)]
             for i, cote in enumerate(plan, 1):
                 angle, borne = angle_envoye(centre, ECART_BUTEE_DEG, cote)

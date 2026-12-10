@@ -1,16 +1,10 @@
 #!/usr/bin/env python3
-"""Mesure 2 : distance reculée réelle (recul en boucle ouverte, sans suivi de ligne).
+"""Mesure 2 : distance reculée réelle (recul sans suivi de ligne).
 
-Le robot recule droit pendant une durée calculée = distance visée / vitesse (table mesurée par l'équipe,
-logbooks GitHub, « idem à reculons »). On mesure à la règle la distance réellement reculée.
-Écart visé (fiche) : moins de 15 mm. Limite du guide : moins de 200 mm.
+python3 mesures/mesure_recul.py                    # 5 essais, 150 mm, commande 30 %
+python3 mesures/mesure_recul.py -d 150 -v 30 --duree 1.4   # impose la durée (s) au lieu de la calculer
 
-    python3 mesures/mesure_recul.py                    # 5 essais, 150 mm, commande 30 %
-    python3 mesures/mesure_recul.py -d 150 -v 30 --duree 1.4   # impose la durée (s) au lieu de la calculer
-
-Marquer au sol la position de départ (avant du robot) ; la distance reculée = déplacement de ce repère.
-Ctrl+C = arrêt immédiat. L'accélération du robot (environ 0,6 s de 0 à 100 %) n'est pas comptée dans
-le calcul : l'écart mesuré montre justement son effet.
+Ctrl+C = arrêt immédiat.
 """
 import argparse
 import time

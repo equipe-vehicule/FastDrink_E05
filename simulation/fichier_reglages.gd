@@ -1,18 +1,11 @@
-## Lecture du fichier unique des valeurs du robot (reglages_robot.json, racine du depot).
-## Seul code lie a Godot pour les reglages : le code Python du robot fera la meme chose avec json.load.
-## Chaque entree du fichier : {"valeur", "unite", "statut", "source", "tache"} ; on ne garde que la valeur.
-## Charge par preload (pas de class_name) : utilisable sans editeur, sans scan du systeme de fichiers.
+## Lecture de reglages_robot.json.
 extends RefCounted
 
 const CHEMIN := "res://reglages_robot.json"
 const CHAMPS := ["valeur", "unite", "statut", "source", "tache"]
 const STATUTS := ["provisoire", "mesuré", "hypothèse"]
 
-## MODELE IDEAL (option --modele=ideal, propriete modele_ideal du noeud Simulation) : valeurs appliquees PAR-DESSUS
-## reglages_robot.json (qui porte le modele realiste). Seul endroit ou le modele ideal est defini : mesures sans bruit,
-## sans valeur aberrante, sans biais, sans retard ; vitesse lineaire de 4 mm/s par commande (pas de table, donc pas de
-## zone morte) ; moteur instantane ; filtre de l'ultrason = mediane de 3 ; odometrie exacte. C'est l'etat de la
-## simulation avant l'etape 9 : le banc doit redonner exactement les CSV de reference (essais/).
+## Modele ideal (--modele=ideal) : valeurs appliquees par-dessus reglages_robot.json.
 const VALEURS_IDEALES := {
 	"frequence_ultrason_hz": 20.0,
 	"bruit_ultrason_mm": 0.0,
@@ -29,7 +22,7 @@ const VALEURS_IDEALES := {
 	"erreur_vitesse_odometrie": 0.0,
 }
 
-## Rend {nom: valeur} (avec VALEURS_IDEALES par-dessus si ideal) ; dictionnaire vide si le fichier est absent ou illisible (erreur signalee).
+## Rend {nom: valeur} ; dictionnaire vide si le fichier est illisible.
 static func lire(chemin := CHEMIN, ideal := false) -> Dictionary:
 	var texte := FileAccess.get_file_as_string(chemin)
 	if texte.is_empty():

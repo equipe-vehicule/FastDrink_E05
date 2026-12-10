@@ -1,13 +1,8 @@
 #!/usr/bin/env python3
 """Mesure 3 : fréquence réelle de la boucle de commande sur le Pi.
 
-La simulation suppose 50 Hz (fiche : seuil de 20 %). On mesure la période de la boucle :
-  - sans ultrason (boucle à vide : plafond du Pi) ;
-  - avec une mesure ultrason bloquante par tour (cas réel, limité à ~16 Hz par les 60 ms minimales du capteur).
-Aucun moteur n'est commandé : le robot reste immobile.
-
-    python3 mesures/mesure_boucle.py            # 500 tours par cas
-    python3 mesures/mesure_boucle.py -n 1000
+python3 mesures/mesure_boucle.py            # 500 tours par cas
+python3 mesures/mesure_boucle.py -n 1000
 """
 import argparse
 import statistics

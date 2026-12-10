@@ -1,43 +1,4 @@
-"""CONTRÔLEUR DU VÉHICULE : à chaque pas, choisit quel algorithme commande la voiture (machine à états).
-Entrées  : sondes (5 valeurs 0/1, de gauche à droite), distance_cm (ultrason, -1 si rien), dt (s)
-Sorties  : (vitesse -100..100, angle 45..135)  [le .gd rend {"vitesse": ..., "angle": ...}]
-Aucune dépendance à Godot : la même logique que simulation/controleur.gd (portage, lot C).
-
-Exigences du client et modules qui y répondent :
-  - suivre la ligne-guide (ruban de 18 mm, courbes de 120 mm et plus)  -> SuiviLigne, Rattrapage
-  - s'arrêter à une distance prédéterminée d'un obstacle (+/- 30 mm)   -> ArretObstacle
-  - contourner des obstacles en quittant la ligne                      -> ContournementFluide, Contournement
-  - suivre la ligne en reculant sur moins de 200 mm                    -> ReculLigne
-Devant chaque obstacle (précision du professeur) : arrêt, recul en suivant la ligne, puis contournement.
-Outils : FiltreUltrason, Odometrie, MemoireParcours, RepriseDouce.
-Réglages : ReglagesRobot (dimensions du robot), ReglagesEpreuve (distances d'arrêt et de recul, obstacle).
-
-États :
-  SUIVI                : SuiviLigne commande. Obstacle sur le chemin : freinage et arrêt à
-                         ReglagesEpreuve.distance_arret_mm, puis DECISION.
-  DECISION             : immobile ReglagesEpreuve.pause_avant_recul_s, puis RECUL_OBSTACLE (cas normal),
-                         évitement hors ligne (voiture pas sur la ligne) ou demi-tour (obstacle déjà contourné, vu
-                         de dos : la voiture roule à l'envers).
-  RECUL_OBSTACLE       : recul de ReglagesEpreuve.distance_recul_mm en suivant la ligne (ReculLigne), pause, puis
-                         contournement depuis l'arrêt : fluide si la place mesurée le permet, sinon par phases.
-  CONTOURNEMENT        : Contournement (par phases) commande -> SUIVI ou RETROUVER.
-  CONTOURNEMENT_FLUIDE : ContournementFluide commande (trajectoire lisse depuis l'arrêt) -> SUIVI.
-  RATTRAPAGE           : ligne perdue dans un virage serré : marche arrière (Rattrapage) -> SUIVI.
-  RETROUVER            : ligne perdue depuis longtemps : va où elle doit être, puis spirale (RetrouverLigne).
-  DEMI_TOUR            : pivot d'environ 180 deg (DemiTour) -> SUIVI ou RETROUVER.
-  RECUL_LIGNE / ARRET  : recul en suivant la ligne (ReculLigne), puis arrêt.
-  BLOQUE               : arrêt de sécurité ; repart si la ligne est revue.
-  ARRIVEE              : barre d'arrivée franchie (5 sondes en travers) : arrêt définitif.
-Après toute manœuvre, RepriseDouce limite vitesse et braquage pendant 1 s (sinon la bille tombe).
-
-Sens de marche : après un contournement près d'une épingle, la ligne retrouvée peut partir dans l'autre sens et le
-PID la suivre à l'envers (journal Godot du 6 novembre : 8 reprises sur 20). MemoireParcours garde le chemin parcouru
-et les obstacles contournés : remonter le chemin sur contresens_max_mm, ou retrouver devant soi un obstacle déjà
-contourné, déclenche un demi-tour. Le contresens n'est surveillé qu'après une manœuvre qui quitte la ligne (sur
-surveillance_contresens_mm) : en suivi continu, l'odométrie seule déclenchait de faux demi-tours (robot, 2 déc.).
-Détection en virage : l'ultrason vise tout droit, hors de la piste ; un écho au-delà de la distance où la ligne sort
-du cône vient d'un objet qui n'est pas sur le chemin : il est ignoré (_portee_utile_mm).
-"""
+"""Contrôleur du véhicule : machine à états qui choisit quel algorithme commande la voiture."""
 import enum
 
 from . import constantes
@@ -68,39 +29,27 @@ class Controleur:
     ETATS_MANOEUVRE = [Etat.CONTOURNEMENT, Etat.CONTOURNEMENT_FLUIDE, Etat.RATTRAPAGE, Etat.DEMI_TOUR, Etat.RETROUVER]
     ETATS_HORS_LIGNE = [Etat.CONTOURNEMENT, Etat.CONTOURNEMENT_FLUIDE, Etat.DEMI_TOUR, Etat.RETROUVER]   # quittent la ligne
     TIMEOUT_ETAT_S = 10.0         # sécurité : une phase de manœuvre ne dure jamais plus longtemps
-    FACTEUR_DUREE_PLAN = 1.5   # HYPOTHÈSE : délai du contournement court = 1,5 x sa durée prévue (vitesse réelle 63 pour 70 de consigne)
-    # Zone morte de la pose de départ (9 déc., 17 journaux du 1er obstacle : écart -7 à +3 mm, cap -2 à +4,9 deg, soit
-    # la précision du suivi après le recul, pas un vrai défaut de position). Dans cette zone le contournement part de
-    # « sur la ligne, dans l'axe » : le plan est le même à chaque obstacle. HYPOTHÈSE : seuils tirés de ces journaux.
+    FACTEUR_DUREE_PLAN = 1.5   # délai du contournement court = 1,5 x sa durée prévue
+    # Zone morte de la pose de départ : dedans, la voiture est considérée sur la ligne, dans l'axe.
     POSE_ZONE_MORTE_MM = 10.0
     POSE_ZONE_MORTE_DEG = 6.0
-    POSE_ECART_MAX_MM = 80.0   # HYPOTHÈSE : au-delà, la pose de départ du contournement est jugée fausse (à mesurer)
-    POSE_CAP_MAX_DEG = 25.0    # HYPOTHÈSE : idem pour le cap
-    SEUIL_MARCHE_MM_S = 4.0       # roule au-delà de cette vitesse (= 1 commande à 4 mm/s par commande)
-    SEUIL_ARRET_MM_S = 2.0        # arrêtée sous cette vitesse (= 0,5 commande à 4 mm/s par commande)
-    LISSAGE_BRAQUAGE_S = 0.5      # constante de temps du braquage moyen (détection en virage, choix du côté)
+    POSE_ECART_MAX_MM = 80.0   # au-delà, la pose de départ du contournement est jugée fausse
+    POSE_CAP_MAX_DEG = 25.0    # idem pour le cap
+    SEUIL_MARCHE_MM_S = 4.0       # roule au-delà de cette vitesse
+    SEUIL_ARRET_MM_S = 2.0        # arrêtée sous cette vitesse
+    LISSAGE_BRAQUAGE_S = 0.5      # constante de temps du braquage moyen
 
-    ## Réglages : les valeurs sont dans reglages_algorithmes.json (objet « controleur »), lues au démarrage ; ici : type
-    ## et justification seulement.
     REGLAGES = {
-        "contournement_fluide": bool,   # false : toujours le contournement par phases (après l'arrêt et le recul)
+        "contournement_fluide": bool,   # false : toujours le contournement par phases
         "recul_fin_ligne_mm": float,    # piste Recul : > 0 = à la fin de la ligne, s'arrêter puis reculer de ça
         "hors_ligne_apres_s": float,    # ligne perdue depuis ça : la voiture n'est plus sur la ligne
         "portee_hors_ligne_mm": float,  # hors ligne, tout écho plus proche que ça est sur son chemin
         "echos_hors_ligne": int,        # pas consécutifs avec écho brut avant d'interrompre une orbite ou une recherche
         "contresens_max_mm": float,     # distance parcourue à contresens sur la ligne avant le demi-tour
-        # HYPOTHESE (2 déc.) : distance de suivi pendant laquelle le contresens est surveillé après une manœuvre qui
-        # quitte la ligne (CONTOURNEMENT, CONTOURNEMENT_FLUIDE, RETROUVER, DEMI_TOUR). Seule une telle manœuvre peut
-        # retourner la voiture ; en suivi continu ou après un rattrapage, l'odométrie seule déclenchait de faux
-        # demi-tours dans une épingle (robot, journal ligne_20261202_001842, ESSAIS_ROBOT.md étape 4c).
+        # Distance de suivi pendant laquelle le contresens est surveillé après une manœuvre.
         "surveillance_contresens_mm": float,
-        # HYPOTHESE (14 nov., Mehdi) : doit depasser absence_proche_s (1,0 s : le filtre garde un obstacle a moins de
-        # 60 mm jusqu'a 1 s sans echo, un delai plus court couperait une manoeuvre normale sur un echo perdu) ; 2 s de
-        # plus pour un obstacle passager (main), sans mesure ; a verifier sur le robot. Raison : sur le robot, un faux
-        # echo persistant sous 40 mm gelait la manoeuvre indefiniment (relecture du portage, 14 nov.).
-        "arret_urgence_max_s": float,   # arrêt d'urgence continu (écho sous distance_securite_mm) au-delà de ça : la manœuvre se termine
-        # Ajouts du robot (3-8 déc.), partagés avec la simulation depuis le 8 déc. (étape 2 de la traduction) ; origine
-        # et justification de chaque valeur : commentaires de __init__ ci-dessous. 0 = désactivé.
+        # Doit dépasser absence_proche_s.
+        "arret_urgence_max_s": float,   # arrêt d'urgence plus long que ça : la manœuvre se termine
         "braquage_max_suivi_deg_s": float,      # vitesse du servo en SUIVI, ligne au centre
         "braquage_max_bord_deg_s": float,       # vitesse du servo en SUIVI, ligne au bord ou perdue
         "acceleration_lacet_max_mm_s2": float,  # budget latéral de la cuvette (vitesse du servo selon la vitesse)
@@ -126,12 +75,10 @@ class Controleur:
     def __init__(self):
         # ----- Réglages propres au contrôleur
         self.contournement_fluide = False
-        ## Option --arrivee-biais (10 déc.) : après ce nombre de secondes de parcours, 4 sondes voisines ou 5 en suivi =
-        ## barre d'arrivée, même sans être centré (0 = désactivé). Journaux complet_20261210_154707 et 165716 : barre
-        ## abordée de biais en rejoignant la ligne après un contournement, ignorée.
+        ## Après ce nombre de secondes, 4 ou 5 sondes en suivi = barre d'arrivée (0 = désactivé).
         self.arrivee_biais_s = 0.0
         self._t_parcours = 0.0
-        self.fluide_apres_refus = False   # option de conduire.py (--repli-phases l'enlève) : plan refusé -> repris sur la ligne, dans l'axe
+        self.fluide_apres_refus = False   # plan refusé -> repris sur la ligne, dans l'axe
         self.recul_fin_ligne_mm = 0.0
         self.hors_ligne_apres_s = 0.0
         self.portee_hors_ligne_mm = 0.0
@@ -139,59 +86,31 @@ class Controleur:
         self.contresens_max_mm = 0.0
         self.surveillance_contresens_mm = 0.0
         self.arret_urgence_max_s = 0.0
-        # Robot seulement (hors de reglages_algorithmes.json ; False = comme la simulation) : contournement fluide fini
-        # sans revoir la ligne -> RETROUVER (va où la ligne doit être, puis spirale) au lieu de SUIVI, dont le
-        # rattrapage recule braqué (fait pour les virages serrés). Journal contournement_20261202_220117.
+        # Robot seulement : contournement fini sans revoir la ligne -> RETROUVER.
         self.retrouver_apres_fluide = False
         self.pose_depart = (0.0, 0.0, False)   # (écart mm, cap deg, remplacée) au dernier départ de contournement
-        # Robot seulement (9 déc., accord de Mehdi ; False = comme la simulation) : voiture pas parallèle à la ligne en
-        # longeant la boîte ; servo moyen en suivi juste avant la boîte de 87,3 à 90,6 (envoyé, 12 passages) au lieu
-        # de 88. True : le contournement court joue son plan autour du servo moyen mesuré en suivi sur les derniers
-        # servo_droit_distance_mm (pondéré par la distance), s'il est à moins de servo_droit_max_deg de 90 ; sinon 90.
+        # Robot seulement : le contournement court utilise comme angle droit le servo moyen mesuré en suivi.
         self.servo_droit_mesure = False
-        # Robot seulement (9 déc., bille agitée par le recul : montée 150 et freinage 250 mm/s^2 ; 0 = rampes du robot,
-        # comme avant) : accélération et décélération (mm/s^2) pendant RECUL_OBSTACLE et RECUL_LIGNE seulement.
-        # HYPOTHÈSE : 80 donne un recul plus doux ; non mesuré. Voir ReculLigne.deceleration_mm_s2 (même valeur).
+        # Robot seulement (0 = désactivé) : accélération du recul (mm/s^2), plus douce.
         self.accel_recul_mm_s2 = 0.0
-        # Robot seulement (9 déc., essai 192539 : bille tombée au freinage du rattrapage) : décélération (mm/s^2) pendant
-        # RATTRAPAGE avant la marche arrière ; 0 = freinage du robot, comme avant. HYPOTHÈSE à essayer : 120 ; non mesuré.
+        # Robot seulement (0 = désactivé) : décélération pendant RATTRAPAGE (mm/s^2).
         self.decel_rattrapage_mm_s2 = 0.0
-        # Robot seulement (conduire.py --accel-recul-rattrapage, 9 déc.) : accélération et freinage (mm/s2) de la marche
-        # arrière du rattrapage, comme accel_recul_mm_s2 pour les autres reculs. 0 = rampes du robot (montée 150, freinage
-        # 250 : arrêt de la marche arrière en 0,3 s, journal 204231 : la bille oscille).
+        # Robot seulement : accélération de la marche arrière du rattrapage (mm/s^2). 0 = désactivé.
         self.accel_recul_rattrapage_mm_s2 = 0.0
-        # Vitesse (mm/s) sous laquelle le moteur ne tourne pas à reculons (zone morte : table_vitesse_arriere_mm_s, 1re
-        # vitesse non nulle). Avec accel_recul_mm_s2 > 0, la rampe saute à cette vitesse au départ et la garde jusqu'à
-        # l'arrêt au lieu de traverser la zone morte (essai du 9 déc. : avec 80 mm/s2 le robot ne bougeait presque pas).
+        # Vitesse (mm/s) sous laquelle le moteur ne tourne pas à reculons.
         self.vitesse_min_recul_mm_s = 0.0
-        self.servo_droit_distance_mm = 300.0   # HYPOTHÈSE : ~la droite vue avant l'arrêt
-        self.servo_droit_max_deg = 3.0         # HYPOTHÈSE : au-delà, la voiture était en virage
-        # Robot seulement, suivi doux (3 déc. au soir, accord de Mehdi ; 0 = désactivé, comme la simulation) : vitesse
-        # maximale de rotation du servo (deg/s) en SUIVI, hors reprise douce. Journaux contournement_20261203_214121 à
-        # 214800 : sauts du servo jusqu'à 80° en un pas (0,06 s), bille secouée avant et après le contournement.
+        self.servo_droit_distance_mm = 300.0
+        self.servo_droit_max_deg = 3.0         # au-delà, la voiture était en virage
+        # Robot seulement (0 = désactivé) : vitesse maximale du servo (deg/s) en SUIVI.
         self.braquage_max_suivi_deg_s = 0.0
-        # Robot seulement (7 déc., soir, accord de Mehdi ; 0 = désactivé) : vitesse maximale du servo (deg/s) en SUIVI
-        # quand la ligne arrive au bord (sonde 0 ou 4 allumée) ou est perdue. Journal ligne_20261207_222416 (150 mm/s) :
-        # à 60°/s, la ligne est perdue avec le servo à 112° ; le braquage à fond (135°) arrive 0,36 s plus tard.
+        # Robot seulement (0 = désactivé) : idem quand la ligne est au bord ou perdue.
         self.braquage_max_bord_deg_s = 0.0
         self._ligne_au_bord = False
-        self._ligne_revenue = False   # ligne revue sur s1-s3 (ou s2 si entree_tot) : fin du 1er temps
-        # Robot seulement (7 déc., nuit, accord de Mehdi ; 0 = désactivé, comme la simulation) : vitesse du servo selon la
-        # vitesse de la voiture, budget d'accélération latérale de la cuvette (mm/s²). Loi des collègues (branche
-        # portage-python-revues, braquage_max_suivi_selon_vitesse) : vitesse de lacet de la voiture = v · tan(roues) /
-        # empattement, donc un braquage qui tourne à w (rad/s) donne à la cuvette, essieu_cuvette_mm devant l'essieu, une
-        # accélération latérale ~ v · w · essieu_cuvette / empattement ; limite = budget / ce rapport, jamais sous
-        # braquage_max_suivi_deg_s. Il ne fait que RÉDUIRE la vitesse du servo : min(60°/s au centre ou 180°/s au bord,
-        # budget). Version du 7 déc. qui le laissait remplacer la vitesse du centre : à basse vitesse, servo à 180°/s
-        # au centre, oscillations de ±30° à ~1,5 Hz en sortie de virage et bille tombée (journaux de Mehdi
-        # ligne_20261208_011331 et 011433 : 41 et 21 pas de 9° ou plus, contre 3 à 7 avant). Valeur : voir conduire.py.
+        self._ligne_revenue = False   # ligne revue : fin du 1er temps
+        # Robot seulement (0 = désactivé) : limite le servo selon la vitesse (accélération latérale de la bille, mm/s²).
         self.acceleration_lacet_max_mm_s2 = 0.0
-        self.essieu_cuvette_mm = 137.0       # picar.glb, nœud Plaquette (centre de la cuvette devant l'essieu arrière)
-        # Robot seulement (7 déc., nuit, accord de Mehdi ; 0 = désactivé) : garde anti-zigzag. Un changement de sens du
-        # servo envoyé compte quand l'aller a fait au moins garde_servo_deg en moins de garde_demi_periode_s ;
-        # garde_changements changements en moins de garde_fenetre_s -> vitesse cible plafonnée à garde_vitesse_mm_s
-        # pendant garde_fenetre_s. Règle et valeurs des collègues (branche portage-python-revues, journal
-        # ligne_20261207_220330 à 210 mm/s : allers-retours de 28 à 42° en 0,3 à 0,4 s, bille en résonance). HYPOTHÈSES.
+        self.essieu_cuvette_mm = 137.0
+        # Robot seulement (0 = désactivé) : garde anti-zigzag.
         self.garde_vitesse_mm_s = 0.0
         self.garde_servo_deg = 25.0
         self.garde_demi_periode_s = 0.6
@@ -203,51 +122,27 @@ class Controleur:
         self._garde_sens = 0
         self._garde_changements = []         # instants des changements comptés
         self._garde_fin = -1.0               # fin du plafond de vitesse
-        # Robot seulement (7 déc., soir, accord de Mehdi ; 0 = désactivé, comme la simulation) : mise en forme des
-        # changements de vitesse en SUIVI (« input shaping » ZV) : la vitesse envoyée est la moyenne de la vitesse après
-        # rampe maintenant et il y a mise_en_forme_s. Chaque changement se fait en deux moitiés séparées d'une
-        # demi-période de la bille ; l'oscillation lancée par la 1re moitié est annulée par la 2e. Valeur : demi-période
-        # mesurée par Mehdi le 7 déc. (5 allers-retours en 5,15 s). Contournée (vitesse après rampe seule) hors SUIVI,
-        # cible <= 0 ou obstacle à portée : l'arrêt devant l'obstacle reste celui qui est validé.
+        # Robot seulement (0 = désactivé) : changements de vitesse en deux moitiés, pour ne pas faire osciller la bille.
         self.mise_en_forme_s = 0.0
         self._v_rampe = 0.0                  # vitesse après rampe, avant mise en forme (mm/s)
         self._historique_rampe = []          # [(temps, vitesse après rampe)] sur mise_en_forme_s
         self._t_forme = 0.0
         self._obstacle_a_portee = False      # _approche_obstacle : un écho est sur le chemin à ce pas
-        # Robot seulement (8 déc., accord de Mehdi ; 0 = désactivé, comme la simulation) : braquage en deux temps à
-        # l'entrée d'un virage (« input shaping » ZV sur le servo). Quand la ligne arrive au bord (sonde extérieure ou
-        # perdue) après au moins entree_rearmement_s sans bord, le servo ne fait que la moitié du braquage demandé
-        # (autour de 90) pendant entree_deux_temps_s, puis le braquage complet : l'oscillation de la bille lancée par la
-        # 1re moitié est annulée par la 2e. Constat : journaux de Mehdi du 8 déc. (012335, 012724, 012819 ; pire marge
-        # de la bille à l'entrée du 1er virage) ; modèle de bille des collègues rejoué sur ces journaux : marge à
-        # l'entrée 0,45 -> 0,22-0,28. Jamais de retour en arrière du servo. Pas pendant la reprise douce (contournement
-        # inchangé). Valeurs : voir conduire.py.
+        # Robot seulement (0 = désactivé) : braquage en deux temps à l'entrée d'un virage, pour la bille.
         self.entree_deux_temps_s = 0.0
         self.entree_rearmement_s = 1.0
-        self.entree_fraction = 0.5           # part du braquage au 1er temps (0,5 = ZV exact ; plus = braque plus tôt)
-        # Robot seulement (8 déc., accord de Mehdi ; 0 = désactivé) : vitesse cible plafonnée à entree_vitesse_mm_s
-        # pendant le 1er temps du braquage d'entrée. Journaux 013813 et 013910 (deux temps seuls) : bille plus stable,
-        # mais ligne perdue 3,4 à 4,2 s par virage au lieu de 2,4 à 3,0 s (servo à mi-braquage 0,5 s à ~160 mm/s, la
-        # voiture sort plus loin). Freiner dès l'entrée : moins de chemin pendant le 1er temps et poussée latérale v²/R
-        # plus faible au braquage complet. Valeur : voir conduire.py.
+        self.entree_fraction = 0.5           # part du braquage au 1er temps
+        # Robot seulement (0 = désactivé) : vitesse plafonnée pendant le 1er temps.
         self.entree_vitesse_mm_s = 0.0
-        # Déclenchement plus tôt (robot seulement, désactivé par défaut) : la ligne sur s1 ou s3 sans s2
-        # suffit à déclencher le 1er temps ; il ne se termine alors qu'au retour de la ligne sur s2.
+        # Robot seulement : 1er temps déclenché dès que la ligne est sur s1 ou s3.
         self.entree_tot = False
-        # Sortie de virage (robot seulement, 8 déc., accord de Mehdi ; 0 = désactivé) : pendant sortie_duree_s après
-        # le retour de la ligne (PERDUE -> vue), le contre-braquage (côté opposé au virage) est limité à
-        # sortie_max_deg autour de 90. Journaux 014843/015002 : le PID contre-braquait à ~53, la voiture dépassait
-        # la ligne puis revenait. Le côté du virage reste libre. Valeurs : voir conduire.py.
+        # Robot seulement (0 = désactivé) : contre-braquage limité à la sortie d'un virage.
         self.sortie_duree_s = 0.0
         self.sortie_max_deg = 0.0
         self._cote_virage = 0.0              # signe de (angle - 90) pendant la ligne perdue
         self._etait_perdue = False
         self._t_sortie = -1.0                # temps écoulé depuis le retour de la ligne (< 0 : aucune sortie)
-        # Retour du servo après une longue perte (robot seulement, 8 déc., accord de Mehdi ; 0 = désactivé) : quand la
-        # ligne revient (aucune sonde -> au moins une) après plus de retour_perte_min_s de perte en SUIVI, le servo peut
-        # aller jusqu'à retour_vitesse_deg_s pendant retour_duree_s au lieu de vitesse_servo_suivi(). Journaux
-        # 034746 à 045105 : le servo revenait de 128 à 60 deg/s (~0,7 s), la voiture traversait la ligne puis
-        # contre-braquait à ~45-55. Valeurs : voir conduire.py.
+        # Robot seulement (0 = désactivé) : servo plus rapide au retour après une longue perte de la ligne.
         self.retour_vitesse_deg_s = 0.0
         self.retour_duree_s = 0.0
         self.retour_perte_min_s = 1.0
@@ -257,8 +152,7 @@ class Controleur:
         self._entree_debut = -1.0            # instant du début du braquage en deux temps (< 0 : aucun)
         self._t_sans_bord = 0.0              # durée en SUIVI sans ligne au bord
 
-        # ----- Modules (leurs réglages s'écrivent par ex. controleur.suivi.kp = 2.0,
-        # controleur.epreuve.distance_recul_mm = 150)
+        # ----- Modules
         self.robot = ReglagesRobot()
         self.epreuve = ReglagesEpreuve()
         self.odo = Odometrie(self.robot)
@@ -274,44 +168,37 @@ class Controleur:
         self.reprise = RepriseDouce()
         self.memoire = MemoireParcours(self.robot, self.odo)
 
-        # ----- Journal et diagnostic
+        # ----- Diagnostic
         self.distance_filtree_mm = -1.0      # dernière distance ultrason après filtrage
-        ## Banc d'essai : pourquoi le contournement fluide n'a pas été utilisé (nombre de fois par raison).
-        ## N'influence pas la conduite.
         self.raisons_repli = {}
 
         self._etat = Etat.SUIVI
         self._t_etat = 0.0
         self._t_urgence = 0.0                # durée continue de l'arrêt d'urgence en cours (s)
         self._t_arret = 0.0
-        self._v_mm_s = 0.0                   # vitesse de consigne actuelle (mm/s, après rampe) ; la commande en sort par la table
+        self._v_mm_s = 0.0                   # vitesse de consigne actuelle (mm/s, après rampe)
         self._braquage_moyen = 0.0           # servo - 90, moyenne glissante pendant le suivi (> 0 = virage à droite)
         self._servo_suivi = 0.0              # servo - 90, moyenne pondérée par la distance en suivi (servo_droit_mesure)
-        self.servo_droit_utilise = 90.0      # journal : angle droit du dernier contournement court
+        self.servo_droit_utilise = 90.0      # angle droit du dernier contournement court
         self._evitement_hors_ligne = False   # la prochaine DECISION lance un évitement hors ligne
         self._n_echos_hors_ligne = 0
         self._contresens_mm = 0.0
         self._sens_a_surveiller_mm = 0.0     # reste de la surveillance du contresens après une manœuvre hors ligne (mm)
         self._recul_fini = False             # RECUL_OBSTACLE : recul terminé, pause avant le contournement
         self._t_pause = 0.0
-        self._avance_mm = 0.0                # avance cumulée selon l'odométrie (mm), pour FiltreUltrason.projection_odometrie
+        self._avance_mm = 0.0                # avance cumulée selon l'odométrie (mm)
 
-    # =================================================================================================================
-    # Pas de contrôle
 
     def calculer(self, sondes, distance_cm, dt, mesure_nouvelle=True):
-        """mesure_nouvelle : vrai si distance_cm est une mesure arrivée depuis le tour précédent (le filtre
-        « mediane_kalman » n'est mis à jour qu'à ce moment-là ; « mediane3 » l'ignore).
-        Retourne (vitesse, angle) : entiers envoyés au robot (le .gd rend {"vitesse", "angle"})."""
+        """mesure_nouvelle : vrai si distance_cm est arrivée depuis le tour précédent."""
         dt = gd.maxf(dt, 0.001)
         self._t_parcours += dt
-        # Étape 10 : on suppose l'étalonnage de l'ultrason connu ; le robot réel utilisera la droite du 19 nov.
+        # On suppose l'étalonnage de l'ultrason connu.
         distance_cm = self.robot.corriger_ultrason_cm(distance_cm)
         ligne = SuiviLigne.lire(sondes)
         somme = ligne.x
         n = int(ligne.y)
         self.ultrason.avance_mm = self._avance_mm
-        # filtre "final" (commun depuis le 8 déc.) : même test que essai_arret_ultrason.py --freinage
         self.ultrason.en_mouvement = self._v_mm_s != 0.0 or gd.absf(self.odo.v_estimee) > 1.0
         d_mm = self.ultrason.filtrer(distance_cm, dt, mesure_nouvelle)
         self.distance_filtree_mm = d_mm
@@ -341,15 +228,13 @@ class Controleur:
             self._t_etat = gd.minf(self._t_etat, self.TIMEOUT_ETAT_S / 2.0)
         limite = self.TIMEOUT_ETAT_S
         if self._etat == Etat.CONTOURNEMENT_FLUIDE and hasattr(self.fluide, "duree_prevue_s"):
-            # 9 déc., journaux 063658, 063751, 063816 : le plan dure 871 mm / 70 mm/s = 12,4 s (13,8 s à la vitesse réelle
-            # d'environ 63 mm/s), plus que les 10 s : coupé à 10 s, cap -45 deg, ligne pas encore revue -> RETROUVER.
+            # Le délai suit la durée prévue du plan, qui peut dépasser le délai fixe.
             limite = gd.maxf(limite, self.FACTEUR_DUREE_PLAN * self.fluide.duree_prevue_s())
         if self._en_manoeuvre() and (self._t_etat > limite or self._t_urgence > self.arret_urgence_max_s):
             self._terminer_manoeuvre_trop_longue()
 
     def _terminer_manoeuvre_trop_longue(self):
-        """Fin d'une manœuvre trop longue (timeout ou arrêt d'urgence trop long) : recherche de la ligne si on l'a en
-        mémoire après un contournement, sinon arrêt de sécurité."""
+        """Fin d'une manœuvre trop longue (timeout ou arrêt d'urgence trop long) : recherche de la ligne si on l'a en mémoire après un contournement, sinon arrêt de sécurité."""
         if self._etat == Etat.CONTOURNEMENT and self.memoire.ligne:
             self._lancer_retrouver()
         elif self._etat == Etat.CONTOURNEMENT_FLUIDE and self.retrouver_apres_fluide and self.memoire.ligne:
@@ -398,17 +283,16 @@ class Controleur:
             return r
         elif e == Etat.BLOQUE:
             if n > 0:
-                self._changer_etat(Etat.SUIVI)     # la voiture a été reposée sur la ligne
+                self._changer_etat(Etat.SUIVI)
         # ARRIVEE, ARRET : immobile
         return Vec2(90.0, 0.0)
 
     def _appliquer(self, angle, cible, somme, n, d_mm, dt):
-        """Limites communes à tous les états (arrêt d'urgence, bornes, reprise douce, rampe), puis mise à jour de
-        l'odométrie, du sens de marche, de la mémoire de la ligne et du braquage moyen."""
+        """Limites communes à tous les états (arrêt d'urgence, bornes, rampe), puis mise à jour de l'odométrie et de la mémoire."""
         # Arrêt d'urgence pendant une manœuvre (obstacle imprévu tout près) : on attend, sans faire courir le timeout
         if self._en_manoeuvre() and cible > 0.0 and d_mm >= 0.0 and d_mm < self.contournement.distance_securite_mm:
             cible = 0.0
-            self._t_urgence += dt            # compte la durée de l'arrêt ; _verifier_duree_manoeuvre() y met fin au tour suivant
+            self._t_urgence += dt
         else:
             self._t_etat += dt
             self._t_urgence = 0.0
@@ -439,10 +323,10 @@ class Controleur:
             self._v_mm_s = self._rampe(self._v_mm_s, cible, dt)
             self._v_rampe = self._v_mm_s          # reprise de la mise en forme sans saut
             self._historique_rampe = []
-        # commande entière réellement envoyée (zone morte comprise) ; même valeur pour l'odométrie
+        # commande entière réellement envoyée
         cmd = self._commande_envoyee()
         angle_servo = int(gd.roundf(angle))
-        self.odo.suivre_servo(float(angle_servo), dt)              # toujours : angle réel du servo connu au début d'une manœuvre
+        self.odo.suivre_servo(float(angle_servo), dt)
         v_odo = self.odo.estimer_vitesse(self.robot.vitesse_odometrie_mm_s(cmd), dt)   # retard du moteur
         self.odo.integrer_global(v_odo, dt)    # toujours : position globale (sens de marche)
         self._avance_mm += v_odo * dt
@@ -460,8 +344,7 @@ class Controleur:
         return (int(gd.roundf(cmd)), angle_servo)
 
     def vitesse_servo_suivi(self):
-        """Vitesse maximale du servo en SUIVI (deg/s) : 60 au centre, 180 ligne au bord ; le budget ne fait que la
-        réduire (voir acceleration_lacet_max_mm_s2)."""
+        """Vitesse maximale du servo en SUIVI (deg/s)."""
         v_servo = self.braquage_max_suivi_deg_s
         if self.braquage_max_bord_deg_s > 0.0 and self._ligne_au_bord:
             v_servo = self.braquage_max_bord_deg_s
@@ -472,9 +355,7 @@ class Controleur:
         return v_servo
 
     def _suivre_retour(self, en_suivi, n, dt):
-        """Temps depuis le retour de la ligne après une perte de plus de retour_perte_min_s (voir retour_vitesse_deg_s).
-        n = nombre de sondes allumées. Une perte brève (ligne pas encore PERDUE) n'annule pas un retour en cours :
-        sur le robot, une seule lecture sans sonde suivait souvent le retour de la ligne (journaux 050809, 051020)."""
+        """Temps depuis le retour de la ligne après une longue perte."""
         if not en_suivi:
             self._t_perte_retour = 0.0
             self._t_retour = -1.0
@@ -492,10 +373,7 @@ class Controleur:
             self._t_perte_retour = 0.0
 
     def braquage_max_suivi_selon_vitesse(self):
-        """Vitesse maximale du servo (deg/s) qui garde l'accélération latérale de la cuvette sous
-        acceleration_lacet_max_mm_s2 (voir ce réglage) ; jamais sous braquage_max_suivi_deg_s, ni au-dessus de
-        braquage_max_bord_deg_s quand il est donné (sinon, au démarrage, v ~ 0 et le servo sautait de 26° en un pas :
-        tests test_virage_r120_passe_sans_saut_du_servo et test_stanley_se_recentre_sans_zigzag_sur_une_droite)."""
+        """Vitesse maximale du servo (deg/s) qui limite l'accélération latérale de la bille."""
         v = gd.maxf(gd.absf(self.odo.v_estimee), 20.0)
         roues_rad_s = self.acceleration_lacet_max_mm_s2 * self.robot.empattement_mm / (self.essieu_cuvette_mm * v)
         limite = self.robot.roues_vers_servo(gd.rad_to_deg(roues_rad_s))
@@ -504,8 +382,7 @@ class Controleur:
         return gd.maxf(limite, self.braquage_max_suivi_deg_s)
 
     def _garde_zigzag(self, angle, dt):
-        """Garde anti-zigzag (voir garde_vitesse_mm_s) : vrai pendant le plafond de vitesse. angle : servo envoyé.
-        En dehors du SUIVI : rien n'est compté et le plafond est levé."""
+        """Garde anti-zigzag : vrai pendant le plafond de vitesse."""
         self._garde_t += dt
         if self._etat != Etat.SUIVI:
             self._garde_ref = None
@@ -539,7 +416,7 @@ class Controleur:
         # Changement de sens (cible * v < 0) : décélération de freinage, choix volontaire
         if (self.robot.acceleration_montee_mm_s2 > 0.0 and gd.absf(cible) > gd.absf(v)
                 and cible * v >= 0.0):
-            acceleration = self.robot.acceleration_montee_mm_s2   # accélération (en avant ou en arrière)
+            acceleration = self.robot.acceleration_montee_mm_s2
         if self.accel_recul_mm_s2 > 0.0 and (self._etat == Etat.RECUL_OBSTACLE or self._etat == Etat.RECUL_LIGNE):
             acceleration = self.accel_recul_mm_s2
             f = self.vitesse_min_recul_mm_s
@@ -560,7 +437,7 @@ class Controleur:
         return gd.move_toward(v, cible, acceleration * dt)
 
     def _entree_en_deux_temps(self, angle, actif, dt):
-        """Braquage en deux temps à l'entrée d'un virage (voir entree_deux_temps_s). actif : SUIVI hors reprise."""
+        """Braquage en deux temps à l'entrée d'un virage."""
         if not actif:
             self._entree_debut = -1.0
             self._t_sans_bord = 0.0
@@ -585,7 +462,7 @@ class Controleur:
         return moitie
 
     def _limiter_sortie(self, angle, actif, dt):
-        """Limite le contre-braquage pendant sortie_duree_s après le retour de la ligne (voir sortie_duree_s)."""
+        """Limite le contre-braquage à la sortie d'un virage."""
         perdue = actif and self.suivi.ligne == SuiviLigne.Ligne.PERDUE
         if not actif:
             self._t_sortie = -1.0
@@ -607,7 +484,7 @@ class Controleur:
         return gd.minf(angle, 90.0 + self.sortie_max_deg)
 
     def _mettre_en_forme(self, v_rampe, dt):
-        """Moyenne de v_rampe maintenant et il y a mise_en_forme_s (la plus ancienne valeur connue au début)."""
+        """Moyenne de la vitesse maintenant et il y a mise_en_forme_s."""
         self._t_forme += dt
         h = self._historique_rampe
         h.append((self._t_forme, v_rampe))
@@ -616,20 +493,16 @@ class Controleur:
         return 0.5 * (v_rampe + h[0][1])
 
     def _commande_envoyee(self):
-        """Commande que le véhicule reçoit (entière : il fait int(round(cmd))). Modèle réel : arrondie ici, avant
-        l'odométrie. Modèle idéal (table linéaire) : laissée flottante pour l'odométrie, afin de garder les résultats
-        de référence identiques."""
+        """Commande entière que le véhicule reçoit."""
         c = self.robot.commande_pour_vitesse(self._v_mm_s)
         return c if self.robot.est_lineaire() else gd.roundf(c)
 
     def _vitesse_odometrie_mm_s(self):
-        """Vitesse (mm/s) que l'odométrie croit, pour la commande qui part vers le robot (table du moteur, zone
-        morte comprise)."""
+        """Vitesse (mm/s) estimée par l'odométrie pour la commande envoyée."""
         return self.odo.v_estimee
 
     def _surveiller_sens(self, somme, n, dt):
-        """En suivi, sur surveillance_contresens_mm après une manœuvre qui quitte la ligne : vrai si la voiture remonte
-        un morceau de ligne déjà parcouru. Au-delà de contresens_max_mm : demi-tour."""
+        """En suivi, sur surveillance_contresens_mm après une manœuvre qui quitte la ligne : vrai si la voiture remonte un morceau de ligne déjà parcouru."""
         if not (n > 0 and n <= 3 and self._etat == Etat.SUIVI and self._v_mm_s > self.SEUIL_MARCHE_MM_S):
             return False
         pas_mm = self._vitesse_odometrie_mm_s() * dt
@@ -685,12 +558,9 @@ class Controleur:
         return self._approche_obstacle(r.x, r.y, d_mm, dt)
 
     def _approche_obstacle(self, angle, cible, d_mm, dt):
-        """Suite du suivi : obstacle sur le chemin -> freinage jusqu'à l'arrêt à ReglagesEpreuve.distance_arret_mm,
-        puis DECISION (sauf piste « Arrêt devant obstacle », où le contournement est désactivé : la voiture reste
-        arrêtée)."""
+        """Obstacle sur le chemin : freinage, arrêt à distance_arret_mm, puis DECISION."""
         contourner = self.contournement.actif
-        # Ligne perdue : la voiture braque à fond et la portée utile tomberait à ~14 cm, sous la distance d'arrêt :
-        # elle ne verrait plus rien. Sans ligne à protéger, tout écho proche est sur son chemin.
+        # Ligne perdue : portée complète, sinon l'obstacle ne serait plus vu.
         hors_ligne = (self.suivi.ligne == constantes.Ligne.PERDUE
                       and self.suivi.temps_sans_ligne() >= self.hors_ligne_apres_s)
         portee = self.portee_hors_ligne_mm if hors_ligne else self._portee_utile_mm()
@@ -702,7 +572,7 @@ class Controleur:
         else:
             self.arret.relacher()
         if self.arret.arrete or self.arret.en_recul:
-            self.suivi.geler()                     # pas d'accumulation pendant l'arrêt
+            self.suivi.geler()
         if cible < 0.0:
             angle = 90.0                           # recul en ligne droite (arrêt trop près)
         immobile = self.arret.arrete and gd.absf(self._v_mm_s) < self.SEUIL_ARRET_MM_S
@@ -728,8 +598,7 @@ class Controleur:
                 self._demarrer_recul_obstacle()
 
     def _etat_recul_obstacle(self, somme, n, d_mm, dt):
-        """Recul de distance_recul_mm en suivant la ligne, puis pause, puis contournement depuis l'arrêt.
-        Ligne perdue pendant le recul : ReculLigne finit la distance tout droit (voir ReculLigne.finir_sans_ligne)."""
+        """Recul de distance_recul_mm en suivant la ligne, puis pause, puis contournement depuis l'arrêt."""
         if not self._recul_fini:
             r = self.recul.calculer(somme, n, dt, self._v_mm_s)
             if self.recul.fin == constantes.Fin.EN_COURS:
@@ -746,7 +615,7 @@ class Controleur:
 
     def _etat_contournement(self, somme, n, d_mm, distance_cm, dt):
         phase_avant = self.contournement.phase
-        d_brut = distance_cm * 10.0 if distance_cm >= 0.0 else -1.0   # non filtré : pour confirmer un écho
+        d_brut = distance_cm * 10.0 if distance_cm >= 0.0 else -1.0
         r = self.contournement.calculer(somme, n, self._vitesse_odometrie_mm_s(), d_mm, d_brut, dt)
         if self.contournement.termine:
             self.suivi.derniere_erreur = self.contournement.ecart_ligne_mm()
@@ -799,10 +668,7 @@ class Controleur:
     # Début des manœuvres
 
     def _demarrer_recul_obstacle(self):
-        """Le recul garde la ligne sous les sondes. Il ne cherche pas à réaligner la voiture : arrêtée de travers en
-        sortie de virage (17 deg, graine 7920), elle devrait déplacer son essieu de ~60 mm sur le côté, impossible en
-        150 mm sans perdre la ligne (essai : recul interrompu à 59 mm). Le contournement part du cap réel par rapport
-        à la ligne."""
+        """Le recul garde la ligne sous les sondes."""
         self.servo_droit_utilise = 90.0
         if self.servo_droit_mesure and gd.absf(self._servo_suivi) <= self.servo_droit_max_deg:
             self.servo_droit_utilise = 90.0 + self._servo_suivi
@@ -813,12 +679,9 @@ class Controleur:
         self._changer_etat(Etat.RECUL_OBSTACLE)
 
     def _demarrer_contournement(self, d_mm):
-        """Contournement depuis l'arrêt, d_mm devant l'ultrason : fluide si la trajectoire prévue passe sans toucher
-        l'obstacle (ContournementFluide.choisir), sinon par phases."""
+        """Contournement depuis l'arrêt : fluide si la trajectoire passe, sinon par phases."""
         pose = self._pose_par_rapport_a_la_ligne()
-        # Le recul qui précède suit la ligne : la voiture est à peu près dans son axe. Une pose très éloignée vient
-        # d'une direction de ligne mal mémorisée (9 déc., 2e obstacle : S joué autour d'un cap faux, tour sur place) :
-        # on la remplace par « sur la ligne, dans l'axe » plutôt que de jouer ce S. HYPOTHÈSE (seuils non mesurés).
+        # Le recul qui précède suit la ligne : la voiture est à peu près dans son axe.
         self.pose_depart = (pose.x, gd.rad_to_deg(pose.y), False)
         if gd.absf(pose.x) > self.POSE_ECART_MAX_MM or gd.absf(gd.rad_to_deg(pose.y)) > self.POSE_CAP_MAX_DEG:
             self.pose_depart = (pose.x, gd.rad_to_deg(pose.y), True)
@@ -826,19 +689,16 @@ class Controleur:
             pose = Vec2.ZERO
         if (not self.pose_depart[2] and gd.absf(pose.x) <= self.POSE_ZONE_MORTE_MM
                 and gd.absf(gd.rad_to_deg(pose.y)) <= self.POSE_ZONE_MORTE_DEG):
-            # Journaux du 9 déc. : sans cette zone, un cap de -0,25 deg (1,6 mm à 370 mm) faisait refuser le plan pour
-            # toute distance (marge nulle du test de contact), d'où des contournements par phases au hasard.
+            # Sans cette zone, un cap de quelques dixièmes de degré peut faire refuser le plan.
             pose = Vec2.ZERO
-        self.recul.servo_droit_deg = 90.0      # servo_droit_mesure : seul le contournement court le garde
+        self.recul.servo_droit_deg = 90.0
         self.odo.servo_droit = 90.0
         if self.contournement_fluide and self.fluide.choisir(d_mm, self._cote_contournement(), pose.x, pose.y):
             self._demarrer_fluide(d_mm)
             return
         if (self.contournement_fluide and self.fluide_apres_refus and (pose.x != 0.0 or pose.y != 0.0)
                 and self.fluide.choisir(d_mm, self._cote_contournement(), 0.0, 0.0)):
-            # 9 déc., journal 205438 (4e obstacle) : arrêt en plein rattrapage de ligne, cap oblique, plan refusé pour
-            # cette pose -> phases. Même hypothèse que pour une pose aberrante : sur la ligne, dans l'axe (le recul qui
-            # précède suit la ligne).
+            # Plan refusé pour cette pose : on suppose « sur la ligne, dans l'axe ».
             self._noter_repli("pose_remplacee_apres_refus")
             self._demarrer_fluide(d_mm)
             return
@@ -848,8 +708,7 @@ class Controleur:
             self.robot.longueur_avant_mm + d_mm + self.epreuve.profondeur_a_contourner_mm() / 2.0))
         self.contournement.demarrer(d_mm, self._braquage_moyen)
         if not self.contournement.choisir_cap(d_mm, self.fluide.marge_obstacle_mm):
-            # Aucune trajectoire ne passe (#72, choix de Mehdi du 13 nov.) : arrêt définitif plutôt que contact.
-            # ARRET et non BLOQUE : BLOQUE repart dès que la ligne est vue, et elle est sous la voiture.
+            # Aucune trajectoire ne passe : arrêt définitif plutôt que contact.
             self._noter_repli("phases_sans_trajectoire")
             self._changer_etat(Etat.ARRET)
             return
@@ -857,8 +716,7 @@ class Controleur:
         self._changer_etat(Etat.CONTOURNEMENT)
 
     def _cote_contournement(self):
-        """Côté du contournement fluide : celui par défaut, ou l'intérieur du virage si la voiture braquait (ligne qui
-        tourne)."""
+        """Côté du contournement fluide : celui par défaut, ou l'intérieur du virage si la voiture braquait (ligne qui tourne)."""
         if (self.contournement.cote_interieur_virage
                 and gd.absf(self._braquage_moyen) >= self.contournement.seuil_virage_deg):
             return 1 if self._braquage_moyen > 0.0 else -1
@@ -873,8 +731,7 @@ class Controleur:
         self._changer_etat(Etat.CONTOURNEMENT_FLUIDE)
 
     def _demarrer_evitement_hors_ligne(self, d_mm):
-        """Évite un obstacle alors que la voiture n'est pas sur la ligne : du côté où la ligne doit se trouver, sans
-        supposer qu'elle passe sous l'obstacle ; ensuite RETROUVER ramène la voiture vers elle."""
+        """Évite un obstacle alors que la voiture n'est pas sur la ligne."""
         self._evitement_hors_ligne = False
         self._n_echos_hors_ligne = 0
         self.memoire.obstacle_hors_ligne = self.odo.point_devant_global(
@@ -897,14 +754,13 @@ class Controleur:
         self._changer_etat(Etat.RETROUVER)
 
     def demarrer_recul(self, distance_mm, attente_ligne_s=0.0):
-        """Recule en suivant la ligne sur distance_mm (limité à ReglagesEpreuve.RECUL_MAX_MM).
-        La voiture doit être sur la ligne et à peu près dans son axe : ce cap sert de référence (cap = 0)."""
+        """Recule en suivant la ligne sur distance_mm (limité à ReglagesEpreuve.RECUL_MAX_MM)."""
         self.recul.demarrer(distance_mm, attente_ligne_s)
         self._changer_etat(Etat.RECUL_LIGNE)
 
     def _changer_etat(self, e):
         if e != self._etat and self._etat in self.ETATS_HORS_LIGNE:
-            self._sens_a_surveiller_mm = self.surveillance_contresens_mm   # seules ces manœuvres peuvent retourner la voiture
+            self._sens_a_surveiller_mm = self.surveillance_contresens_mm
         if e == Etat.SUIVI and self._etat in self.ETATS_MANOEUVRE:
             self.reprise.demarrer()
         self._etat = e
@@ -920,10 +776,7 @@ class Controleur:
     # Outils
 
     def _pose_par_rapport_a_la_ligne(self):
-        """Position de l'essieu par rapport à la dernière partie droite de la ligne mémorisée : Vec2(écart latéral en
-        mm, > 0 = à droite de la ligne ; cap en rad, > 0 = vers la droite). Calculée avec l'odométrie globale, sans
-        les sondes : juste même si la ligne n'est plus sous les sondes (voiture arrêtée de travers en sortie de
-        virage, graine 71272)."""
+        """Position de l'essieu par rapport à la dernière partie droite de la ligne mémorisée : Vec2(écart latéral en mm, > 0 = à droite de la ligne ; cap en rad, > 0 = vers la droite)."""
         if len(self.memoire.ligne) < 6:
             return Vec2.ZERO
         d = self.memoire.derniere_droite()
@@ -934,9 +787,7 @@ class Controleur:
         return Vec2(ecart, gd.wrapf(self.odo.cap_global - gd.atan2(sens.x, sens.y), -gd.PI, gd.PI))
 
     def place_avant_obstacle_mm(self):
-        """Ligne droite occupée devant un obstacle par la séquence arrêt + recul (mm) : de la face de l'obstacle à
-        l'essieu arrière à la fin du recul. Le générateur de pistes en laisse au moins autant (précision du
-        professeur : il y aura toujours la place pour la manœuvre)."""
+        """Ligne droite occupée devant un obstacle par la séquence arrêt + recul (mm) : de la face de l'obstacle à l'essieu arrière à la fin du recul."""
         return self.epreuve.distance_arret_mm + self.robot.longueur_avant_mm + self.epreuve.distance_recul_mm
 
     def _en_manoeuvre(self):
@@ -951,10 +802,7 @@ class Controleur:
             constantes.Phase.TRAVERS]
 
     def _portee_utile_mm(self):
-        """Distance jusqu'à laquelle un écho peut venir d'un obstacle posé sur la ligne.
-        En virage de rayon R (déduit du braquage moyen), la ligne s'écarte de l'axe du capteur d'environ y^2 / (2 R)
-        à la distance y ; elle reste dans le cône tant que y^2 / (2 R) < y * tan(demi-angle) + demi-largeur
-        d'obstacle."""
+        """Distance jusqu'à laquelle un écho peut venir d'un obstacle posé sur la ligne."""
         delta = gd.deg_to_rad(gd.absf(self.robot.servo_vers_roues_deg(self._braquage_moyen)))
         if delta < gd.deg_to_rad(1.0):
             return gd.INF                          # ligne droite : toute la portée
@@ -963,13 +811,11 @@ class Controleur:
         return a + gd.sqrt(a * a + rayon * self.epreuve.largeur_a_contourner_mm())
 
     def _distance_evitement_mm(self):
-        """Hors de la ligne : distance (mm, mesurée par l'ultrason) à laquelle la voiture s'arrête pour éviter un
-        obstacle."""
+        """Hors de la ligne : distance (mm, mesurée par l'ultrason) à laquelle la voiture s'arrête pour éviter un obstacle."""
         return self.contournement.distance_manoeuvre_cm * 10.0 + self.robot.ultrason_avant_mm + 10.0
 
     def _obstacle_pendant_recherche(self, n, d_mm, d_brut):
-        """Pendant une orbite ou une recherche, sans ligne sous les sondes : vrai si un autre obstacle que celui
-        contourné est devant."""
+        """Pendant une orbite ou une recherche, sans ligne sous les sondes : vrai si un autre obstacle que celui contourné est devant."""
         cherche = self.contournement.phase in [constantes.Phase.ORBITE, constantes.Phase.RECHERCHE]
         if (not cherche or n > 0 or d_mm < 0.0 or d_mm > self._distance_evitement_mm() or d_brut < 0.0
                 or self.memoire.obstacle_deja_contourne(d_mm)):
@@ -982,19 +828,18 @@ class Controleur:
         self.raisons_repli[raison] = int(self.raisons_repli.get(raison, 0)) + 1
 
     # =================================================================================================================
-    # Interface (simulation, HUD, journal)
+    # Interface
 
     def nom_etat(self):
         """Nom de l'état courant, à afficher dans le HUD pour vérifier ce que fait la voiture."""
         if self._etat == Etat.CONTOURNEMENT:
             return "CONTOURNEMENT " + self.contournement.nom_phase()
         if self._etat == Etat.SUIVI or self._etat == Etat.DECISION:
-            # le braquage moyen décide du côté de contournement en virage (> 0 = droite) : utile pour comprendre le choix
             return "%s (ligne %s, braquage moyen %+.0f)" % (self._etat.name, self.suivi.nom_ligne(), self._braquage_moyen)
         return self._etat.name
 
     def etat_court(self):
-        """Nom court de l'état (journal)."""
+        """Nom court de l'état."""
         return self._etat.name
 
     def braquage_moyen(self):

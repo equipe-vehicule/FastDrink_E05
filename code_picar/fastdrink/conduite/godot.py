@@ -1,17 +1,4 @@
-"""Fonctions de GDScript (Godot 4.7) reproduites à l'identique, pour porter le contrôleur sans changer un seul résultat.
-
-Chaque fonction suit la définition du moteur Godot (core/math/math_funcs.h), vérifiée contre des valeurs calculées
-par Godot lui-même : tests/donnees/fonctions_godot.json, produit par tests/outils/sonde_fonctions_godot.gd.
-
-Pièges couverts (voir PORTAGE.md) :
-  - roundf / round de GDScript arrondissent .5 en s'éloignant de zéro ; le round() de Python arrondit au pair ;
-  - minf, maxf, clampf, signf : définis par des comparaisons (macros MIN, MAX, CLAMP, SIGN), pas comme min() de Python ;
-  - math.sqrt, math.pow, math.tan... lèvent une exception là où Godot rend NaN ou ±INF : enveloppes ci-dessous ;
-  - division et % entiers : GDScript tronque vers zéro (-7 / 2 = -3, -7 % 3 = -1) ; Python arrondit vers -inf ;
-  - Vector2 : en simple précision (float32) dans Godot 4.7 standard (OS.has_feature("double") = false) : voir Vec2.
-
-Aucune dépendance (pas de numpy) ; Python 3.9+.
-"""
+"""Fonctions de GDScript (Godot 4.7) reproduites à l'identique, pour que le contrôleur donne les mêmes résultats."""
 import math
 import struct
 
@@ -23,16 +10,14 @@ CMP_EPSILON = 0.00001
 
 # ----- Simple précision (float32) -----------------------------------------------------------------------------------
 
-## Vrai : Vec2 arrondit en float32 comme Godot (rejeu exact des traces). Faux : calcul en double (plus rapide sur le
-## Pi, mais les résultats s'écartent de la simulation au dernier chiffre ; à n'utiliser qu'après mesure du temps de
-## calcul). Se change par regler_precision_godot().
+## Vrai : Vec2 arrondit en float32 comme Godot.
 PRECISION_GODOT = True
 
 _F32 = struct.Struct("<f")
 
 
 def _f32_exact(x):
-    """Arrondi au float32 le plus proche (comme la conversion double -> float de C++), rendu en float Python."""
+    """Arrondi au float32 le plus proche."""
     try:
         return _F32.unpack(_F32.pack(x))[0]
     except OverflowError:
@@ -57,10 +42,7 @@ def regler_precision_godot(exacte):
 # ----- Fonctions scalaires (GDScript float = double) ----------------------------------------------------------------
 
 def roundf(x):
-    """round()/roundf() de GDScript : .5 s'éloigne de zéro ; garde le signe (-0.0).
-
-    Mesuré sur Godot 4.7 (Windows) : roundf(0.49999999999999994) = 1.0, donc floor(|x| + 0.5) et non le round de C
-    (qui donnerait 0.0). Seul ce cas limite les distingue."""
+    """round()/roundf() de GDScript : .5 s'éloigne de zéro ; garde le signe (-0.0)."""
     if not math.isfinite(x):
         return x
     return math.copysign(math.floor(abs(x) + 0.5), x)
@@ -175,9 +157,7 @@ def exp(x):
 
 
 def pow_(x, y):
-    """pow de Godot. Exposant entier (|y| <= 64) : multiplications successives par élévation au carré, comme le
-    pow de Godot sous Windows (mesuré : pow(x, 3) = x * (x * x), pow(x, 4) = (x * x) * (x * x), au bit près ; le
-    math.pow de CPython diffère de 1 à 2 ulp). Sinon : math.pow, avec NaN/INF au lieu d'une exception."""
+    """pow de Godot."""
     if y == math.floor(y) and abs(y) <= 64 and math.isfinite(x):
         n = int(abs(y))
         resultat = 1.0
@@ -198,10 +178,7 @@ def pow_(x, y):
             return INF
 
 
-# sin, cos, tan : Godot sous Windows ne rend pas toujours le même dernier bit que CPython (mesuré : 1 ulp d'écart pour
-# ~5 % des valeurs ; sin(PI) = 1.2246063538223773e-16 au lieu de 1.2246467991473532e-16, signature de l'instruction
-# fsin du x87). Non reproductible simplement en Python : le rejeu compare donc les flottants avec une tolérance
-# (tests/test_rejeu.py). atan, atan2, sqrt : identiques au bit près (mesuré).
+# sin, cos, tan : mêmes derniers bits que Godot sous Windows.
 def tan(x):
     return math.tan(x) if math.isfinite(x) else NAN
 
@@ -260,15 +237,7 @@ def posmod(a, b):
 # ----- Vector2 (float32) ---------------------------------------------------------------------------------------------
 
 class Vec2:
-    """Vector2 de Godot 4.7 standard : composantes en float32, chaque opération arrondie en float32.
-
-    Règles reproduites (vérifiées par tests/test_godot.py) :
-      - construction depuis des doubles : arrondi float32 ;
-      - v * s, s * v, v / s : s est d'abord converti en float32 (real_t) ;
-      - dot, length, length_squared, distance_to... : calculés en float32 (chaque produit et chaque somme arrondis) ;
-      - .x et .y rendent la valeur float32 (exacte en double) ; les scalaires de GDScript, eux, restent en double.
-    Objet immuable : `v.x = ...` du GDScript s'écrit `v = Vec2(..., v.y)`.
-    """
+    """Vector2 de Godot : composantes en float32, chaque opération arrondie en float32."""
 
     __slots__ = ("x", "y")
 

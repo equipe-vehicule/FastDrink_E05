@@ -1,10 +1,8 @@
 #!/usr/bin/env python3
 """Mesure 4 : cadence réelle de l'ultrason (mesures par seconde) et part de mesures ratées.
 
-Robot immobile. Chaque mesure brute est horodatée ; la fiche attend environ 16 Hz (seuil 15 %).
-
-    python3 mesures/mesure_cadence_ultrason.py            # 300 mesures
-    python3 mesures/mesure_cadence_ultrason.py -n 600
+python3 mesures/mesure_cadence_ultrason.py            # 300 mesures
+python3 mesures/mesure_cadence_ultrason.py -n 600
 """
 import argparse
 import statistics

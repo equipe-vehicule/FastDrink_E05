@@ -1,24 +1,12 @@
 #!/usr/bin/env python3
 """Essai d'arrêt devant l'obstacle, ULTRASON SEUL, avec la correction de reglages_robot.json.
 
-Aucun suivi de ligne : le robot avance roues droites et s'arrête quand la distance (depuis son AVANT)
-atteint D_arret. Filtre retenu au livrable « Filtre tes connaissances » (10 nov.) :
-  - chaque lecture brute est corrigée : (z - biais_ultrason_mm) / gain_ultrason ;
-  - en mouvement, filtre B (Kalman) avec ARRÊT PROGRAMMÉ (éq. 9) : si D_arret doit être atteinte avant la
-    prochaine mesure, l'arrêt est commandé à cet instant, avancé du temps de réaction t_r ;
-  - à l'arrêt, filtre A (médiane de 3 + exponentiel).
-t_r reste à mesurer : 0 par défaut (hypothèse), réglable avec --tr.
-
-Deux fichiers : arret_ultrason_<date>.csv (une ligne par essai) et arret_ultrason_journal_<date>.csv (une ligne
-par mesure du capteur : amorcage, roulage, apres_arret). Dans le journal, les distances sont prises depuis la
-face du CAPTEUR (avant du robot = CAPTEUR_AVANT_MM de moins).
-
-    python3 mesures/essai_arret_ultrason.py              # 5 essais, D_arret 100 mm, commande 30 %
-    python3 mesures/essai_arret_ultrason.py -d 150 -n 3
-    python3 mesures/essai_arret_ultrason.py -v 40 --compensation   # arrêt avancé selon la vitesse estimée
-    python3 mesures/essai_arret_ultrason.py -v 40 --freinage       # freinage progressif de la simulation (bille)
-    python3 mesures/essai_arret_ultrason.py -v 40 --freinage --tau 0.08   # retard du moteur remplacé pour l'essai
-    python3 mesures/essai_arret_ultrason.py -v 40 --freinage --tau 0.08 --sigma-a 1000   # σa du Kalman aussi
+python3 mesures/essai_arret_ultrason.py              # 5 essais, D_arret 100 mm, commande 30 %
+python3 mesures/essai_arret_ultrason.py -d 150 -n 3
+python3 mesures/essai_arret_ultrason.py -v 40 --compensation   # arrêt avancé selon la vitesse estimée
+python3 mesures/essai_arret_ultrason.py -v 40 --freinage       # freinage progressif de la simulation (bille)
+python3 mesures/essai_arret_ultrason.py -v 40 --freinage --tau 0.08   # retard du moteur remplacé pour l'essai
+python3 mesures/essai_arret_ultrason.py -v 40 --freinage --tau 0.08 --sigma-a 1000   # σa du Kalman aussi
 
 Obstacle droit devant, à au moins 500 mm. Ctrl+C = arrêt immédiat.
 """
@@ -36,7 +24,7 @@ from fastdrink.robot.boucle import creer_controleur
 
 
 COLONNES_JOURNAL = ["phase", "t_s", "brut_mm", "corrige_mm", "filtre_capteur_mm", "v_mm_s", "acceptee",
-                    "cible_mm_s", "consigne_mm_s", "commande"]   # 3 dernières : --freinage seulement, vides sinon
+                    "cible_mm_s", "consigne_mm_s", "commande"]   # colonnes remplies avec --freinage seulement
 
 
 def noter(journal, phase, t_s, capteur, z, filtre):
@@ -50,7 +38,7 @@ def noter(journal, phase, t_s, capteur, z, filtre):
 
 
 class CapteurCorrige:
-    """Le capteur, avec le gain et le biais appliqués à chaque lecture (mm). Un écho manqué reste -1."""
+    """Le capteur, avec le gain et le biais appliqués à chaque lecture (mm)."""
 
     def __init__(self, capteur, reglages):
         self.capteur = capteur
@@ -84,8 +72,7 @@ def distance_immobile(capteur, n=10, journal=None, phase="immobile"):
 
 
 def avance_arret_mm(v_mm_s, table):
-    """Avance de l'arrêt (mm) pour la vitesse |v_mm_s|, interpolée dans table [(vitesse, avance), ...] croissante.
-    Au-delà du dernier point : dernière valeur."""
+    """Avance de l'arrêt (mm) pour la vitesse |v_mm_s|, interpolée dans table [(vitesse, avance), ...] croissante."""
     v = abs(v_mm_s)
     if v >= table[-1][0]:
         return table[-1][1]
@@ -96,13 +83,10 @@ def avance_arret_mm(v_mm_s, table):
 
 
 def un_essai(bw, capteur, d_arret, vitesse, t_r=0.0, journal=None, table_avance=None):
-    """Avance puis arrêt programmé. Renvoie (distance avant estimée à la commande d'arrêt, durée),
-    ou (None, None) si D_arret n'est pas atteinte en DUREE_MAX_S.
-    table_avance : si donnée, l'arrêt est avancé de avance_arret_mm(vitesse estimée) (compensation du glissement)."""
     filtre = FiltreFinal()
     cible = d_arret + CAPTEUR_AVANT_MM          # le filtre travaille en distance depuis le capteur
     t0 = time.perf_counter()
-    for _ in range(5):                          # amorçage immobile
+    for _ in range(5):
         z = capteur.mesurer_mm()
         t_s = time.perf_counter() - t0
         filtre.mettre_a_jour(z, t_s, en_mouvement=False)
@@ -134,10 +118,7 @@ def un_essai(bw, capteur, d_arret, vitesse, t_r=0.0, journal=None, table_avance=
 
 
 def controleur_arret(d_arret, tau=None):
-    """Contrôleur porté de la simulation, réglé comme pour `conduire.py arret` (reglages_algorithmes.json, puis
-    reglages_robot.json, D_arret imposé). Seuls ses réglages et ses modules robot, arret et odo servent ici.
-    tau (s) : remplace constante_temps_moteur_s POUR CET ESSAI seulement (le JSON, partagé avec la simulation,
-    n'est pas modifié) ; l'odométrie lit la même valeur."""
+    """Contrôleur réglé comme pour `conduire.py arret`."""
     controleur = creer_controleur("arret", d_arret)
     if tau is not None:
         controleur.robot.constante_temps_moteur_s = tau
@@ -145,16 +126,7 @@ def controleur_arret(d_arret, tau=None):
 
 
 def un_essai_freinage(bw, capteur, controleur, commande, journal=None, sigma_a=None):
-    """Avance puis arrêt avec les MÊMES ALGORITHMES que la simulation (Controleur.mettre_a_jour, partie vitesse) :
-      - cible = ArretObstacle.limiter(distance filtrée, vitesse de croisière, D_arret, roue libre de l'odométrie) :
-        freinage à décélération constante, vitesse d'approche minimale, recul si arrêté trop près ;
-      - vitesse de consigne : rampe move_toward (acceleration_montee_mm_s2 en accélération,
-        deceleration_freinage_mm_s2 sinon) ;
-      - commande = table vitesse -> commande, arrondie et signée ; odométrie (retard du moteur) avec cette commande ;
-        moteur : |commande| et forward()/backward() selon le signe, comme pilote.py.
-    Différence voulue : distance filtrée par FiltreFinal (décision de Mehdi, 1er déc.), pas par filtre_ultrason.
-    sigma_a (mm/s²) : remplace KALMAN_SIGMA_A_MM_S2 de config.py POUR CET ESSAI seulement (fichier non modifié).
-    Renvoie (distance avant -> obstacle filtrée à la fin, durée), ou (None, None) si l'arrêt n'est pas atteint."""
+    """Avance puis arrêt avec le freinage progressif de la simulation."""
     robot, arret, odo = controleur.robot, controleur.arret, controleur.odo
     d_arret = controleur.epreuve.distance_arret_mm
     v_croisiere = robot.vitesse_mm_s(commande)
@@ -162,7 +134,7 @@ def un_essai_freinage(bw, capteur, controleur, commande, journal=None, sigma_a=N
     odo.v_estimee = 0.0
     filtre = FiltreFinal() if sigma_a is None else FiltreFinal(sigma_a=sigma_a)
     t0 = time.perf_counter()
-    for _ in range(5):                          # amorçage immobile
+    for _ in range(5):
         z = capteur.mesurer_mm()
         t_s = time.perf_counter() - t0
         filtre.mettre_a_jour(z, t_s, en_mouvement=False)
@@ -197,7 +169,7 @@ def un_essai_freinage(bw, capteur, controleur, commande, journal=None, sigma_a=N
                 if arret.arrete and v == 0.0:
                     break
             else:
-                bw.speed = abs(cmd)                             # picar : 0 à 100 ; sens donné à part (pilote.py)
+                bw.speed = abs(cmd)
                 bw.forward() if cmd > 0 else bw.backward()
         else:
             return None, None
@@ -266,7 +238,7 @@ def main():
                 else:
                     d_stop, duree = un_essai(bw, capteur, args.d, args.v, args.tr, journal=journal,
                                              table_avance=table)
-                attendre(1.0)   # le robot finit de glisser
+                attendre(1.0)
                 distance_immobile(capteur, journal=journal, phase="apres_arret")
                 for ligne in journal:
                     wj.writerow([i] + ["" if ligne[c] is None else

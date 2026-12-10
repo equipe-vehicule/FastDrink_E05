@@ -1,16 +1,10 @@
 #!/usr/bin/env python3
 """Mesure 1 : arrêt devant l'obstacle à D_arret (précision de l'arrêt réel).
 
-Le robot avance droit, le capteur est filtré par FiltreFinal (mode « en mouvement », filtre B).
-Dès que la distance filtrée (depuis l'AVANT du robot) atteint D_arret, commande 0 puis arrêt.
-Après chaque essai, on mesure à la règle la distance réelle avant du robot -> obstacle.
-Le dépassement (D_arret - réel) est ce que la simulation doit reproduire (seuil de la fiche : 10 mm).
-
-    python3 mesures/mesure_arret.py                  # 5 essais, D_arret 100 mm, commande 30 %
-    python3 mesures/mesure_arret.py -d 100 -n 5 -v 30
+python3 mesures/mesure_arret.py                  # 5 essais, D_arret 100 mm, commande 30 %
+python3 mesures/mesure_arret.py -d 100 -n 5 -v 30
 
 Placer un obstacle (carton) droit devant le robot, à au moins 500 mm. Ctrl+C = arrêt immédiat.
-Les mesures du capteur sont prises toutes les ~60 ms au minimum (limite du capteur, manuel v2.0).
 """
 import argparse
 import time
@@ -70,7 +64,7 @@ def main():
                 if d_stop is None:
                     print("Obstacle non atteint dans le temps permis : essai ignoré.")
                     continue
-                attendre(1.0)   # le robot finit de glisser
+                attendre(1.0)
                 d_reelle = demander_mm("Distance réelle avant du robot -> obstacle, à la règle")
                 depassement = None if d_reelle is None else args.d - d_reelle
                 w.writerow([i, args.d, args.v, f"{d_stop:.1f}", f"{duree:.2f}",

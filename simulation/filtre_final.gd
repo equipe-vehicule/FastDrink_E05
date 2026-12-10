@@ -1,28 +1,19 @@
-## Filtre final de l'equipe E05 (mode "final" de FiltreUltrason) : Kalman a vitesse constante quand la voiture roule,
-## mediane de 3 + lissage exponentiel a l'arret. Portage ligne a ligne de code_picar/fastdrink/filtres/filtre_final.py
-## (FiltreFinal) et kalman.py (KalmanDistance), utilises par le robot depuis le 1er dec. (decision de Mehdi,
-## code_picar/ESSAIS_ROBOT.md) ; dans la simulation depuis le 8 dec. pour que les deux aient le meme filtre.
-##
-## Le Kalman tourne en permanence ; seule la sortie change de filtre. Au passage a l'arret, l'exponentiel part de la
-## distance du Kalman (pas de saut). Ajouts du robot au filtre du rapport : garde de vitesse (|v| > VITESSE_MAX_MM_S :
-## on repart de la mesure, 1er dec.) et reset apres REJETS_PROCHES_AVANT_RESET rejets d'une mesure plus proche (3 dec.).
-## Aucune dependance a Godot (RefCounted).
+## Filtre final : Kalman quand la voiture roule, mediane + lissage a l'arret.
 class_name FiltreFinal
 extends RefCounted
 
 const MESURE_RATEE := -1.0
-# Constantes de code_picar/fastdrink/config.py (dependance simulation <-> robot a garder synchronisee)
-const TAU_REPOS_S := 0.17                 # FILTRE_A_TAU_S : constante de temps de l'exponentiel a l'arret
-const SIGMA_Z_MM := 2.4                   # KALMAN_SIGMA_Z_MM : bruit du capteur (ecart type, robot immobile, 9 nov.)
-const SEUIL_REJET := 9.0                  # KALMAN_SEUIL_REJET : ecart normalise max (3 ecarts types)
-const REJETS_AVANT_RESET := 5             # KALMAN_REJETS_AVANT_RESET
-const REJETS_PROCHES_AVANT_RESET := 2     # KALMAN_REJETS_PROCHES_AVANT_RESET (ajout du 3 dec.)
-const VITESSE_MAX_MM_S := 635.0           # VITESSE_MAX_MM_S : garde de vitesse (ajout du 1er dec.)
-const D_MIN_MM := 20.0                    # DISTANCE_MIN_MM
-const D_MAX_MM := 2000.0                  # DISTANCE_MAX_MM
+const TAU_REPOS_S := 0.17
+const SIGMA_Z_MM := 2.4
+const SEUIL_REJET := 9.0
+const REJETS_AVANT_RESET := 5
+const REJETS_PROCHES_AVANT_RESET := 2
+const VITESSE_MAX_MM_S := 635.0
+const D_MIN_MM := 20.0
+const D_MAX_MM := 2000.0
 
-var _sigma_a := 0.0                       # acceleration non modelisee (mm/s^2) : FiltreUltrason.sigma_a_mm_s2
-# Kalman (kalman.py) : etat [d, v], covariance P symetrique
+var _sigma_a := 0.0                       # acceleration non modelisee (mm/s^2)
+# Kalman : etat [d, v], covariance P symetrique
 var _demarre := false
 var _d := 0.0
 var _v := 0.0
@@ -42,7 +33,6 @@ func _init(sigma_a_mm_s2: float) -> void:
 	_sigma_a = sigma_a_mm_s2
 
 ## z : mesure brute (mm, ou -1) ; t : instant (s) ; en_mouvement : voiture en mouvement.
-## Rend la distance filtree (mm), ou -1 avant la premiere mesure valide.
 func mettre_a_jour(z: float, t: float, en_mouvement: bool) -> float:
 	_kalman(z, t)
 	if not _demarre:

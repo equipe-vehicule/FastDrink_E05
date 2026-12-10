@@ -1,14 +1,4 @@
-"""Vérification géométrique vue de dessus (portage de simulation/geometrie_voiture.gd) : la voiture (rectangle autour de
-l'essieu arrière) touche-t-elle un obstacle (rectangle aligné sur les axes du repère) ? Pure logique, partagée par
-ContournementFluide et Contournement.
-
-Fichier ajouté par le lot B : geometrie_voiture.gd n'était pas dans la table de PORTAGE.md mais les deux contournements en
-dépendent (GeometrieVoiture.touche).
-
-Repère des manœuvres : x vers la droite, y vers l'avant ; cap > 0 = vers la droite.
-On teste les coins de la voiture dans l'obstacle ET les coins de l'obstacle dans la voiture (un coin de l'obstacle peut
-entrer dans le flanc de la voiture sans qu'aucun coin de la voiture n'entre dans l'obstacle).
-"""
+"""Vérification géométrique vue de dessus : la voiture (rectangle) touche-t-elle un obstacle (rectangle) ?"""
 from . import godot as gd
 from .godot import Vec2
 
@@ -16,9 +6,7 @@ from .godot import Vec2
 class GeometrieVoiture:
     @staticmethod
     def touche(essieu, cap, avant_mm, arriere_mm, demi_largeur_mm, obs_min, obs_max):
-        """essieu : milieu de l'essieu arrière (mm, Vec2) ; avant_mm / arriere_mm : de l'essieu à l'avant / à l'arrière ;
-        demi_largeur_mm : demi-largeur de la voiture ; obs_min / obs_max : coins de l'obstacle (Vec2, déjà élargi des
-        marges voulues)."""
+        """essieu : milieu de l'essieu arrière (mm) ; obs_min / obs_max : coins de l'obstacle, marges comprises."""
         avant = Vec2(gd.sin(cap), gd.cos(cap))
         droite = Vec2(gd.cos(cap), -gd.sin(cap))
         for a in [avant_mm, -arriere_mm]:

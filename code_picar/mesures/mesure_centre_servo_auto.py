@@ -1,41 +1,10 @@
 #!/usr/bin/env python3
 """Mesure du centre du servo par les sondes de ligne : aucune mesure à la règle.
 
-Pourquoi (9 déc.) : la version à la règle (mesure_centre_servo.py) demandait 5 mesures par essai et n'était fiable
-qu'avec un cap de départ de moins de 3° ; le premier essai sur le robot n'a pas été exploitable.
+python3 mesures/mesure_centre_servo_auto.py                      # 87 88 89, aller et retour : 6 essais
+python3 mesures/mesure_centre_servo_auto.py --angles 86 87 88 89 90 --approche les-deux
 
-Principe : servo FIXE à l'angle testé, le robot est posé centré sur un ruban droit et roule lentement. Les sondes
-donnent la position du ruban sous le robot environ 50 fois par seconde. On ajuste y = y0 + a·s + b·s² sur ces points
-(s = distance parcourue, estimée par la durée et TABLE_VITESSE) ; la courbure vaut 2b. Le centre est l'angle où la
-courbure s'annule (droite ajustée sur les angles essayés, même calcul que mesure_centre_servo.py).
-
-Ce qui est éliminé et pourquoi :
-  - cap de départ, ruban en biais, distance sondes-essieu (217 mm) : ils ne changent que y0 et a (terme linéaire) ;
-  - courbure du ruban tracé à la main : chaque angle est roulé dans les DEUX sens sur le même bout de ruban. La
-    courbure du ruban change de signe avec le sens de marche, celle du robot non : la moyenne aller/retour l'annule.
-    Il faut donc que les deux passages voient le même bout : barre de sondes sur le repère A à l'aller, sur le
-    repère B au retour, A et B séparés de --distance ;
-  - petits zigzags du ruban : ils s'annulent en moyenne sur une centaine de points ;
-  - erreur de TABLE_VITESSE (batterie) et démarrage : la distance n'est fausse qu'en échelle ou en décalage. Cela
-    change l'échelle de la courbure, pas l'angle où elle s'annule. Les 0,3 premières secondes sont ignorées.
-
-Limites :
-  - Plage des sondes : ±38 mm. L'essai s'arrête si le ruban sort de ±--limite mm ; il est alors plus court
-    (moins précis). Rester près du centre (par défaut 87, 88, 89, autour de SERVO_CENTRE_DEG = 88).
-  - Position par barycentre des noirceurs : erreur de quelques mm entre deux sondes (HYPOTHÈSE, non mesurée).
-    Elle dépend de la position, pas du sens : elle se répète dans les deux sens et s'atténue sur l'ajustement.
-  - Résolution du pilote : 1° (arrondi dans pilote.angle_servo). Décalage des roues : config.FW_WHEEL_OFFSET.
-  - Ordre de grandeur (modèle bicyclette, empattement 138 mm, k = 0,9) : 1° d'écart = environ 14 mm de dérive
-    sur 500 mm.
-
-Mise en place : deux repères A et B sur un ruban à peu près droit, séparés de --distance (500 mm par défaut), avec
-la place de rouler un peu au-delà. Étalonnage des sondes fait (verifier_materiel.py etalonner).
-
-    python3 mesures/mesure_centre_servo_auto.py                      # 87 88 89, aller et retour : 6 essais
-    python3 mesures/mesure_centre_servo_auto.py --angles 86 87 88 89 90 --approche les-deux
-
-Ctrl+C = arrêt immédiat. Fichiers : mesures/centre_servo_auto_<date>.csv (un essai par ligne) et
-mesures/centre_servo_points_<date>.csv (tous les points).
+Ctrl+C = arrêt immédiat.
 """
 import argparse
 import time
@@ -43,7 +12,7 @@ import time
 from commun import robot, ouvrir_csv, vitesse_m_s, VITESSE_DEFAUT
 from mesure_centre_servo import ajuster_centre
 
-POSITIONS_MM = [-38.0, -19.0, 0.0, 19.0, 38.0]   # comme SuiviLigne.POSITIONS_SONDES_MM (écart 19 mm, mesuré)
+POSITIONS_MM = [-38.0, -19.0, 0.0, 19.0, 38.0]   # position des sondes (mm)
 IGNORE_DEBUT_S = 0.3                            # démarrage du moteur : vitesse pas encore établie
 PERIODE_S = 0.02
 PERTES_MAX = 3                                   # lectures sans ruban d'affilée avant l'arrêt
@@ -52,8 +21,7 @@ ETENDUE_MIN_MM = 200.0
 
 
 def position_ligne(noirceurs, seuil=0.3):
-    """Position du ruban (mm, > 0 = à droite du robot) : barycentre de la sonde la plus noire et de ses deux
-    voisines (noirceurs bornées à [0, 1]). None si aucune sonde n'atteint le seuil."""
+    """Position du ruban (mm, > 0 = à droite du robot) : barycentre de la sonde la plus noire et de ses deux voisines (noirceurs bornées à [0, 1])."""
     n = [min(max(v, 0.0), 1.0) for v in noirceurs]
     i = max(range(5), key=lambda k: n[k])
     if n[i] < seuil:
@@ -64,7 +32,7 @@ def position_ligne(noirceurs, seuil=0.3):
 
 
 def ajuster_parabole(s, y):
-    """Moindres carrés y = c0 + c1·s + c2·s². Rend (c0, c1, c2) ou None (points insuffisants)."""
+    """Moindres carrés y = c0 + c1·s + c2·s²."""
     if len(s) < 3:
         return None
     sm = sum(s) / len(s)
@@ -86,12 +54,11 @@ def ajuster_parabole(s, y):
             m[r][j] = T[r]
         coef.append(det(m) / d)
     a0, a1, a2 = coef
-    return a0 - a1 * sm + a2 * sm * sm, a1 - 2 * a2 * sm, a2   # retour à s non centré
+    return a0 - a1 * sm + a2 * sm * sm, a1 - 2 * a2 * sm, a2
 
 
 def courbure_essai(points):
-    """points : [(s mm, position du ruban mm)]. Courbure du robot (1/mm, > 0 = vers la droite) ou None.
-    Le robot à droite du ruban voit le ruban à gauche : y = -position."""
+    """points : [(s mm, position du ruban mm)]."""
     if len(points) < POINTS_MIN or points[-1][0] - points[0][0] < ETENDUE_MIN_MM:
         return None
     r = ajuster_parabole([p[0] for p in points], [-p[1] for p in points])
@@ -99,8 +66,7 @@ def courbure_essai(points):
 
 
 def moyenne_aller_retour(essais):
-    """essais : [(angle, sens, courbure)]. Pour chaque (angle, approche), moyenne aller/retour quand les deux
-    existent. Rend [(angle, courbure)] et la liste des angles sans paire complète."""
+    """essais : [(angle, sens, courbure)]."""
     par_angle = {}
     for angle, sens, c in essais:
         if c is not None:
@@ -115,7 +81,7 @@ def moyenne_aller_retour(essais):
 
 
 def rouler_et_lire(bw, sondes, etalonnage, commande, distance_mm, limite_mm):
-    """Roule tout droit (servo déjà placé) en lisant les sondes. Rend (points, raison de l'arrêt)."""
+    """Roule tout droit (servo déjà placé) en lisant les sondes."""
     v = vitesse_m_s(commande) * 1000.0
     points, pertes, raison = [], 0, "distance atteinte"
     bw.speed = commande

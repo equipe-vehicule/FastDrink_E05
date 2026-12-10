@@ -1,33 +1,4 @@
-"""Filtre final de l'équipe E05 : filtre B (Kalman) quand le robot roule, filtre A (médiane + exponentiel) à l'arrêt.
-
-    robot en mouvement : Kalman à vitesse constante (filtre B) sur les mesures brutes, avec rejet des
-                         valeurs extrêmes et arrêt programmé à partir de la vitesse estimée
-    robot immobile     : médiane des 3 dernières mesures puis lissage exponentiel (filtre A)
-
-Le Kalman tourne en permanence (sa vitesse reste à jour pour le prochain départ) ; seule la
-sortie change de filtre. Au passage à l'arrêt, l'exponentiel part de la distance du Kalman,
-pour que la sortie ne saute pas.
-
-Choix justifié par les mesures réelles du 9 nov. (rapport « Filtre tes connaissances ? ») :
-le filtre A est le plus stable à l'arrêt (0,9 mm d'écart type), le filtre B le plus précis en mouvement
-(arrêt à 6 mm près au pire). Placer la médiane DEVANT le Kalman n'apporte rien sur le bruit réel
-et rend le filtre plus fragile aux échos parasites.
-
-AJOUT au filtre du rapport (1er déc., accord de Mehdi) : garde de vitesse. Si la vitesse estimée dépasse
-config.VITESSE_MAX_MM_S (l'obstacle est fixe : impossible), le Kalman repart de la mesure avec v = 0.
-Cause : un écho parasite au départ pouvait provoquer un faux arrêt programmé. Comparaison du 30 nov. sur PC
-(approches simulées, parasites supposés) : 1,6 % de faux arrêts sans garde, 0 % avec. Non vérifié sur le
-robot ; les résultats du rapport ont été obtenus SANS cette garde. vitesse_max_mm_s=None la retire.
-
-AJOUT du 3 déc. (accord de Mehdi) : une mesure plus proche que la prédiction, rejetée 2 fois de suite
-(config.KALMAN_REJETS_PROCHES_AVANT_RESET), fait repartir le Kalman de la mesure au lieu d'attendre 5 rejets.
-Cause : arrêts 150/100 du 3 déc. dépassés de ~80 mm (code_picar/ESSAIS_ROBOT.md). rejets_proches_avant_reset=None la retire.
-
-Exemple (sur le Pi) :
-    f = FiltreFinal()
-    d = f.mettre_a_jour(z_mm, time.perf_counter(), en_mouvement=(commande != 0))
-    delai = f.delai_avant(d_arret_mm, 0.1)   # robot en mouvement : arrêt dans `delai` s, ou None
-"""
+"""Filtre final : Kalman (filtre B) en mouvement, médiane + lissage (filtre A) à l'arrêt."""
 import math
 
 from fastdrink import config
@@ -50,8 +21,7 @@ class FiltreFinal:
         self.sortie = None
 
     def mettre_a_jour(self, z, t, en_mouvement):
-        """z : mesure brute (mm, ou -1) ; t : instant (s) ; en_mouvement : commande moteur non nulle.
-        Renvoie la distance filtrée (mm), ou None avant la première mesure valide."""
+        """z : mesure brute (mm, ou -1) ; t : instant (s) ; en_mouvement : commande moteur non nulle."""
         d_kalman, _ = self.filtre_b.mettre_a_jour(z, t)
         periode = 0.0 if self.t_prec is None else t - self.t_prec
         self.t_prec = t
@@ -64,7 +34,7 @@ class FiltreFinal:
             self.sortie = d_kalman
             return self.sortie
 
-        if self.en_mouvement or self.y_repos is None:     # on vient de s'arrêter
+        if self.en_mouvement or self.y_repos is None:
             self.y_repos = d_kalman                       # continuité de la sortie
             self.en_mouvement = False
         elif valide and periode > 0:

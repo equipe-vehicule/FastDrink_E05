@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
-"""Vérification du matériel et étalonnage des sondes. ROUES LEVÉES pour « moteurs ».
+"""Vérification du matériel et étalonnage des sondes.
 
-    python3 verifier_materiel.py sondes      # valeurs brutes et 0/1 en continu (Ctrl-C pour quitter)
-    python3 verifier_materiel.py etalonner
-    python3 verifier_materiel.py servo
-    python3 verifier_materiel.py moteurs
-    python3 verifier_materiel.py ultrason
-    python3 verifier_materiel.py cercle      # rayon de braquage réel en butée (au sol, place libre)
-    python3 verifier_materiel.py cercle --ecart 20 --commande 32   # à mi-course (servo 70 et 110), vitesse du S
+python3 verifier_materiel.py sondes      # valeurs brutes et 0/1 en continu (Ctrl-C pour quitter)
+python3 verifier_materiel.py etalonner
+python3 verifier_materiel.py servo
+python3 verifier_materiel.py moteurs
+python3 verifier_materiel.py ultrason
+python3 verifier_materiel.py cercle      # rayon de braquage réel en butée (au sol, place libre)
+python3 verifier_materiel.py cercle --ecart 20 --commande 32   # à mi-course (servo 70 et 110), vitesse du S
 """
 import argparse
 import math
@@ -18,9 +18,9 @@ from fastdrink.conduite.reglages import ReglagesRobot, lire_reglages_robot
 from fastdrink.robot.pilote import ouvrir_pilote
 from fastdrink.robot.sondes import CHEMIN_ETALONNAGE, Etalonnage, extremes_ligne
 
-COMMANDE_ESSAI = 30         # comme VITESSE_DEFAUT de mesures/commun.py
-COMMANDE_CERCLE = 18        # commande du suivi à vitesse_virage_mm_s (60 mm/s) dans les journaux du 2 déc.
-DUREE_BALAYAGE_S = 8.0      # choix : temps pour passer le ruban sous les 5 sondes
+COMMANDE_ESSAI = 30         # commande des essais
+COMMANDE_CERCLE = 18        # environ 60 mm/s
+DUREE_BALAYAGE_S = 8.0      # temps pour passer le ruban sous les 5 sondes
 
 
 def sondes(pilote):
@@ -77,10 +77,7 @@ def moteurs(pilote):
 
 
 def cercle(pilote, ecart=None, commande=COMMANDE_CERCLE):
-    """Rayon de braquage réel : la voiture tourne en butée (ou à 90 ± ecart degrés de servo), jusqu'à Entrée. Mesurer
-    le diamètre du cercle tracé par le milieu de l'essieu arrière (marquer le sol au départ et au demi-tour).
-    ecart : braquage à mi-course, pour vérifier que l'angle des roues est proportionnel au servo
-    (ReglagesRobot.servo_vers_roues_deg, mesuré en butée seulement ; 2 déc., ESSAIS_ROBOT.md étape 7)."""
+    """Rayon de braquage réel : la voiture tourne en butée (ou à 90 ± ecart degrés de servo), jusqu'à Entrée."""
     if ecart is None:
         angles = ((ReglagesRobot.ANGLE_MIN, "butée à GAUCHE"), (ReglagesRobot.ANGLE_MAX, "butée à DROITE"))
     else:
@@ -88,7 +85,7 @@ def cercle(pilote, ecart=None, commande=COMMANDE_CERCLE):
     robot = lire_reglages_robot()
     empattement, roues_max = robot["empattement_mm"], robot["angle_roues_max_deg"]
     for angle, cote in angles:
-        roues = abs(angle - 90.0) / 45.0 * roues_max          # comme ReglagesRobot.servo_vers_roues_deg
+        roues = abs(angle - 90.0) / 45.0 * roues_max
         print("Modèle : roues à %.1f°, diamètre prévu %.0f mm (empattement %.0f mm)"
               % (roues, 2.0 * empattement / math.tan(math.radians(roues)), empattement))
         input("Servo à %d (%s), commande %d. Au sol, place libre. Entrée pour partir... " % (angle, cote, commande))

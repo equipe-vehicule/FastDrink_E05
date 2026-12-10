@@ -1,6 +1,4 @@
 ## Chargement des pistes de test et reglage de leurs collisions.
-## Pour ajouter une piste Blender : une ligne dans LISTE, rien d'autre a modifier.
-## Un chemin vide ("") designe la piste generee aleatoirement (GenerateurPiste + ConstructionPiste).
 class_name Pistes
 extends Node3D
 
@@ -20,7 +18,7 @@ var place_avant_obstacle := 0.0   # m, transmis au generateur (voir GenerateurPi
 var generateur: GenerateurPiste   # derniere piste aleatoire (matrice, chemin, graine)
 var index := 0
 var actuelle: Node3D
-var scenario := ""                # nom du scenario charge ("" = aucun ; voir charger_scenario)
+var scenario := ""                # nom du scenario charge ("" = aucun
 
 ## graine : seulement pour la piste aleatoire. 0 = celle des parametres (ou une nouvelle si elle vaut 0 aussi).
 func charger(i: int, graine := 0) -> void:
@@ -46,7 +44,7 @@ func _generer(graine: int) -> Node3D:
 	print(generateur.en_texte())
 	return ConstructionPiste.construire(generateur)
 
-## Piste d'un scenario (simulation/scenarios.gd). Retourne false si le scenario est invalide (piste non changee).
+## Piste d'un scenario.
 func charger_scenario(desc: Dictionary) -> bool:
 	var g: GenerateurPiste
 	if desc.has("trace"):
@@ -84,7 +82,6 @@ func _depart_parcours() -> Transform3D:
 	return Transform3D(Basis(Vector3.UP, -PI / 2), Vector3(-1.482, 0, 0.912))
 
 ## Ruban -> couche RUBAN (detecte par les sondes), obstacles -> couche OBSTACLE (detectes par l'ultrason).
-## Les obstacles recoivent une forme convexe pleine (l'import cree une surface creuse).
 func _regler_couches(n: Node) -> void:
 	if n is StaticBody3D:
 		var est_ruban: bool = n.get_parent().name.begins_with("Ruban")
@@ -96,11 +93,7 @@ func _regler_couches(n: Node) -> void:
 					c.shape = (n.get_parent() as MeshInstance3D).mesh.create_convex_shape(true, false)
 	for c in n.get_children(): _regler_couches(c)
 
-## Dernier point de la ligne (x, z en m, repere monde) : verification « arret en fin de ligne » du banc d'essai.
-## Piste generee : dernier point de la metadonnee « ligne ». Piste Blender : la ligne n'est pas exposee ; APPROXIMATION :
-## sommet du ruban (noeuds « Ruban* ») le plus eloigne du depart en suivant les aretes du maillage (distance le long du
-## ruban ; la distance a vol d'oiseau se trompe quand le ruban fait un coude). Valable pour un ruban qui ne se recoupe pas.
-## Retourne (NAN, NAN) si inconnu.
+## Dernier point de la ligne (x, z en m), pour le banc d'essai.
 func fin_de_ligne() -> Vector2:
 	if actuelle == null:
 		return Vector2(NAN, NAN)

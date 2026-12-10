@@ -1,16 +1,10 @@
 #!/usr/bin/env python3
 """Mesure du démarrage depuis l'arrêt à commande basse, distance lue à l'ultrason.
 
-But (1er déc.) : les points 13 et 14 % de la table commande -> vitesse ont été mesurés en ralentissant depuis 40 %
-(robot déjà en mouvement). Question : le robot démarre-t-il depuis l'ARRÊT à 13, 14 et 15 % (frottement statique) ?
-Chaque essai : robot immobile (repos, distance de départ), commande basse pendant t_roule, puis stop().
-Aucun filtre ni algorithme de conduite : seulement la distance corrigée (gain, biais) et une régression linéaire.
-
-    python3 mesures/mesure_demarrage.py                      # 13, 14 et 15 %, 2 essais chacun, 3 s
-    python3 mesures/mesure_demarrage.py -c 13 14 -n 3 --t-roule 4
+python3 mesures/mesure_demarrage.py                      # 13, 14 et 15 %, 2 essais chacun, 3 s
+python3 mesures/mesure_demarrage.py -c 13 14 -n 3 --t-roule 4
 
 Obstacle droit devant, à ~600 mm. Arrêt de sécurité à 200 mm de l'avant du robot. Ctrl+C = arrêt immédiat.
-Fichier : demarrage_<date>.csv (une ligne par mesure du capteur).
 """
 import argparse
 import statistics
@@ -22,14 +16,13 @@ from mesure_ralentissement import vitesse_regression
 from fastdrink.capteurs import Ultrason
 from fastdrink.config import CAPTEUR_AVANT_MM
 
-# HYPOTHÈSE : 10 mm ≈ 4 écarts types du capteur immobile (2,4 mm, config.KALMAN_SIGMA_Z_MM), sur des médianes de 3.
+# seuil de mouvement (mm)
 SEUIL_MOUVEMENT_MM = 10.0
 FENETRE_REGIME_S = 1.0      # vitesse : régression sur la dernière seconde de la phase « roule »
 
 
 def un_essai(bw, capteur, commande, t_repos=0.5, t_roule=3.0, t_arret=0.5, d_securite=200.0):
-    """Repos (commande 0) pendant t_repos, `commande` pendant t_roule, puis stop() et mesure encore t_arret.
-    Arrêt immédiat si l'avant du robot passe sous d_securite (mm). Renvoie le journal (une ligne par mesure)."""
+    """Repos (commande 0) pendant t_repos, `commande` pendant t_roule, puis stop() et mesure encore t_arret."""
     journal = []
     phases = [("repos", 0, t_repos), ("roule", commande, t_roule), ("arret", 0, t_arret)]
     t0 = time.perf_counter()
@@ -49,7 +42,7 @@ def un_essai(bw, capteur, commande, t_repos=0.5, t_roule=3.0, t_arret=0.5, d_sec
                 journal.append({"phase": phase, "t_s": time.perf_counter() - t0, "brut_mm": capteur.dernier_brut,
                                 "corrige_mm": z, "commande": c})
                 if c and 0.0 <= z - CAPTEUR_AVANT_MM < d_securite:
-                    break                       # trop près : on passe directement à l'arrêt
+                    break
             else:
                 i += 1
                 continue
@@ -65,9 +58,7 @@ def _points(journal, phase):
 
 
 def resume(journal):
-    """demarre (parcouru > SEUIL_MOUVEMENT_MM), parcouru_mm (médiane du repos - médiane des 3 dernières mesures de
-    « roule »), t_mouvement_s (du début de « roule » à la première médiane de 3 passée sous départ - seuil ; None si
-    jamais), v_mm_s (régression sur la dernière seconde de « roule » ; None si pas de mouvement)."""
+    """Analyse un essai : démarrage, distance parcourue, délai et vitesse."""
     repos, roule = _points(journal, "repos"), _points(journal, "roule")
     if not repos or len(roule) < 3:
         return {"demarre": None, "parcouru_mm": None, "t_mouvement_s": None, "v_mm_s": None}
@@ -99,7 +90,7 @@ def main():
     if not all(0 < c <= 100 for c in args.commandes):
         p.error("commandes entre 1 et 100")
 
-    modele = controleur_arret(100.0).robot          # table commande -> vitesse de reglages_robot.json
+    modele = controleur_arret(100.0).robot
     reglages = reglages_ultrason()
     colonnes = ["phase", "t_s", "brut_mm", "corrige_mm", "commande"]
     f, w = ouvrir_csv("demarrage", ["essai", "commande_essai"] + colonnes)

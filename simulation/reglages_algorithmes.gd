@@ -1,19 +1,9 @@
-## Lecture du fichier unique des reglages des algorithmes (reglages_algorithmes.json, racine du depot) : SEULE source des
-## valeurs des reglages du Controleur et de ses modules (le code .gd ne porte que le type et la justification).
-## Seul code lie a Godot pour ces reglages ; le programme Python du robot fera la meme chose avec json.load + setattr.
-## Charge par preload (pas de class_name) : utilisable sans editeur.
-##
-## Format : un objet par module, nom = propriete du Controleur (suivi, ultrason, fluide, rattrapage, epreuve, robot...,
-## les memes noms que --reglage=<module>:<cle>=<valeur>) ; l'objet "controleur" = reglages du Controleur lui-meme.
-## Les cles qui commencent par « _ » (_info) sont ignorees. Un reglage est une variable declaree @export dans le module :
-## c'est ce marquage qui permet de signaler toute cle manquante ou en trop.
-## Ordre d'application : ce fichier d'abord, puis reglages_essai / --reglage= (qui l'emportent).
+## Lecture de reglages_algorithmes.json : reglages du Controleur et de ses modules.
 extends RefCounted
 
 const CHEMIN := "res://reglages_algorithmes.json"
 
-## Remplit les reglages du controleur et de ses modules depuis le fichier. Signale (push_error) : fichier absent ou
-## invalide, module absent du fichier ou inconnu, cle manquante ou en trop, type incompatible.
+## Remplit les reglages du controleur et de ses modules depuis le fichier.
 static func appliquer(controleur: RefCounted, chemin := CHEMIN) -> void:
 	var texte := FileAccess.get_file_as_string(chemin)
 	if texte.is_empty():
@@ -26,7 +16,7 @@ static func appliquer(controleur: RefCounted, chemin := CHEMIN) -> void:
 	var modules := _modules(controleur)
 	for nom in donnees:
 		if String(nom).begins_with("_"):
-			continue   # _info : explications, pas un module
+			continue
 		if not modules.has(nom):
 			push_error("Reglages des algorithmes : module « %s » inconnu (modules : %s)." % [nom, ", ".join(PackedStringArray(modules.keys()))])
 			continue
@@ -72,7 +62,7 @@ static func _appliquer_module(nom: String, module: Object, valeurs: Dictionary) 
 		if not valeurs.has(cle):
 			push_error("Reglages des algorithmes : « %s:%s » absent du fichier." % [nom, cle])
 
-## Valeur convertie au type de la variable (JSON ne distingue pas entier et reel), ou null si incompatible.
+## Valeur convertie au type de la variable, ou null si incompatible.
 static func _convertir(valeur: Variant, type: int) -> Variant:
 	var t := typeof(valeur)
 	match type:

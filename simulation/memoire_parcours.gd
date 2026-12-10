@@ -1,9 +1,4 @@
-## Ce dont la voiture se souvient de son trajet, dans le repere global de l'odometrie (mm, voir Odometrie) :
-##   - la ligne vue par les sondes sur le dernier metre (direction de la ligne, ligne entrante d'une manoeuvre) ;
-##   - le chemin deja parcouru sur la ligne (4 derniers metres) : detection du contresens ;
-##   - les obstacles deja contournes et les endroits des derniers demi-tours.
-## Sens de marche : la piste ne se croisant jamais, une voiture qui roule a l'envers finit devant un obstacle qu'elle a
-## deja contourne, vu de dos, ou remonte un morceau de ligne deja parcouru (journal Godot du 6 novembre).
+## Memoire du trajet (mm) : ligne vue, chemin parcouru, obstacles contournes et demi-tours.
 class_name MemoireParcours
 extends RefCounted
 
@@ -13,7 +8,6 @@ const POINTS_CHEMIN := 200           # 4 m de chemin parcouru
 const POINTS_CHEMIN_RECENTS := 15    # les derniers points (300 mm) ne comptent pas : la voiture vient d'y passer
 const DEMI_TOURS_MEMORISES := 6
 
-## Reglages : les valeurs sont dans reglages_algorithmes.json (objet « memoire »), lues au demarrage ; ici : type et justification seulement.
 @export var rayon_chemin_mm: float   # ligne vue a moins de ca d'un point deja parcouru : c'est ce morceau
 @export var rayon_meme_ligne_mm: float # ligne vue a moins de ca de la ligne memorisee : c'est la ligne entrante
 @export var rayon_meme_obstacle_mm: float # echo a moins de ca d'un obstacle deja contourne : c'est lui, vu de dos
@@ -22,6 +16,15 @@ const DEMI_TOURS_MEMORISES := 6
 @export var demi_tours_max_au_meme_endroit: int # ensuite on continue : tourner sur place ne resoudrait rien
 
 var ligne: Array[Vector2] = []       # points de la ligne vus par les sondes (dernier metre)
+var _v_points: Array[float] = []     # consigne de vitesse (mm/s) quand chaque point a ete releve
+var _cap_points: Array[float] = []   # cap global de la voiture (rad) au meme moment
+
+# ----- Reglages du profil de course (reglages_course.json)
+var ecarter_aberrant_recent := false
+## Direction de la ligne = cap moyen de la voiture sur les points releves en suivi stable (_droite_par_cap_moyen).
+var droite_par_cap_moyen := false
+## Point stable : consigne de vitesse d'au moins cette part de la plus grande consigne recente.
+var part_vitesse_stable := 0.8
 var obstacles: Array[Vector2] = []   # centres des obstacles contournes
 var obstacle_hors_ligne := Vector2(INF, INF)  # dernier obstacle evite alors que la voiture n'etait pas sur la ligne
 
@@ -44,13 +47,17 @@ func point_sous_sondes(e_mm: float) -> Vector2:
 	var c := _odo.cap_global
 	return Vector2(_odo.x_global + d * sin(c) + e_mm * cos(c), _odo.y_global + d * cos(c) - e_mm * sin(c))
 
-## Garde le point de la ligne vu par les sondes, un tous les PAS_MM.
-func memoriser(e_mm: float) -> void:
+## Garde le point de la ligne vu par les sondes, un tous les PAS_MM. v_mm_s : consigne de vitesse du moment.
+func memoriser(e_mm: float, v_mm_s := 0.0) -> void:
 	var p := point_sous_sondes(e_mm)
 	if ligne.is_empty() or p.distance_to(ligne[-1]) > PAS_MM:
 		ligne.append(p)
+		_v_points.append(absf(v_mm_s))
+		_cap_points.append(_odo.cap_global)
 		if ligne.size() > POINTS_LIGNE:
 			ligne.pop_front()
+			_v_points.pop_front()
+			_cap_points.pop_front()
 		_chemin.append(p)
 		_points_passage += 1
 		if _chemin.size() > POINTS_CHEMIN:
@@ -66,7 +73,6 @@ func annuler_passage() -> void:
 	_points_passage = 0
 
 ## Accord entre le cap et le sens dans lequel ce morceau de ligne a deja ete parcouru (1 = meme sens, -1 = inverse).
-## NAN si la ligne sous les sondes n'est pas sur le chemin deja parcouru.
 func sens_sur_chemin(e_mm: float) -> float:
 	var q := point_sous_sondes(e_mm)
 	var avant := Vector2(sin(_odo.cap_global), cos(_odo.cap_global))
@@ -81,8 +87,7 @@ func remonte_le_chemin(e_mm: float) -> bool:
 	var accord := sens_sur_chemin(e_mm)
 	return not is_nan(accord) and accord < -0.5
 
-## Vrai si la voiture roule dans le bon sens sur un morceau deja parcouru. Devant un obstacle deja contourne, elle doit
-## alors le recontourner : un demi-tour la renverrait a contresens, puis la surveillance la retournerait, sans fin.
+## Vrai si la voiture roule dans le bon sens sur un morceau deja parcouru.
 func en_avant_sur_chemin(somme: float, n: int) -> bool:
 	if n == 0:
 		return false
@@ -99,7 +104,7 @@ func sur_ligne_a_contresens(e_mm: float) -> bool:
 			return sens.length() > 1.0 and sens.normalized().dot(Vector2(sin(cap), cos(cap))) < -0.3
 	return false
 
-## Sens de marche sur la ligne, d'apres les derniers points (environ 100 mm). Pour viser la ligne, pas pour la mesurer.
+## Sens de marche sur la ligne, d'apres les derniers points (environ 100 mm).
 func sens_ligne() -> Vector2:
 	if ligne.size() >= 2:
 		var sens := ligne[-1] - ligne[maxi(0, ligne.size() - 6)]
@@ -107,25 +112,77 @@ func sens_ligne() -> Vector2:
 			return sens.normalized()
 	return Vector2(sin(_odo.cap_global), cos(_odo.cap_global))
 
-## Direction de la derniere partie DROITE de la ligne, orientee dans le sens de marche : moindres carres (axe principal)
-## sur les derniers points, en remontant tant que tous restent a moins de tolerance_droite_mm de la droite ajustee
-## (au-dela, la ligne tournait : ces points sont dans le virage precedent).
-## sens_ligne() (2 points a 100 mm, sondes a +/- 9,5 mm pres) se trompe jusqu'a ~10 deg. Obstacle juste apres un
-## virage (banc du 12 nov., graine 7920) : un ajustement sur 400 mm melangeait virage et droite.
+## Direction de la derniere partie droite de la ligne (moindres carres sur les derniers points, en remontant tant qu'ils restent a moins de tolerance_droite_mm).
 @export var points_direction_max: int  # 20 x 20 mm = 400 mm au plus
 @export var tolerance_droite_mm: float # dispersion des points (sondes espacees de 19 mm : +/- 9,5 mm) + marge
 ## Retourne [centre, direction] : un point de la droite (centre des points retenus) et sa direction unitaire.
 func derniere_droite() -> Array:
-	var retenus: Array[Vector2] = ligne.slice(maxi(0, ligne.size() - 2))
+	if droite_par_cap_moyen:
+		var par_cap := _droite_par_cap_moyen()
+		if not par_cap.is_empty():
+			return par_cap
+	var points: Array[Vector2] = _ligne_sans_aberrant() if ecarter_aberrant_recent else ligne
+	var retenus: Array[Vector2] = points.slice(maxi(0, points.size() - 2))
 	var meilleure := sens_ligne()
-	for k in range(5, mini(points_direction_max, ligne.size()) + 1):
-		var pts := ligne.slice(ligne.size() - k)
+	for k in range(5, mini(points_direction_max, points.size()) + 1):
+		var pts := points.slice(points.size() - k)
 		var d := _axe_principal(pts)
 		if _ecart_max(pts, d) > tolerance_droite_mm:
 			break
 		meilleure = d
 		retenus = pts
 	return [_centre(retenus), meilleure]
+
+## En fin d'approche, les derniers points faussent la droite quand la voiture freine.
+func _droite_par_cap_moyen() -> Array:
+	var n := ligne.size()
+	if n == 0 or _v_points.size() != n or _cap_points.size() != n:
+		return []
+	var v_max := 0.0
+	for i in range(maxi(0, n - points_direction_max), n):
+		v_max = maxf(v_max, _v_points[i])
+	if v_max <= 0.0:
+		return []
+	var idx: Array[int] = []
+	for i in range(n - 1, -1, -1):
+		if _v_points[i] >= part_vitesse_stable * v_max:
+			idx.push_front(i)
+			if idx.size() >= points_direction_max:
+				break
+	if idx.size() < 6:
+		return []
+	var stables: Array[Vector2] = []
+	for i in idx:
+		stables.append(ligne[i])
+	var k_retenu := 5
+	for k in range(5, stables.size() + 1):
+		var pts := stables.slice(stables.size() - k)
+		if _ecart_max(pts, _axe_principal(pts)) > tolerance_droite_mm:
+			break
+		k_retenu = k
+	var retenus := idx.slice(idx.size() - k_retenu)
+	var cap0 := _cap_points[retenus[0]]
+	var cap := 0.0
+	var points: Array[Vector2] = []
+	for i in retenus:
+		cap += wrapf(_cap_points[i] - cap0, -PI, PI)
+		points.append(ligne[i])
+	cap = cap0 + cap / float(retenus.size())
+	return [_centre(points), Vector2(sin(cap), cos(cap))]
+
+## La ligne memorisee sans son point aberrant recent.
+func _ligne_sans_aberrant() -> Array[Vector2]:
+	var n := ligne.size()
+	for i in range(maxi(5, n - 3), n - 1):
+		var ref := ligne.slice(i - 5, i)
+		var d := _axe_principal(ref)
+		var m := _centre(ref)
+		var normale := Vector2(-d.y, d.x)
+		if absf((ligne[i] - m).dot(normale)) > tolerance_droite_mm and absf((ligne[i + 1] - m).dot(normale)) <= tolerance_droite_mm:
+			var res := ligne.slice(0, i)
+			res.append_array(ligne.slice(i + 1))
+			return res
+	return ligne
 
 static func _centre(pts: Array[Vector2]) -> Vector2:
 	var m := Vector2.ZERO
@@ -157,8 +214,7 @@ static func _ecart_max(pts: Array[Vector2], d: Vector2) -> float:
 		e = maxf(e, absf((p - m).dot(normale)))
 	return e
 
-## La ligne memorisee, exprimee dans le repere de la manoeuvre qui commence (origine : essieu arriere, y vers l'avant,
-## x vers la droite) : c'est la « ligne entrante » du contournement.
+## La ligne memorisee dans le repere de la manoeuvre (y vers l'avant, x vers la droite).
 func vers_repere_manoeuvre() -> Array[Vector2]:
 	var c := _odo.cap_global
 	var avant := Vector2(sin(c), cos(c))

@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """Trace un essai enregistré par essai_ultrason.py (-o) : mesures brutes contre sortie du filtre final.
 
-    python3 tracer_essai.py essai.csv              # crée essai.png
-    python3 tracer_essai.py essai.csv -d 300       # ajoute la distance réelle à la règle
-    python3 tracer_essai.py essai.csv --afficher   # ouvre aussi la fenêtre (sur un PC avec écran)
+python3 tracer_essai.py essai.csv              # crée essai.png
+python3 tracer_essai.py essai.csv -d 300       # ajoute la distance réelle à la règle
+python3 tracer_essai.py essai.csv --afficher   # ouvre aussi la fenêtre (sur un PC avec écran)
 """
 import argparse
 import csv

@@ -1,19 +1,14 @@
-## Recherche de la ligne perdue depuis longtemps (virage rate apres un contournement...) : au lieu de s'arreter, la
-## voiture va, toujours en avancant, devant le dernier point de ligne vu (dans le sens de marche), puis cherche en
-## spirale jusqu'a croiser la ligne. (Journal Godot du 6 novembre, 19 h 17 : la voiture tournait en rond 8 s puis
-## s'arretait seule.) Les transitions (ligne revue, obstacle, abandon) sont decidees par le Controleur.
+## Recherche de la ligne perdue : va devant le dernier point vu, puis cherche en spirale.
 class_name RetrouverLigne
 extends RefCounted
 
-## Reglages : les valeurs sont dans reglages_algorithmes.json (objet « retrouver »), lues au demarrage ; ici : type et justification seulement.
-@export var apres_s: float           # ligne perdue depuis ca en suivi. Pas moins : en virage serre, la voiture retrouve
-									 # la ligne seule en tournant (a 4 s, elle bouclait)
+@export var apres_s: float           # ligne perdue depuis ca en suivi
 @export var max_s: float             # ensuite BLOQUE
 @export var approche_max_s: float    # ensuite, ou une fois la cible atteinte : recherche en spirale
 @export var avance_cible_mm: float   # la cible est devant le dernier point vu, dans le sens de marche : jamais en arriere
 @export var rayon_cible_mm: float    # cible consideree comme atteinte
 @export var spirale_s: float         # plus grand = la spirale s'ouvre plus lentement
-@export var vitesse_mm_s: float # (= ancienne commande 18 a 4 mm/s par commande)
+@export var vitesse_mm_s: float
 @export var gain: float              # degres de roue par degre d'ecart de direction
 @export var rayon_obstacle_recent_mm: float # si pres de l'obstacle evite, on s'en ecarte d'abord
 
@@ -27,8 +22,7 @@ func _init(robot: ReglagesRobot, odo: Odometrie) -> void:
 	_robot = robot
 	_odo = odo
 
-## Ou chercher la ligne : devant le dernier point vu (ou devant l'obstacle qui vient d'etre passe), dans le sens de
-## marche. Revenir au dernier point vu ramenait la voiture sur le chemin deja parcouru.
+## Ou chercher la ligne : devant le dernier point vu (ou devant l'obstacle qui vient d'etre passe), dans le sens de marche.
 func cible_ligne(memoire: MemoireParcours) -> Vector2:
 	var base := memoire.ligne[-1]
 	var proches: Array[Vector2] = [memoire.obstacle_hors_ligne]

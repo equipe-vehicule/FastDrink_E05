@@ -1,6 +1,6 @@
 """Tests du filtre final sur des signaux connus (sans robot).
 
-    python3 -m pytest tests -s        # -s est obligatoire pour voir les print
+python3 -m pytest tests -s        # -s est obligatoire pour voir les print
 """
 import random
 

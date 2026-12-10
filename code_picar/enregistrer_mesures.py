@@ -1,12 +1,9 @@
 #!/usr/bin/env python3
 """Enregistre les mesures BRUTES du capteur ultrason dans un fichier CSV (sur le robot).
 
-Format : t_s,z_mm,d_reelle_mm,commande,note   (z_mm = -1 si l'écho manque)
+python3 enregistrer_mesures.py -o donnees/statique_300.csv -n 300 -d 300 --note "statique 30 cm"
+python3 enregistrer_mesures.py -o donnees/approche_c30_1.csv --duree 8 -c 30 --note "approche cmd 30"
 
-    python3 enregistrer_mesures.py -o donnees/statique_300.csv -n 300 -d 300 --note "statique 30 cm"
-    python3 enregistrer_mesures.py -o donnees/approche_c30_1.csv --duree 8 -c 30 --note "approche cmd 30"
-
-Ce script ne pilote pas les moteurs : -c sert seulement à noter la commande utilisée.
 Ctrl+C arrête l'enregistrement proprement (le fichier est gardé).
 """
 import argparse

@@ -1,31 +1,16 @@
-"""Réglages du contrôleur : ReglagesRobot, ReglagesEpreuve et lecture des deux fichiers JSON de la racine du dépôt.
-
-Portage de simulation/reglages_robot.gd, reglages_epreuve.gd, fichier_reglages.gd et reglages_algorithmes.gd.
-Sources des valeurs (une seule chacune, partagées avec la simulation Godot) :
-  - reglages_algorithmes.json : réglages des algorithmes, un objet par module (même nom que la propriété du
-    Contrôleur : suivi, ultrason, fluide...) ; « controleur » = réglages du Contrôleur lui-même ;
-  - reglages_robot.json : valeurs physiques ; le contrôleur n'en lit que ReglagesRobot.CLES_JSON, la table de vitesse,
-    vitesse_mm_s_par_cmd et filtre_ultrason (jamais le modèle de simulation : bruit, retard, bille...).
-Le modèle IDÉAL de la simulation (FichierReglages.VALEURS_IDEALES) n'existe pas ici : une trace idéale porte dans son
-en-tête les valeurs que son contrôleur avait vraiment (rejeu.py).
-
-Différence voulue avec Godot : Godot signale chaque erreur (push_error) et continue ; ici, toutes les erreurs sont
-réunies dans une seule ErreurReglages (le robot ne doit pas partir avec un réglage manquant).
-"""
+"""Réglages du contrôleur, lus dans reglages_algorithmes.json et reglages_robot.json (racine du dépôt)."""
 import json
 import math
 import os
 
 from . import godot as gd
 
-## Racine du dépôt (code_picar/fastdrink/conduite/ -> 3 niveaux plus haut) : là où sont les deux fichiers JSON.
+## Racine du dépôt, où sont les fichiers JSON.
 RACINE_DEPOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", ".."))
 CHEMIN_ALGORITHMES = os.path.join(RACINE_DEPOT, "reglages_algorithmes.json")
 CHEMIN_ROBOT = os.path.join(RACINE_DEPOT, "reglages_robot.json")
 
-## Objets du Contrôleur qui portent des réglages : nom (propriété du Contrôleur, objet de reglages_algorithmes.json)
-## -> (fichier .gd de simulation/, module Python de fastdrink.conduite, classe). Sert aux tests (mêmes réglages
-## qu'en GDScript) et au plan de portage (PORTAGE.md).
+## Objets du Contrôleur qui portent des réglages.
 MODULES = {
     "controleur": ("controleur.gd", "controleur", "Controleur"),
     "robot": ("reglages_robot.gd", "reglages", "ReglagesRobot"),
@@ -51,15 +36,8 @@ class ErreurReglages(ValueError):
     """Fichier de réglages absent, invalide, ou qui ne correspond pas aux réglages déclarés."""
 
 
-# =====================================================================================================================
-# Conversion des types (comme ReglagesAlgorithmes._convertir)
-
 def convertir(valeur, type_attendu):
-    """Valeur convertie au type du réglage (JSON ne distingue pas entier et réel), ou lève ValueError.
-
-    type_attendu : float, int, bool, str ou list (les types GDScript float, int, bool, String, Array).
-    Attention : en Python, bool est un int ; on le teste en premier. Les nombres d'une liste deviennent des float,
-    comme dans Godot (le JSON de Godot ne donne que des réels)."""
+    """Valeur convertie au type du réglage, ou ValueError."""
     est_bool = isinstance(valeur, bool)
     est_nombre = isinstance(valeur, (int, float)) and not est_bool
     if type_attendu is float:
@@ -80,16 +58,13 @@ def convertir(valeur, type_attendu):
     raise ValueError("type incompatible (attendu : %s)" % type_attendu.__name__)
 
 
-# =====================================================================================================================
-# ReglagesRobot (simulation/reglages_robot.gd)
-
 class ReglagesRobot:
     """Caractéristiques du robot partagées par tous les algorithmes (géométrie, moteur, servo)."""
 
-    ANGLE_MIN = 45.0           # servo, braquage maximal à gauche (commande)
-    ANGLE_MAX = 135.0          # servo, braquage maximal à droite (commande)
+    ANGLE_MIN = 45.0           # servo, braquage maximal à gauche
+    ANGLE_MAX = 135.0          # servo, braquage maximal à droite
 
-    ## Champ de cette classe <- clé de reglages_robot.json (seul endroit où les noms se correspondent).
+    ## Champ de cette classe <- clé de reglages_robot.json.
     CLES_JSON = {
         "empattement_mm": "empattement_mm",
         "longueur_avant_mm": "essieu_ultrason_mm",
@@ -106,11 +81,11 @@ class ReglagesRobot:
         "gain_ultrason": "gain_ultrason",
         "biais_ultrason_mm": "biais_ultrason_mm",
     }
-    ## Champs physiques hors CLES_JSON (ReglagesRobot.appliquer de Godot).
+    ## Champs physiques hors CLES_JSON.
     CHAMPS_PHYSIQUES = ("table_vitesse_mm_s", "mm_s_par_cmd", "filtre_ultrason", "table_vitesse_arriere_mm_s",
                         "retard_depart_arriere_s")
 
-    ## Réglages des algorithmes (@export du .gd ; valeurs : reglages_algorithmes.json, objet « robot »).
+    ## Réglages des algorithmes.
     REGLAGES = {
         "deceleration_freinage_mm_s2": float,
         "acceleration_montee_mm_s2": float,
@@ -128,26 +103,24 @@ class ReglagesRobot:
         self.arriere_voiture_mm = 0.0
         self.angle_roues_max_deg = 0.0
         self.vitesse_servo_deg_s = 0.0
-        self.constante_temps_moteur_s = 0.0   # temps de réponse du moteur (s ; 0 = instantané)
+        self.constante_temps_moteur_s = 0.0   # temps de réponse du moteur (s
         self.demi_angle_ultrason_deg = 0.0
         self.erreur_vitesse_odometrie = 0.0
-        self.table_vitesse_mm_s = []      # [[commande, mm/s], ...] ; vide = modèle linéaire
-        self.mm_s_par_cmd = 0.0           # modèle linéaire seulement (clé vitesse_mm_s_par_cmd)
-        # Clés facultatives de reglages_robot.json (ajouts du robot, communs depuis le 8 déc.) :
-        self.table_vitesse_arriere_mm_s = []  # [[commande, mm/s], ...] en marche arrière ; vide = même table qu'en avant
+        self.table_vitesse_mm_s = []      # [[commande, mm/s], ...]
+        self.mm_s_par_cmd = 0.0
+        self.table_vitesse_arriere_mm_s = []  # [[commande, mm/s], ...] en marche arrière
         self.retard_depart_arriere_s = 0.0    # temps (s) avant que la voiture bouge en partant à reculons de l'arrêt
         self.filtre_ultrason = "mediane3"
         self.gain_ultrason = 1.0
         self.biais_ultrason_mm = 0.0
         self.frequence_controle_hz = 0.0
-        # ----- Algorithmes (reglages_algorithmes.json)
         self.deceleration_freinage_mm_s2 = 0.0
         self.acceleration_montee_mm_s2 = 0.0
         self.marge_freinage = 0.0
         self.vitesse_approche_min_mm_s = 0.0
 
     def appliquer(self, valeurs):
-        """Remplit les valeurs du robot depuis {clé JSON: valeur} (lire_reglages_robot). Lève ErreurReglages."""
+        """Remplit les valeurs du robot depuis {clé JSON: valeur}."""
         erreurs = []
         for champ, cle in self.CLES_JSON.items():
             if cle in valeurs:
@@ -167,12 +140,12 @@ class ReglagesRobot:
             raise ErreurReglages("ReglagesRobot : " + " ; ".join(erreurs))
 
     def appliquer_champs(self, champs):
-        """Remplit les valeurs physiques depuis {champ de cette classe: valeur} (en-tête d'une trace Godot)."""
+        """Remplit les valeurs physiques depuis {champ: valeur}."""
         for champ in list(self.CLES_JSON) + ["mm_s_par_cmd"]:
             setattr(self, champ, float(champs[champ]))
         self.table_vitesse_mm_s = [[float(p[0]), float(p[1])] for p in champs["table_vitesse_mm_s"]]
         self.table_vitesse_arriere_mm_s = [[float(p[0]), float(p[1])] for p in champs.get("table_vitesse_arriere_mm_s", [])]
-        self.retard_depart_arriere_s = float(champs.get("retard_depart_arriere_s", 0.0))   # traces d'avant le 8 déc. : 0
+        self.retard_depart_arriere_s = float(champs.get("retard_depart_arriere_s", 0.0))
         self.filtre_ultrason = str(champs["filtre_ultrason"])
 
     def corriger_ultrason_cm(self, z_cm):
@@ -245,14 +218,11 @@ class ReglagesRobot:
         return gd.div_reel(angle_roues_deg * 45.0, self.angle_roues_max_deg)
 
 
-# =====================================================================================================================
-# ReglagesEpreuve (simulation/reglages_epreuve.gd)
-
 class ReglagesEpreuve:
-    """Ce qu'impose l'épreuve (guide du cours et précisions du professeur, voir reglages_epreuve.gd)."""
+    """Ce qu'impose l'épreuve."""
 
-    RECUL_MAX_MM = 200.0              # guide : recul sur moins de 200 mm
-    TOLERANCE_ARRET_MM = 30.0         # guide : précision de l'arrêt
+    RECUL_MAX_MM = 200.0              # recul maximal permis
+    TOLERANCE_ARRET_MM = 30.0         # précision demandée pour l'arrêt
 
     REGLAGES = {
         "distance_arret_mm": float,
@@ -276,9 +246,6 @@ class ReglagesEpreuve:
         return self.profondeur_obstacle_mm
 
 
-# =====================================================================================================================
-# Lecture des fichiers
-
 def _lire_json(chemin, quoi):
     try:
         with open(chemin, encoding="utf-8") as f:
@@ -293,14 +260,14 @@ def _lire_json(chemin, quoi):
 
 
 def lire_reglages_robot(chemin=None):
-    """{clé: valeur} de reglages_robot.json (comme FichierReglages.lire, sans le modèle idéal). Lève ErreurReglages."""
+    """{clé: valeur} de reglages_robot.json."""
     chemin = chemin or CHEMIN_ROBOT
     donnees = _lire_json(chemin, "Réglages du robot")
     valeurs = {}
     erreurs = []
     for nom, entree in donnees.items():
         if nom.startswith("_"):
-            continue   # _info : explications, pas une valeur
+            continue
         if not isinstance(entree, dict):
             erreurs.append("%s n'est pas une entrée {valeur, unite, statut, source, tache}" % nom)
             continue
@@ -317,11 +284,7 @@ def lire_reglages_robot(chemin=None):
 
 
 def lire_reglages_algorithmes(schemas, chemin=None):
-    """{module: {réglage: valeur convertie}} de reglages_algorithmes.json, vérifié contre schemas.
-
-    schemas : {module: {réglage: type}} (le REGLAGES de chaque classe ; schemas_du_controleur() pour un contrôleur).
-    Mêmes contrôles que ReglagesAlgorithmes.appliquer : module inconnu ou absent, clé en trop ou manquante, type
-    incompatible ; les clés qui commencent par « _ » sont ignorées. Lève ErreurReglages avec toutes les erreurs."""
+    """{module: {réglage: valeur}} de reglages_algorithmes.json, vérifié."""
     chemin = chemin or CHEMIN_ALGORITHMES
     donnees = _lire_json(chemin, "Réglages des algorithmes")
     erreurs = []
@@ -358,8 +321,7 @@ def lire_reglages_algorithmes(schemas, chemin=None):
 
 
 def schemas_du_controleur(controleur):
-    """{module: REGLAGES} des objets qui portent des réglages : le contrôleur (« controleur ») et ceux de ses attributs
-    dont la classe déclare REGLAGES (comme ReglagesAlgorithmes._modules, qui prend les @export)."""
+    """{module: REGLAGES} des objets qui portent des réglages."""
     schemas = {"controleur": type(controleur).REGLAGES}
     for nom, objet in vars(controleur).items():
         if not nom.startswith("_") and getattr(type(objet), "REGLAGES", None):
@@ -376,9 +338,7 @@ def appliquer_reglages(controleur, valeurs):
 
 
 def regler_controleur(controleur, chemin_algorithmes=None, chemin_robot=None, essai=None):
-    """Règle un contrôleur neuf comme Simulation._controleur_regle : reglages_algorithmes.json, puis les valeurs du
-    robot (reglages_robot.json), puis les réglages d'essai {"module:cle": valeur} (ou {"cle": valeur} pour le
-    contrôleur lui-même) qui l'emportent."""
+    """Règle un contrôleur neuf : algorithmes, puis robot, puis réglages d'essai {"module:cle": valeur}."""
     appliquer_reglages(controleur, lire_reglages_algorithmes(schemas_du_controleur(controleur), chemin_algorithmes))
     controleur.robot.appliquer(lire_reglages_robot(chemin_robot))
     schemas = schemas_du_controleur(controleur)

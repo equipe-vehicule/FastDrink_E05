@@ -1,5 +1,4 @@
-## Lecture du clavier. Les touches "action" emettent un signal ;
-## la conduite manuelle est exposee dans cmd_vitesse / cmd_angle.
+## Lecture du clavier.
 class_name Entrees
 extends RefCounted
 

@@ -1,28 +1,4 @@
-"""Rejeu d'une trace du contrôleur Godot (simulation/trace_controleur.gd, option --trace) par le contrôleur Python.
-
-Chaque tour : mêmes entrées que Controleur.calculer() dans Godot, puis comparaison :
-  - état et phase du contournement : EXACTEMENT ;
-  - sorties (vitesse, angle, entiers envoyés au robot) : exactement (un écart de 1 avec une commande égale = mauvais
-    arrondi, ex. round() de Python au lieu de gd.roundf) ;
-  - grandeurs internes (commande flottante, consigne, distance filtrée, braquage moyen, odométries, servo estimé) :
-    |python - godot| <= TOLERANCE_ABS + TOLERANCE_REL x |godot|.
-Le premier tour divergent est rendu avec son contexte (entrées, tours précédents).
-
-Pourquoi une tolérance, et pourquoi si petite (mesuré, tests/test_godot.py et tests/test_odometrie.py) :
-  - sin, cos et tan de Godot sous Windows diffèrent de ceux de CPython de 1 ulp (~1e-16 relatif) pour ~5 % des
-    valeurs d'un échantillon large ; sur les 6 traces de référence pourtant, l'odométrie globale Python, cumulée sur
-    tous les tours, est identique au bit près. Sur le Pi (glibc), des écarts de cet ordre restent possibles ;
-  - un oubli de l'arrondi float32 d'un Vector2 (piège principal du portage) donne un écart relatif de ~1e-8 à 6e-8 :
-    la tolérance doit rester bien en dessous pour le détecter.
-  D'où TOLERANCE_REL = 1e-12 et TOLERANCE_ABS = 1e-9 (mm, rad, deg, mm/s ; pour les valeurs proches de zéro). Si un
-  écart de libm fait un jour changer un arrondi float32, l'écart apparaîtra ici : l'examiner avant d'élargir.
-
-Interface attendue du contrôleur Python (mêmes noms que controleur.gd ; c'est ce que lit trace_controleur.gd) :
-  calculer(sondes, distance_cm, dt, mesure_nouvelle=True) -> (vitesse, angle) ;
-  etat_court() ; contournement.phase (IntEnum, mêmes noms que Contournement.Phase) ; _commande_envoyee() ; _v_mm_s ;
-  distance_filtree_mm ; braquage_moyen() ; odo.x, odo.y, odo.cap, odo.parcours, odo.x_global, odo.y_global,
-  odo.cap_global, odo.servo_estime.
-"""
+"""Rejoue une trace du contrôleur Godot (option --trace) avec le contrôleur Python."""
 import gzip
 import json
 import math
@@ -33,7 +9,7 @@ from .reglages import appliquer_reglages, convertir, schemas_du_controleur
 FORMATS_CONNUS = (1,)
 TOLERANCE_ABS = 1e-9
 TOLERANCE_REL = 1e-12
-## Colonnes comparées avec tolérance (flottants) ; les autres sorties sont comparées exactement.
+## Colonnes comparées avec tolérance ; les autres exactement.
 COLONNES_REELLES = ("cmd", "v_mm_s", "d_filtre_mm", "braquage_moyen", "odo_x", "odo_y", "odo_cap", "odo_parcours",
                     "glob_x", "glob_y", "glob_cap", "servo_estime")
 COLONNES_EXACTES = ("etat", "phase", "vitesse", "angle")
@@ -54,12 +30,11 @@ class Trace:
 
 
 def _nombre(v):
-    """null du JSON de Godot = NaN (JSON.stringify écrit NAN en null)."""
     return gd.NAN if v is None else v
 
 
 def lire_trace(chemin):
-    """Lit une trace .jsonl ou .jsonl.gz. Lève ValueError si le format n'est pas reconnu."""
+    """Lit une trace .jsonl ou .jsonl.gz."""
     ouvrir = gzip.open if chemin.endswith(".gz") else open
     with ouvrir(chemin, "rt", encoding="utf-8") as f:
         lignes = [l for l in f.read().splitlines() if l.strip()]
@@ -84,8 +59,7 @@ def lire_trace(chemin):
 
 
 def regler_depuis_entete(controleur, entete):
-    """Règle un contrôleur neuf exactement comme celui de la trace : tous les réglages de l'en-tête (types convertis
-    selon REGLAGES de chaque module) et les valeurs physiques du robot."""
+    """Règle un contrôleur neuf comme celui de la trace."""
     schemas = schemas_du_controleur(controleur)
     valeurs = {}
     for module, reglages in entete["reglages"].items():
@@ -98,7 +72,7 @@ def regler_depuis_entete(controleur, entete):
 
 
 def observer(c, vitesse, angle):
-    """Ce que trace_controleur.gd écrit après un tour, lu sur le contrôleur Python."""
+    """Colonnes de la trace, lues sur le contrôleur Python."""
     etat = c.etat_court()
     return {
         "vitesse": int(vitesse), "angle": int(angle), "etat": etat,
@@ -160,10 +134,10 @@ def _texte_tour(i, tour):
 
 
 def rejouer(controleur, trace, arreter_au_premier_ecart=True):
-    """Nourrit controleur (déjà réglé : regler_depuis_entete) avec les entrées de la trace, tour par tour."""
+    """Rejoue la trace tour par tour."""
     rapport = Rapport(trace)
     for i, tour in enumerate(trace.tours):
-        n = tour.get("n")                 # noirceurs (colonne absente des traces d'avant le 8 déc.)
+        n = tour.get("n")
         controleur.suivi.noirceurs = list(n) if n is not None else None
         vitesse, angle = controleur.calculer(list(tour["s"]), tour["d_cm"], tour["dt"], tour["nouvelle"])
         obtenu = observer(controleur, vitesse, angle)

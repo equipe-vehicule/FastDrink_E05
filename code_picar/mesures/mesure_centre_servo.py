@@ -1,46 +1,9 @@
 #!/usr/bin/env python3
 """Mesure du vrai centre du servo de direction (angle envoyé pour rouler tout droit), sans suivi de ligne.
 
-Pourquoi (9 déc.) : config.SERVO_CENTRE_DEG = 88 est une valeur d'essai. En suivi sur la droite avant la boîte, le servo
-moyen variait de 87,3 à 90,6 selon les passages. Il faut une mesure du centre qui ne dépende ni du suivi ni de la
-façon dont la voiture arrive.
-
-Principe : servo FIXE, le robot roule environ 1 m en deux tronçons avec un arrêt au milieu. À chaque arrêt, on mesure à
-la règle, PERPENDICULAIREMENT à un ruban droit collé au sol, la distance entre le ruban et un repère au milieu de
-l'arrière du robot, ainsi que la distance parcourue le long du ruban. Avec trois points (départ, milieu, fin), on
-ajuste y = y0 + a·s + b·s² :
-  - a vient du cap de départ (robot posé à la main, jamais parfaitement parallèle). Il est ÉLIMINÉ par l'ajustement,
-    ce qui rend la mesure indépendante de l'alignement au départ ;
-  - b = courbure / 2. La courbure est mesurée pour chaque angle ; le centre est l'angle où elle s'annule
-    (droite ajustée sur les angles essayés).
-La pente donne aussi le rapport braquage des roues / braquage du servo (k_braquage, 0,9 au modèle calé).
-
-Limites, à lire avant de conclure :
-  - Résolution : pilote.angle_servo arrondit au degré entier. La bibliothèque picar accepte un angle décimal, mais
-    l'impulsion est tronquée au pas du PCA9685 : 1 pas = 0,41° (600-2400 µs sur 0-180°, 60 Hz, 12 bits). On peut donc
-    essayer des demi-degrés ici, mais le robot n'utilisera que l'entier le plus proche tant que le pilote arrondit.
-  - Jeu mécanique (servo et biellettes) : l'angle atteint dépend du côté d'où l'on vient. Chaque essai pré-positionne
-    le servo à angle ± --pre-braquage puis revient à l'angle testé. --approche les-deux mesure ce jeu ; s'il est
-    grand, aucun « centre » unique n'existe, et le droit après un virage à gauche diffère du droit après un virage à
-    droite.
-  - Pente : 1° de servo ≈ 0,9° de roue, soit un rayon d'environ 8,8 m (empattement 138 mm). Sur deux tronçons de
-    500 mm, le signal y(fin) − 2·y(milieu) + y(départ) vaut environ 28 mm par degré ; une erreur de lecture de ±2 mm
-    donne donc environ ±0,1° (estimation, modèle bicyclette).
-  - Approximation : la parabole remplace le cercle. L'erreur sur la courbure peut atteindre environ 5 % (rayon de
-    4 m, cap de départ de 3°), mais elle s'annule avec la courbure : le centre n'est pas biaisé, seul k_braquage
-    l'est un peu. Garder un cap de départ de moins de 3° environ et les angles près du centre.
-  - Glissement, sol et batterie : la courbure ne dépend pas de la vitesse (modèle sans glissement). La vitesse est
-    basse par défaut (commande 30). Répéter (--repetitions 2) donne la dispersion.
-  - Décalage des roues : le script applique config.FW_WHEEL_OFFSET (21 pas), comme conduire.py. Le centre trouvé ne
-    vaut donc que pour ce décalage.
-
-Mise en place : un ruban droit au sol, au moins 1,3 m, avec 30 cm libres de chaque côté. Un repère (trait ou
-pointe) au milieu de l'arrière du robot. Robot posé à environ 150 mm à DROITE du ruban, à peu près parallèle.
-La distance au ruban est positive à droite du ruban et négative à gauche (dans le sens de la marche).
-
-    python3 mesures/mesure_centre_servo.py                              # angles 87 88 89 90, approche par la gauche
-    python3 mesures/mesure_centre_servo.py --angles 88 88.5 89 89.5     # demi-degrés (voir Résolution)
-    python3 mesures/mesure_centre_servo.py --approche les-deux --repetitions 2
+python3 mesures/mesure_centre_servo.py                              # angles 87 88 89 90, approche par la gauche
+python3 mesures/mesure_centre_servo.py --angles 88 88.5 89 89.5     # demi-degrés
+python3 mesures/mesure_centre_servo.py --approche les-deux --repetitions 2
 
 Ctrl+C = arrêt immédiat (moteur coupé, servo droit). Les mesures sont écrites dans mesures/centre_servo_<date>.csv.
 """
@@ -50,12 +13,11 @@ import time
 
 from commun import robot, ouvrir_csv, demander_mm, vitesse_m_s, VITESSE_DEFAUT
 
-EMPATTEMENT_MM = 138.0     # reglages_robot.json, empattement_mm (mesuré, modèle Blender)
+EMPATTEMENT_MM = 138.0     # empattement du robot
 
 
 def courbure_par_mm(s1, y1, s2, y2, y0=0.0):
-    """Courbure signée (1/mm, > 0 = vers la droite) à partir de trois points (0, y0), (s1, y1), (s2, y2), le terme
-    du cap de départ éliminé. None si les distances ne le permettent pas."""
+    """Courbure signée (1/mm, > 0 = vers la droite) à partir de trois points (0, y0), (s1, y1), (s2, y2), le terme du cap de départ éliminé."""
     if s1 is None or s2 is None or y1 is None or y2 is None or s1 <= 0.0 or s2 <= s1:
         return None
     b = ((y2 - y0) / s2 - (y1 - y0) / s1) / (s2 - s1)
@@ -63,8 +25,7 @@ def courbure_par_mm(s1, y1, s2, y2, y0=0.0):
 
 
 def ajuster_centre(points):
-    """points : [(angle servo, courbure 1/mm)]. Droite des moindres carrés. Rend (centre, pente par degré,
-    k_braquage) ; None si moins de deux angles différents."""
+    """points : [(angle servo, courbure 1/mm)]."""
     if len({a for a, _ in points}) < 2:
         return None
     n = len(points)
@@ -85,7 +46,7 @@ def rouler(bw, commande, duree_s):
     time.sleep(duree_s)
     bw.speed = 0
     bw.stop()
-    time.sleep(1.0)        # arrêt complet avant de mesurer
+    time.sleep(1.0)
 
 
 def main():
@@ -115,7 +76,7 @@ def main():
     resultats = {c: [] for c in cotes}
     try:
         with robot() as (bw, fw):
-            fw.wheel.offset = config.FW_WHEEL_OFFSET      # même décalage que conduire.py (pilote.py)
+            fw.wheel.offset = config.FW_WHEEL_OFFSET      # même décalage que conduire.py
             for i, (angle, cote) in enumerate(essais, 1):
                 print(f"\nEssai {i}/{len(essais)} : servo {angle:g}, approche par la {cote}")
                 fw.turn(angle - args.pre_braquage if cote == "gauche" else angle + args.pre_braquage)

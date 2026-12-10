@@ -1,16 +1,4 @@
-"""Capteur de distance ultrason du PiCar-S.
-
-Principe : une impulsion de 10 µs sur TRIG déclenche une salve d'ultrasons ; la broche ECHO
-reste à 1 pendant le temps aller-retour du son. Distance = durée × vitesse du son / 2.
-
-Exemple :
-    from fastdrink.capteurs import Ultrason
-    with Ultrason() as capteur:
-        d = capteur.mesurer_mm()      # une mesure brute en mm, ou MESURE_RATEE (-1)
-
-La classe garde aussi les noms du code de départ (distance, get_distance, less_than), en cm,
-pour rester compatible avec les exemples SunFounder.
-"""
+"""Capteur de distance ultrason du PiCar-S."""
 import time
 from typing import List
 
@@ -24,8 +12,7 @@ class Ultrason:
                  timeout_s=config.ULTRASON_TIMEOUT_S,
                  periode_min_s=config.ULTRASON_PERIODE_MIN_S,
                  vitesse_son=config.VITESSE_SON_M_S, gpio=None):
-        """gpio : module GPIO à utiliser ; None = RPi.GPIO (sur le robot). Un faux module
-        peut être passé pour tester le code sur un ordinateur."""
+        """gpio : module GPIO à utiliser ; None = RPi.GPIO (sur le robot)."""
         if gpio is None:
             import RPi.GPIO as gpio
         self._gpio = gpio
@@ -34,11 +21,11 @@ class Ultrason:
         self.timeout_s = timeout_s
         self.periode_min_s = periode_min_s
         self.vitesse_son = vitesse_son
-        self._t_derniere = None  # instant de la dernière impulsion
+        self._t_derniere = None
 
         gpio.setmode(gpio.BCM)
         gpio.setwarnings(False)
-        gpio.setup(trig, gpio.OUT, initial=gpio.LOW)  # broches configurées une seule fois
+        gpio.setup(trig, gpio.OUT, initial=gpio.LOW)
         gpio.setup(echo, gpio.IN)
 
     # ------------------------------------------------------------------ mesures (mm)
@@ -87,7 +74,7 @@ class Ultrason:
 
     # ------------------------------------------------- interface du code de départ (cm)
     def distance(self) -> float:
-        """Une mesure en cm, ou -1 (même rôle que distance() du code de départ)."""
+        """Une mesure en cm, ou -1."""
         d = self.mesurer_mm()
         return MESURE_RATEE if d == MESURE_RATEE else d / 10.0
 
@@ -103,7 +90,6 @@ class Ultrason:
             return -1
         return 1 if d <= alarm_gate else 0
 
-    # ------------------------------------------------------------------ fermeture
     def fermer(self):
         """Libère les deux broches."""
         self._gpio.cleanup([self.trig, self.echo])

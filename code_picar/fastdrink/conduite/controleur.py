@@ -103,6 +103,7 @@ class Controleur:
         self.blocages_recul = 0              # journal : reculs relancés
         self._recul_relance = False
         self._d_debut_recul = -1.0
+        self.plancher_braquage_max_deg = 12.0  # plancher de la reprise seulement à moins de ça du centre (servo)
         self.plancher_reprise_mm_s = 0.0     # robot seulement (conduire.py) : vitesse gardée pendant la reprise
         self.deceleration_suivi_mm_s2 = 0.0  # robot seulement (conduire.py) : freinage en suivi sans obstacle ; 0 = commun
         self._obstacle_devant = False
@@ -275,9 +276,15 @@ class Controleur:
             # Robot seulement (10 déc. midi, Hugo : bille tombée au retour sur la ligne après le 1er contournement ;
             # simulateur : 200 -> 60 puis 250 mm/s). Ligne vue juste après le contournement : la vitesse du
             # contournement sert de plancher au lieu du plafond de la reprise (pas de coup de frein).
-            if (self.plancher_reprise_mm_s > 0.0 and self._reprise_apres_contournement and not self._obstacle_devant
-                    and self.suivi.ligne != SuiviLigne.Ligne.PERDUE and cible > 0.0):
-                cible = gd.maxf(cible, self.plancher_reprise_mm_s)
+            # 10 déc. 12 h 53 (journal contournement_20261210_175113 : bille tombée dans le slalom qui suit la boîte 3,
+            # gardée à 150 mm/s braquée à fond d'un côté puis de l'autre) : plancher seulement presque en ligne droite ;
+            # en virage ou ligne perdue, la vitesse du suivi (virage, ligne perdue), sans le plafond de 60 mm/s.
+            if self.plancher_reprise_mm_s > 0.0 and self._reprise_apres_contournement:
+                if (not self._obstacle_devant and self.suivi.ligne != SuiviLigne.Ligne.PERDUE and cible > 0.0
+                        and gd.absf(angle - 90.0) <= self.plancher_braquage_max_deg):
+                    cible = gd.maxf(cible, self.plancher_reprise_mm_s)
+                else:
+                    cible = gd.minf(cible, self.suivi.vitesse_virage_mm_s)   # braquée : vitesse de virage au plus
             else:
                 cible = self.reprise.limiter_vitesse(cible)
             angle = self.reprise.limiter_angle(angle, dt)
@@ -415,10 +422,14 @@ class Controleur:
                       and self.suivi.temps_sans_ligne() >= self.hors_ligne_apres_s)
         portee = self.portee_hors_ligne_mm if hors_ligne else self._portee_utile_mm()
         d_chemin = d_mm if d_mm >= 0.0 and d_mm <= portee else -1.0
-        self._obstacle_devant = d_chemin >= 0.0
+        self._obstacle_devant = False
         if d_chemin >= 0.0:
+            avant = cible
             cible = self.arret.limiter(d_chemin, cible, self.epreuve.distance_arret_mm,
                                        self.odo.distance_glissement_mm())
+            # 10 déc. 12 h 53 (journal 175113 : écho à ~1 m dans le slalom, freinage à 300 mm/s² au lieu de 100) :
+            # freinage fort seulement quand l'obstacle impose vraiment de ralentir
+            self._obstacle_devant = cible < avant - 1.0 or self.arret.arrete or self.arret.en_recul
         else:
             self.arret.relacher()
         if self.arret.arrete or self.arret.en_recul:

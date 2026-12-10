@@ -1765,3 +1765,14 @@ boîte 2. Reculs des boîtes 1 et 2 identiques : arrêt (123 -> 0 mm/s en 0,5 s)
 150 mm/s puis ~190 mm/s² pour s'arrêter. Freiner en avant puis accélérer en arrière poussent tous deux la bille vers
 l'avant. Maintenant : pause avant le recul 0,8 s (0,3), recul à 120 mm/s² (200) jusqu'à 120 mm/s (150), pause avant le
 contournement 0,6 s ; relance si bloqué gardée. Simulateur : bille 46 % du bord (54), 73-76 s (69-73), 9/9.
+
+## Plancher de reprise seulement en ligne droite, freinage fort seulement si l'obstacle l'impose (10 déc. 12 h 53, Hugo)
+
+Journal `contournement_20261210_175113` : bille tombée après la boîte 3 (slalom 60 cm après). Fin du contournement à
+200 mm/s, ligne traversée en biais ; freinage 200 -> 65 mm/s en 0,4 s (~300 mm/s² : écho à ~1 m traité comme un
+obstacle, et plafond de 60 mm/s de la reprise, ligne brièvement perdue) ; puis plancher de 150 mm/s dans le slalom :
+braquage 50 -> 124 en ~1 s, ±90 mm/s² latéral. Fin du journal : 5 sondes noires (voiture soulevée). Changements :
+après un contournement, plancher de 150 mm/s seulement si le servo est à moins de 12° du centre ; sinon vitesse du
+suivi limitée à la vitesse de virage (110), sans le plafond de 60 ; `_obstacle_devant` seulement quand l'arrêt réduit
+vraiment la vitesse (freinage à 300 mm/s²), sinon 100 mm/s². Simulateur : 9/9, 73-76 s, bille 45 %, dépassement de la
+ligne après le contournement 30 mm (test).

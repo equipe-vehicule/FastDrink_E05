@@ -41,6 +41,8 @@ class ContournementCourt:
         self.transition_s = 0.3            # durée d'une rampe de braquage 0 -> butée (s) : plus grand = plus doux, plus long
         self.jeu_mm = 10.0                 # espace voulu entre la voiture et la boîte (en plus de la tolérance de centrage)
         self.vitesse_mm_s = 160.0          # vitesse pendant la manœuvre
+        self.braquage_secours_deg = 0.0    # > braquages : S refusé (boîte trop près, voiture de travers), nouvel essai
+        #                                    à ce braquage (10 déc. : S doux à 30, secours à 40). 0 = aucun
         self.reprise_avant_fin_mm = 60.0   # la ligne vue à moins de ça de la fin : le suivi reprend tout de suite
         self.corriger_cap_depart = True    # S de sortie qui ramène le cap de départ à 0 (False = avant le 3 déc. au soir)
         self.reprise_au_retour = True      # ligne vue pendant le S de retour : le suivi reprend (False = avant le 3 déc. au soir)
@@ -84,6 +86,13 @@ class ContournementCourt:
         self._x0 = self.cote * x0_mm
         self._cap0 = self.cote * cap0
         plan = self._calculer_plan(d_capteur_mm, self._x0, self._cap0)
+        if plan is None and self.braquage_secours_deg > max(self.braquage_sortie_deg, self.braquage_retour_deg):
+            sortie, retour, raison = self.braquage_sortie_deg, self.braquage_retour_deg, self.raison_refus
+            self.braquage_sortie_deg = self.braquage_retour_deg = self.braquage_secours_deg
+            plan = self._calculer_plan(d_capteur_mm, self._x0, self._cap0)
+            self.braquage_sortie_deg, self.braquage_retour_deg = sortie, retour
+            if plan is None:
+                self.raison_refus = raison
         if plan is None:
             self._plan = []
             return False

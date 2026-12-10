@@ -44,6 +44,7 @@ def test_d_recul_impose_est_garde():
 
 def test_refus_trop_pres_et_accepte_a_d_min():
     k = controleur().fluide
+    k.braquage_secours_deg = 0.0                   # sans le S de secours (10 déc.)
     d_min = k.distance_min_mm()
     assert d_min > 0.0
     assert k.choisir(d_min, 1, 0.0, 0.0) not in (None, False)
@@ -214,7 +215,8 @@ def test_boucle_fermee_depart_de_biais(cap0_deg):
 
 @pytest.mark.parametrize("cap0", [-0.065, 0.065, -0.15, 0.15])
 def test_s_corrige_le_cap_de_depart(cap0):
-    k = controleur().fluide
+    k = controleur("--braquage-sortie", "45", "--braquage-retour", "45", "--transition", "0.37",
+                   "--vitesse-contour", "150", "--recul-calcule").fluide
     d = k.distance_min_mm(0.0, cap0)
     assert 0.0 < d <= 200.0
     assert k.choisir(d + 10.0, 1, 0.0, cap0)
@@ -239,7 +241,19 @@ def test_cote_du_contournement(option, cote, virage):
         assert c._cote_contournement() == cote
 
 
+@pytest.mark.parametrize("cap0", [0.0, -0.065, 0.065, -0.15, 0.15])
+def test_deux_phases_s_doux_ou_secours_apres_le_recul(cap0):
+    """10 déc. : recul de 195 mm, S doux à 30 ; de travers, le S à 30 ne passe pas toujours : secours à 40."""
+    c = controleur()
+    k = c.fluide
+    assert c.epreuve.distance_recul_mm == 195.0 and k.braquage_sortie_deg == 30.0 and k.braquage_secours_deg == 40.0
+    assert k.choisir(c.epreuve.distance_arret_mm + 195.0, -1, 0.0, cap0)
+    x, _, cap, _ = k._integrer(k._plan, k._x0, k._cap0)[-1]
+    assert abs(x) < 5.0 and abs(math.degrees(cap)) < 1.0
+    assert k.braquage_sortie_deg == 30.0                     # le secours ne change pas le réglage
+
+
 def test_vitesse_recul():
-    assert controleur().recul.vitesse_recul_ligne_mm_s == 90.0
+    assert controleur().recul.vitesse_recul_ligne_mm_s == 150.0
     assert controleur("--vitesse-recul", "60").recul.vitesse_recul_ligne_mm_s == 60.0
     assert controleur("--reglage", "recul:vitesse_recul_ligne_mm_s=70").recul.vitesse_recul_ligne_mm_s == 70.0

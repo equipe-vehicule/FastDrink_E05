@@ -43,7 +43,7 @@ def test_reglages_par_defaut_et_retour_a_l_ancien():
 
 def test_contournement_court_plus_doux_et_retour_a_l_ancien():
     k = controleur_contournement()
-    assert (k.fluide.vitesse_mm_s, k.fluide.transition_s) == (150.0, 0.37)
+    assert (k.fluide.vitesse_mm_s, k.fluide.transition_s) == (200.0, 0.5)
     assert k.epreuve.distance_recul_mm < 200.0                              # guide, section 1
     a = controleur_contournement("--vitesse-contour", "110", "--transition", "0.5")
     assert (a.fluide.vitesse_mm_s, a.fluide.transition_s) == (110.0, 0.5)

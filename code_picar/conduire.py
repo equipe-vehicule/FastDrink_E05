@@ -47,6 +47,21 @@ COURT_LARGEUR_BOITE_MM = 80.0
 # vérifier sur la bille. Revenir : --vitesse-contour 110 --transition 0.5
 COURT_VITESSE_MM_S = 150.0
 COURT_TRANSITION_S = 0.37
+# Contournement en 2 phases (10 déc. matin, Hugo) : recul rapide de 195 mm (le guide demande moins de 200 mm), puis S
+# rapide et doux : 200 mm/s, braquage 30 au lieu de la butée (45), rampes de 0,5 s pour 45 (~90°/s au servo, le
+# rythme sûr pour la bille ; 122°/s avec 150 mm/s et 0,37 s). Accélération constante : rampe de vitesse du Controleur
+# (montée 100 mm/s², freinage 300 mm/s²). Plus de place devant la boîte = braquage moins fort pour le même décalage.
+# Accélération latérale dans le S ~120 mm/s² (~107 avant). Simulateur (graines 1 à 4) : évaluation boîte 2 à 30 cm
+# 83 s, à 44 cm 81 s, 8 déc. 29 s, 12/12, bille 55 %. Recul de 195 mm braquage 45 : la voiture se perd (durée max).
+# 230 mm/s : 78-81 s mais ~156 mm/s² latéral, non essayé sur la bille.
+# Revenir : --vitesse-contour 150 --transition 0.37 --braquage-sortie 45 --braquage-retour 45 --vitesse-recul 90
+#           --recul-calcule
+COURT_2_PHASES = True
+COURT_RECUL_MM = 195.0
+COURT_2_PHASES_VITESSE_MM_S = 200.0
+COURT_2_PHASES_TRANSITION_S = 0.5
+COURT_2_PHASES_BRAQUAGE_DEG = 30.0
+COURT_2_PHASES_VITESSE_RECUL_MM_S = 150.0
 COURT_RECUL_MARGE_MM = 25.0   # 10 avant le 3 déc. au soir ; 25 = voiture arrêtée jusqu'à ~5° de biais (212138 : 3,7°)
 # Côté du contournement : toujours le même (demande de Mehdi après les essais du 3 déc. au soir : le journal
 # contournement_20261203_212053 est parti à gauche parce que la ligne s'était perdue juste avant l'arrêt et que le
@@ -259,6 +274,12 @@ COTE_PERTE_VERROUILLE = True
 COMMANDE_ROUES_LEVEES = 30     # commande basse, comme VITESSE_DEFAUT de mesures/commun.py (choix de prudence)
 
 
+# Valeurs par défaut des options selon COURT_2_PHASES (10 déc.)
+DEFAUT_VITESSE_CONTOUR = COURT_2_PHASES_VITESSE_MM_S if COURT_2_PHASES else COURT_VITESSE_MM_S
+DEFAUT_TRANSITION = COURT_2_PHASES_TRANSITION_S if COURT_2_PHASES else COURT_TRANSITION_S
+DEFAUT_VITESSE_RECUL = COURT_2_PHASES_VITESSE_RECUL_MM_S if COURT_2_PHASES else VITESSE_RECUL_MM_S
+
+
 def lire_arguments(argv=None):
     ap = argparse.ArgumentParser(description="Conduite du PiCar-S FastDrink")
     ap.add_argument("mode", choices=MODES)
@@ -288,15 +309,17 @@ def lire_arguments(argv=None):
                     help="retour du S en quintique au lieu de deux arcs à fond (avant le 3 déc. au soir)")
     ap.add_argument("--sans-sortie-serree", action="store_true",
                     help="sortie du S en quintique au lieu de deux arcs (avant le 3 déc. au soir)")
-    ap.add_argument("--braquage-sortie", type=float, default=BRAQUAGE_SORTIE_DEG, metavar="DEG",
+    ap.add_argument("--braquage-sortie", type=float, default=None, metavar="DEG",
                     help="braquage des arcs de la sortie (deg de servo depuis 90, de 10 à 45 ; défaut %.0f ; "
-                         "plus petit = sortie plus large)" % BRAQUAGE_SORTIE_DEG)
+                         "plus petit = sortie plus large ; contournement court : %.0f)" % (BRAQUAGE_SORTIE_DEG,
+                                                                              COURT_2_PHASES_BRAQUAGE_DEG))
     ap.add_argument("--cap-sortie", type=float, default=CAP_SORTIE_MAX_DEG, metavar="DEG",
                     help="cap maximal du 1er arc de la sortie, puis palier droit (deg, 0 = sans limite ; défaut %.0f ; "
                          "plus petit = braque moins longtemps, sortie plus longue)" % CAP_SORTIE_MAX_DEG)
-    ap.add_argument("--braquage-retour", type=float, default=BRAQUAGE_RETOUR_DEG, metavar="DEG",
+    ap.add_argument("--braquage-retour", type=float, default=None, metavar="DEG",
                     help="braquage des arcs du retour (deg de servo depuis 90, de 10 à 45 ; défaut %.0f ; "
-                         "plus petit = retour plus long)" % BRAQUAGE_RETOUR_DEG)
+                         "plus petit = retour plus long ; contournement court : %.0f)" % (BRAQUAGE_RETOUR_DEG,
+                                                                             COURT_2_PHASES_BRAQUAGE_DEG))
     ap.add_argument("--debut-retour", type=float, default=DEBUT_RETOUR_SERRE_MM, metavar="MM",
                     help="le retour commence quand l'essieu a dépassé l'arrière de la boîte de tant (mm ; défaut %.0f ; "
                          "plus grand = longe plus longtemps)" % DEBUT_RETOUR_SERRE_MM)
@@ -336,17 +359,17 @@ def lire_arguments(argv=None):
                          "(défaut %.0f)" % COURT_JEU_MM)
     ap.add_argument("--largeur-boite", type=float, default=COURT_LARGEUR_BOITE_MM, metavar="MM",
                     help="contournement court : largeur de la boîte (défaut %.0f)" % COURT_LARGEUR_BOITE_MM)
-    ap.add_argument("--vitesse-contour", type=float, default=COURT_VITESSE_MM_S, metavar="MM_S",
-                    help="contournement court : vitesse (défaut %.0f)" % COURT_VITESSE_MM_S)
-    ap.add_argument("--transition", type=float, default=COURT_TRANSITION_S, metavar="S",
+    ap.add_argument("--vitesse-contour", type=float, default=DEFAUT_VITESSE_CONTOUR, metavar="MM_S",
+                    help="contournement court : vitesse (défaut %.0f)" % DEFAUT_VITESSE_CONTOUR)
+    ap.add_argument("--transition", type=float, default=DEFAUT_TRANSITION, metavar="S",
                     help="contournement court : durée d'un passage du braquage de 0 à la butée (défaut %.2f ; plus "
-                         "grand = plus doux, plus long)" % COURT_TRANSITION_S)
+                         "grand = plus doux, plus long)" % DEFAUT_TRANSITION)
     ap.add_argument("--cote", choices=("droite", "gauche", "virage"), default=COTE_CONTOURNEMENT,
                     help="côté du contournement (défaut %s ; virage = intérieur du virage selon le braquage moyen, "
                          "avant le 3 déc. au soir)" % COTE_CONTOURNEMENT)
-    ap.add_argument("--vitesse-recul", type=float, default=VITESSE_RECUL_MM_S, metavar="MM_S",
+    ap.add_argument("--vitesse-recul", type=float, default=DEFAUT_VITESSE_RECUL, metavar="MM_S",
                     help="vitesse du recul en suivant la ligne (défaut %.0f ; 60 = avant le 3 déc. au soir)"
-                         % VITESSE_RECUL_MM_S)
+                         % DEFAUT_VITESSE_RECUL)
     ap.add_argument("--recul-ancien", action="store_true",
                     help="devant une boîte : recul toujours braqué et voiture supposée centrée si la droite est trop "
                          "courte (avant le 9 déc. après-midi)")
@@ -356,6 +379,8 @@ def lire_arguments(argv=None):
     ap.add_argument("--elan", type=float, default=0.0, metavar="MM",
                     help="essai « F1 » : à l'entrée d'un virage à gauche, braquer d'abord à droite sur MM (40 essayé "
                          "au simulateur ; 0 = désactivé, défaut)")
+    ap.add_argument("--recul-calcule", action="store_true",
+                    help="recul calculé au plus juste (~85 mm) au lieu de %.0f mm (avant le 10 déc.)" % COURT_RECUL_MM)
     ap.add_argument("--sans-cap-depart", action="store_true",
                     help="contournement court : S de sortie symétrique, cap de départ ignoré (avant le 3 déc. au soir)")
     ap.add_argument("--sans-reprise-retour", action="store_true",
@@ -439,12 +464,12 @@ def controleur_robot(args):
         c.fluide.retour_serre = True
         c.fluide.debut_retour_serre_mm = args.debut_retour
     for nom in ("braquage_sortie", "braquage_retour"):
-        if not 10.0 <= getattr(args, nom) <= 45.0:
+        if getattr(args, nom) is not None and not 10.0 <= getattr(args, nom) <= 45.0:
             raise SystemExit("--%s doit être entre 10 et 45" % nom.replace("_", "-"))
-    c.fluide.braquage_retour_deg = args.braquage_retour
+    c.fluide.braquage_retour_deg = BRAQUAGE_RETOUR_DEG if args.braquage_retour is None else args.braquage_retour
     if SORTIE_SERREE and not args.sans_sortie_serree:
         c.fluide.sortie_serree = True
-        c.fluide.braquage_sortie_deg = args.braquage_sortie
+        c.fluide.braquage_sortie_deg = BRAQUAGE_SORTIE_DEG if args.braquage_sortie is None else args.braquage_sortie
         if not 0.0 <= args.cap_sortie <= 60.0:
             raise SystemExit("--cap-sortie doit être entre 0 et 60")
         c.fluide.cap_sortie_max_rad = math.radians(args.cap_sortie)
@@ -477,8 +502,11 @@ def regler_court(c, args):
     k.jeu_mm = args.jeu
     k.vitesse_mm_s = args.vitesse_contour
     k.transition_s = args.transition
-    k.braquage_sortie_deg = args.braquage_sortie
-    k.braquage_retour_deg = args.braquage_retour
+    court = COURT_2_PHASES_BRAQUAGE_DEG if COURT_2_PHASES else BRAQUAGE_SORTIE_DEG
+    k.braquage_sortie_deg = court if args.braquage_sortie is None else args.braquage_sortie
+    k.braquage_retour_deg = court if args.braquage_retour is None else args.braquage_retour
+    if COURT_2_PHASES:
+        k.braquage_secours_deg = 40.0          # S doux refusé (voiture de travers jusqu'à ~9°) : S plus serré (45 et 0,5 s : aucun S)
     k.corriger_cap_depart = not args.sans_cap_depart
     k.reprise_au_retour = not args.sans_reprise_retour
     c.fluide = k
@@ -486,7 +514,11 @@ def regler_court(c, args):
     d_min = k.distance_min_mm()
     if d_min < 0.0:
         raise SystemExit("Contournement court impossible avec ces réglages (%s)" % k.raison_refus)
-    if args.d_recul is None:
+    if args.d_recul is None and COURT_2_PHASES and not args.recul_calcule:
+        if d_min - c.epreuve.distance_arret_mm > COURT_RECUL_MM:
+            raise SystemExit("Contournement court : il faudrait reculer de plus de %.0f mm" % COURT_RECUL_MM)
+        c.epreuve.distance_recul_mm = COURT_RECUL_MM
+    elif args.d_recul is None:
         recul = max(0.0, d_min - c.epreuve.distance_arret_mm) + COURT_RECUL_MARGE_MM
         if recul >= c.epreuve.RECUL_MAX_MM:
             raise SystemExit("Contournement court : il faudrait reculer de %.0f mm (200 au plus) ; augmenter --d-arret, "

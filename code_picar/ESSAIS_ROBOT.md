@@ -1699,3 +1699,15 @@ passée 6/6 avec la marge de 40 mm.
 Pas de marche arrière à la sortie de l'épingle : sur la voiture, ~30°/s braqué à fond sans ligne, ~6 s pour 180° ;
 le seuil de 6 s n'avait pas de marge. Simulateur (graines 1 à 6, boîte 2 à 30, 35, 44 cm, piste du 8 déc.) : aucun
 rattrapage, 79-81 s ; avec `--elan 40`, plus de rattrapage non plus (81 s au lieu de 84-85).
+
+## Contournement en 2 phases (10 déc. matin, Hugo) — retour : `--recul-calcule --vitesse-recul 90 --vitesse-contour 150 --transition 0.37 --braquage-sortie 45 --braquage-retour 45`
+
+Demande : reculer de 20 cm, recul rapide puis contournement rapide à accélération constante, sans mouvement brusque.
+Recul de 195 mm (le guide demande moins de 200 mm ; ~85 mm calculés avant) à 150 mm/s (90 avant). S à 200 mm/s,
+braquage 30 (butée 45 avant), rampes de 0,5 s pour 45 (~90°/s au servo ; 122°/s avant) ; accélération constante
+par la rampe de vitesse du Controleur (100 mm/s² en montée, 300 en freinage). Accélération latérale dans le S
+~120 mm/s² (~107 avant). Plus de place devant la boîte : braquage moins fort pour le même décalage. Secours : S à 30
+refusé (voiture de travers : 31 cm nécessaires à -8,6°) -> S à 40 (`ContournementCourt.braquage_secours_deg` ; 45 avec
+0,5 s ne trouve aucun S). Simulateur, graines 1 à 4 : évaluation boîte 2 à 30 cm 83 s, à 44 cm 80-81 s, 8 déc. 29 s,
+12/12, bille 55 % (81/79/28 s avant). Recul 195 mm avec braquage 45 : la voiture se perd (durée max 150 s). 230 mm/s
+et braquage 30 : 78-81 s mais ~156 mm/s² latéral, non essayé sur la bille (`--vitesse-contour 230`).

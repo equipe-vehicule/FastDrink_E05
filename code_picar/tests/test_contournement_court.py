@@ -270,3 +270,22 @@ def test_contournement_d_une_traite_par_defaut():
     assert all(not (a0 == 0.0 and a1 == 0.0) for _, a0, a1 in k._plan)
     x, _, cap, _ = k._integrer(k._plan, k._x0, k._cap0)[-1]
     assert abs(x) < 5.0 and abs(math.degrees(cap)) < 1.0
+
+
+def test_recul_bloque_relance_avec_depart_franc():
+    """10 déc. : roues bloquées (l'ultrason ne bouge pas) -> recul recommencé une fois avec un départ franc."""
+    c = controleur()
+    c._demarrer_recul_obstacle()
+    for _ in range(60):
+        c._v_mm_s = -100.0
+        c.odo.parcours += 6.0                  # l'odométrie croit reculer...
+        c._surveiller_recul(130.0)             # ...mais la boîte reste à 130 mm
+        if c._recul_relance:
+            break
+    assert c._recul_relance and c.blocages_recul == 1 and c._v_mm_s == -85.0 and c.odo.parcours == 0.0
+    c2 = controleur()
+    c2._demarrer_recul_obstacle()
+    for i in range(60):
+        c2.odo.parcours += 6.0
+        c2._surveiller_recul(130.0 + 6.0 * i)  # la boîte s'éloigne : pas de relance
+    assert not c2._recul_relance

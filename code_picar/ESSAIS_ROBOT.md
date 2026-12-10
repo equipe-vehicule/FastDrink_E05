@@ -1746,3 +1746,14 @@ Maintenant, après un contournement, ligne vue et pas d'obstacle devant : planch
 (`Controleur.plancher_reprise_mm_s`, `--vitesse-reprise`) ; 200 -> 150 -> 250. Jeu 20 mm au lieu de 10 (« un peu plus
 loin de la boîte »). Plancher à 200 : l'avant déborde de 41 mm (30 à 150) et le dernier contournement finit sur
 l'arrivée (ARRET au simulateur). Simulateur, graines 1 à 3 : 70-73 s (76-78 avant), 8 déc. 26 s, 9/9, bille 48 %.
+
+## Recul : accélération 200 mm/s², relance si bloqué (ultrason), pause 0,6 s (10 déc. après-midi, Hugo) — `--recul-doux`
+
+Hugo : parfois la voiture ne recule pas devant l'obstacle (faute mécanique) ; recul fluide pour la bille, quitte à
+attendre plus. Journal 204605 : la rampe passe ~0,7 s entre 11 et 20 % de commande ; sous ~18-20 % le moteur force sans
+tourner depuis l'arrêt (3 déc.) et l'odométrie (commande -> vitesse) croit au recul. Changements : accélération du recul
+200 mm/s² (100) ; vérification à l'ultrason (`Controleur._surveiller_recul`) : après 50 mm comptés, la boîte doit
+s'être éloignée de 20 mm, sinon recul recommencé une fois avec départ franc à 85 mm/s (25 %) ; pause avant le
+contournement 0,6 s (0,3). Départ franc à chaque recul essayé : bille 63-77 % du bord au simulateur (53 % sans).
+Simulateur : 9/9, 69-73 s, 8 déc. 26 s, bille 54 % (48 avant) ; aucune fausse relance. Blocage non simulé (pas de
+frottement statique dans le modèle) : relance vérifiée par un test unitaire seulement.

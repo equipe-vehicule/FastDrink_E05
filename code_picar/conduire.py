@@ -273,6 +273,17 @@ FREINAGE_SUIVI_MM_S2 = 100.0
 # contournement finit sur l'arrivée (manquée). Simulateur : 70-73 s au lieu de 76-78 (8 déc. : 26 au lieu de 27), 9/9,
 # bille 48 %. Après un rattrapage ou une recherche de ligne, reprise à 60 mm/s inchangée.            (--reprise-lente)
 VITESSE_REPRISE_MM_S = 150.0
+# Recul devant l'obstacle (10 déc., Hugo : parfois la voiture ne recule pas, faute mécanique ; recul fluide pour la
+# bille, quitte à attendre plus). La rampe passait ~0,7 s entre 11 et 20 % de commande (journal 204605) ; sous ~18-20 %
+# le moteur force sans tourner depuis l'arrêt (3 déc.), et l'odométrie (commande -> vitesse) croit au recul.
+# Accélération du recul 200 mm/s² (100 avant : 0,4 s sous 20 % au lieu de 0,8). Vérification à l'ultrason
+# (Controleur._surveiller_recul) : après 50 mm comptés, la boîte doit s'être éloignée de 20 mm ; sinon recul recommencé
+# avec un départ franc à 85 mm/s (25 %). Départ franc à chaque recul essayé : bille à 63-77 % du bord au simulateur
+# (53 % sans). Pause avant le contournement 0,6 s au lieu de 0,3 (bille stabilisée).    (--recul-doux pour revenir)
+RECUL_VERIF_MM = 50.0
+RECUL_VITESSE_DEPART_MM_S = 85.0
+RECUL_ACCELERATION_MM_S2 = 200.0
+PAUSE_AVANT_CONTOURNEMENT_S = 0.6
 SUIVI_DOUX_KD = 0.04                 # moitié de reglages_algorithmes.json (0,08) : la dérivée amplifiait le bruit
 # Vitesse selon le braquage (7 déc., Hugo ; voir SuiviLigne.vitesse_selon_braquage). Journaux ligne_20261203_220233
 # et 222055 (cdeaf46, ligne droite) : 50 % du suivi à la vitesse de virage, 11-12 freinages en 18 s (seuil du
@@ -359,6 +370,9 @@ def lire_arguments(argv=None):
     ap.add_argument("--vitesse-reprise", type=float, default=VITESSE_REPRISE_MM_S, metavar="MM_S",
                     help="vitesse gardée quand la ligne est retrouvée après un contournement (défaut %.0f ; 0 = "
                          "vitesse du contournement)" % VITESSE_REPRISE_MM_S)
+    ap.add_argument("--recul-doux", action="store_true",
+                    help="recul devant l'obstacle à 100 mm/s², sans vérification à l'ultrason, pause de 0,3 s (avant le "
+                         "10 déc. après-midi)")
     ap.add_argument("--reprise-lente", action="store_true",
                     help="après un contournement, reprise à 60 mm/s (avant le 10 déc. midi) au lieu de garder la "
                          "vitesse du contournement")
@@ -530,6 +544,11 @@ def regler_suivi_doux(c, args):
         raise SystemExit("--servo-suivi doit être >= 0 (0 = sans limite)")
     c.braquage_max_suivi_deg_s = args.servo_suivi
     c.deceleration_suivi_mm_s2 = args.freinage_suivi
+    if not args.recul_doux:
+        c.recul_vitesse_depart_mm_s = RECUL_VITESSE_DEPART_MM_S
+        c.recul_acceleration_mm_s2 = RECUL_ACCELERATION_MM_S2
+        c.recul_verif_mm = RECUL_VERIF_MM
+        c.epreuve.pause_avant_contournement_s = PAUSE_AVANT_CONTOURNEMENT_S
     c.plancher_reprise_mm_s = 0.0 if args.reprise_lente else (
         args.vitesse_reprise if args.vitesse_reprise > 0.0 else args.vitesse_contour)
     if not any(r.startswith("suivi:kd=") for r in args.reglage):

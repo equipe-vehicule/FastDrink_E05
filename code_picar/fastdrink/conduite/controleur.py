@@ -97,6 +97,12 @@ class Controleur:
         # ----- Réglages propres au contrôleur
         self.contournement_fluide = False
         self._reprise_apres_contournement = False
+        self.recul_vitesse_depart_mm_s = 0.0  # robot seulement (conduire.py) : départ franc du recul devant l'obstacle
+        self.recul_acceleration_mm_s2 = 0.0
+        self.recul_verif_mm = 0.0            # robot seulement : voir _surveiller_recul ; 0 = pas de vérification
+        self.blocages_recul = 0              # journal : reculs relancés
+        self._recul_relance = False
+        self._d_debut_recul = -1.0
         self.plancher_reprise_mm_s = 0.0     # robot seulement (conduire.py) : vitesse gardée pendant la reprise
         self.deceleration_suivi_mm_s2 = 0.0  # robot seulement (conduire.py) : freinage en suivi sans obstacle ; 0 = commun
         self._obstacle_devant = False
@@ -288,6 +294,12 @@ class Controleur:
         if (self.robot.acceleration_montee_mm_s2 > 0.0 and gd.absf(cible) > gd.absf(self._v_mm_s)
                 and cible * self._v_mm_s >= 0.0):
             acceleration = self.robot.acceleration_montee_mm_s2   # accélération (en avant ou en arrière)
+        # Robot seulement (10 déc., Hugo : parfois la voiture ne recule pas devant l'obstacle) : recul devant
+        # l'obstacle à recul_acceleration_mm_s2 (passe plus vite sous ~20 % de commande, où le moteur force sans
+        # tourner depuis l'arrêt). Départ franc seulement si la voiture est bloquée (voir _surveiller_recul).
+        if (self._etat == Etat.RECUL_OBSTACLE and self.recul_acceleration_mm_s2 > 0.0 and cible < self._v_mm_s
+                and self._v_mm_s <= 0.0):
+            acceleration = self.recul_acceleration_mm_s2
         self._v_mm_s = gd.move_toward(self._v_mm_s, cible, acceleration * dt)
         # commande entière réellement envoyée (zone morte comprise) ; même valeur pour l'odométrie
         cmd = self._commande_envoyee()
@@ -439,6 +451,7 @@ class Controleur:
         """Recul de distance_recul_mm en suivant la ligne, puis pause, puis contournement depuis l'arrêt.
         Ligne perdue pendant le recul : ReculLigne finit la distance tout droit (voir ReculLigne.finir_sans_ligne)."""
         if not self._recul_fini:
+            self._surveiller_recul(d_mm)
             r = self.recul.calculer(somme, n, dt, self._v_mm_s)
             if self.recul.fin == constantes.Fin.EN_COURS:
                 return r
@@ -506,6 +519,23 @@ class Controleur:
     # =================================================================================================================
     # Début des manœuvres
 
+    def _surveiller_recul(self, d_mm):
+        """10 déc. (Hugo : parfois la voiture ne recule pas, faute mécanique). L'odométrie vient de la commande : si
+        les roues ne tournent pas, elle croit quand même au recul. Vérification à l'ultrason : après
+        recul_verif_mm de recul « compté », la boîte doit s'être éloignée d'au moins 40 % de ça ; sinon la voiture
+        est bloquée : recul recommencé (odométrie remise à 0) avec un départ franc à recul_vitesse_depart_mm_s
+        (au-dessus du seuil où le moteur force sans tourner). Une seule relance."""
+        if self.recul_verif_mm <= 0.0 or self._recul_relance or d_mm < 0.0:
+            return
+        if self._d_debut_recul < 0.0:
+            self._d_debut_recul = d_mm
+            return
+        if self.odo.parcours >= self.recul_verif_mm and d_mm - self._d_debut_recul < 0.4 * self.recul_verif_mm:
+            self._recul_relance = True
+            self.blocages_recul += 1
+            self.recul.demarrer(self.epreuve.distance_recul_mm)
+            self._v_mm_s = -self.recul_vitesse_depart_mm_s
+
     def _demarrer_recul_obstacle(self):
         """Le recul garde la ligne sous les sondes. Il ne cherche pas à réaligner la voiture : arrêtée de travers en
         sortie de virage (17 deg, graine 7920), elle devrait déplacer son essieu de ~60 mm sur le côté, impossible en
@@ -513,6 +543,8 @@ class Controleur:
         à la ligne."""
         self.recul.demarrer(self.epreuve.distance_recul_mm)
         self._recul_fini = False
+        self._recul_relance = False
+        self._d_debut_recul = -1.0
         self._changer_etat(Etat.RECUL_OBSTACLE)
 
     def _demarrer_contournement(self, d_mm):

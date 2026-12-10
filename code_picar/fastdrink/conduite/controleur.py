@@ -126,6 +126,11 @@ class Controleur:
     def __init__(self):
         # ----- Réglages propres au contrôleur
         self.contournement_fluide = False
+        ## Option --arrivee-biais (10 déc.) : après ce nombre de secondes de parcours, 4 sondes voisines ou 5 en suivi =
+        ## barre d'arrivée, même sans être centré (0 = désactivé). Journaux complet_20261210_154707 et 165716 : barre
+        ## abordée de biais en rejoignant la ligne après un contournement, ignorée.
+        self.arrivee_biais_s = 0.0
+        self._t_parcours = 0.0
         self.fluide_apres_refus = False   # option de conduire.py (--repli-phases l'enlève) : plan refusé -> repris sur la ligne, dans l'axe
         self.recul_fin_ligne_mm = 0.0
         self.hors_ligne_apres_s = 0.0
@@ -299,6 +304,7 @@ class Controleur:
         « mediane_kalman » n'est mis à jour qu'à ce moment-là ; « mediane3 » l'ignore).
         Retourne (vitesse, angle) : entiers envoyés au robot (le .gd rend {"vitesse", "angle"})."""
         dt = gd.maxf(dt, 0.001)
+        self._t_parcours += dt
         # Étape 10 : on suppose l'étalonnage de l'ultrason connu ; le robot réel utilisera la droite du 19 nov.
         distance_cm = self.robot.corriger_ultrason_cm(distance_cm)
         ligne = SuiviLigne.lire(sondes)
@@ -646,6 +652,10 @@ class Controleur:
         """Suivi de ligne, avec arrêt (ou contournement) devant un obstacle situé sur le chemin."""
         self.suivi.vitesse_mesuree_mm_s = self._vitesse_odometrie_mm_s()  # loi de Stanley
         self.suivi.stanley_servo_par_roue = (ReglagesRobot.ANGLE_MAX - 90.0) / self.robot.angle_roues_max_deg
+        if self.arrivee_biais_s > 0.0 and self._t_parcours >= self.arrivee_biais_s and (
+                sum(sondes) == 5 or list(sondes) in ([1, 1, 1, 1, 0], [0, 1, 1, 1, 1])):
+            self._changer_etat(Etat.ARRIVEE)
+            return Vec2(90.0, 0.0)
         r = self.suivi.calculer(sondes, dt)
         if (self.suivi.ligne == constantes.Ligne.PERDUE and self.suivi.temps_sans_ligne() > self.retrouver.apres_s
                 and self.memoire.ligne):
@@ -997,6 +1007,7 @@ class Controleur:
 
     def reinitialiser(self):
         """Remet le contrôleur à zéro (nouveau départ, sortie de BLOQUE)."""
+        self._t_parcours = 0.0
         self._v_mm_s = 0.0
         self._v_rampe = 0.0
         self._historique_rampe = []

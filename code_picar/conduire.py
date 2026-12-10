@@ -35,7 +35,7 @@ from fastdrink.robot.sondes import Etalonnage
 # professeur mesurée à 75 mm le 19 nov. ; annoncée 100 mm le 12 nov. : --largeur-boite 100 pour la prendre large) ;
 # jeu 10 mm ; 150 mm/s (vitesse où la bille tient en suivi, 2 déc.) ; transition 0,3 s.
 CONTOURNEMENT = "court"
-COURT_JEU_MM = 10.0
+COURT_JEU_MM = 20.0          # 10 avant le 10 déc. midi (Hugo : un peu plus loin de la boîte)
 COURT_LARGEUR_BOITE_MM = 80.0
 # 110 mm/s et 0,5 s depuis le 3 déc. au soir, 3e série (150 et 0,3 avant ; --vitesse-contour 150 --transition 0.3
 # pour revenir) : bille « ric-rac » aux virages à gauche du S (220329 : servo 135 -> 45 en 0,6 s, ~150°/s, à 150 mm/s).
@@ -265,6 +265,14 @@ SUIVI_DOUX_SERVO_DEG_S = 100.0
 # 119 -> 150, la voiture entre plus vite dans les virages), 79-80 s au lieu de 81-83, 9/9. HYPOTHÈSE à vérifier sur la
 # bille. Revenir : --freinage-suivi 0 --servo-suivi 150
 FREINAGE_SUIVI_MM_S2 = 100.0
+# Reprise après un contournement (10 déc. midi, Hugo : la bille tombe parfois quand la ligne est retrouvée après la
+# boîte 1 ; variations de vitesse minimes sans ralentir). Avant : contournement 200 mm/s, puis reprise douce plafonnée
+# à 60 mm/s pendant 3 s, puis 250 (simulateur : 200 -> 60 -> 250). Maintenant, ligne vue après un contournement et pas
+# d'obstacle devant : 150 mm/s gardés au moins (plancher au lieu du plafond ; braquage toujours limité par la reprise).
+# 200 : l'avant passe 41 mm de l'autre côté de la ligne (30 à 150 et à 60) et, avec le jeu de 20 mm, le dernier
+# contournement finit sur l'arrivée (manquée). Simulateur : 70-73 s au lieu de 76-78 (8 déc. : 26 au lieu de 27), 9/9,
+# bille 48 %. Après un rattrapage ou une recherche de ligne, reprise à 60 mm/s inchangée.            (--reprise-lente)
+VITESSE_REPRISE_MM_S = 150.0
 SUIVI_DOUX_KD = 0.04                 # moitié de reglages_algorithmes.json (0,08) : la dérivée amplifiait le bruit
 # Vitesse selon le braquage (7 déc., Hugo ; voir SuiviLigne.vitesse_selon_braquage). Journaux ligne_20261203_220233
 # et 222055 (cdeaf46, ligne droite) : 50 % du suivi à la vitesse de virage, 11-12 freinages en 18 s (seuil du
@@ -348,6 +356,12 @@ def lire_arguments(argv=None):
     ap.add_argument("--suivi-ancien", action="store_true",
                     help="suivi d'avant le 3 déc. au soir (sans fausses pertes corrigées, filtre, zone morte ni "
                          "limite de vitesse du servo ; kd du JSON)")
+    ap.add_argument("--vitesse-reprise", type=float, default=VITESSE_REPRISE_MM_S, metavar="MM_S",
+                    help="vitesse gardée quand la ligne est retrouvée après un contournement (défaut %.0f ; 0 = "
+                         "vitesse du contournement)" % VITESSE_REPRISE_MM_S)
+    ap.add_argument("--reprise-lente", action="store_true",
+                    help="après un contournement, reprise à 60 mm/s (avant le 10 déc. midi) au lieu de garder la "
+                         "vitesse du contournement")
     ap.add_argument("--freinage-suivi", type=float, default=FREINAGE_SUIVI_MM_S2, metavar="MM_S2",
                     help="décélération en suivi de ligne sans obstacle devant (défaut %.0f ; 0 = 300 comme avant le "
                          "10 déc.)" % FREINAGE_SUIVI_MM_S2)
@@ -516,6 +530,8 @@ def regler_suivi_doux(c, args):
         raise SystemExit("--servo-suivi doit être >= 0 (0 = sans limite)")
     c.braquage_max_suivi_deg_s = args.servo_suivi
     c.deceleration_suivi_mm_s2 = args.freinage_suivi
+    c.plancher_reprise_mm_s = 0.0 if args.reprise_lente else (
+        args.vitesse_reprise if args.vitesse_reprise > 0.0 else args.vitesse_contour)
     if not any(r.startswith("suivi:kd=") for r in args.reglage):
         c.suivi.kd = SUIVI_DOUX_KD
 

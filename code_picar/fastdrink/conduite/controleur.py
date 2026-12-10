@@ -96,6 +96,8 @@ class Controleur:
     def __init__(self):
         # ----- Réglages propres au contrôleur
         self.contournement_fluide = False
+        self._reprise_apres_contournement = False
+        self.plancher_reprise_mm_s = 0.0     # robot seulement (conduire.py) : vitesse gardée pendant la reprise
         self.deceleration_suivi_mm_s2 = 0.0  # robot seulement (conduire.py) : freinage en suivi sans obstacle ; 0 = commun
         self._obstacle_devant = False
         self.elan_mm = 0.0                   # essai « F1 » (voir _elan) : 0 = désactivé
@@ -264,7 +266,14 @@ class Controleur:
             self._t_urgence = 0.0
         angle = gd.clampf(angle, ReglagesRobot.ANGLE_MIN, ReglagesRobot.ANGLE_MAX)
         if self.reprise.en_cours(self._etat == Etat.SUIVI, dt):
-            cible = self.reprise.limiter_vitesse(cible)
+            # Robot seulement (10 déc. midi, Hugo : bille tombée au retour sur la ligne après le 1er contournement ;
+            # simulateur : 200 -> 60 puis 250 mm/s). Ligne vue juste après le contournement : la vitesse du
+            # contournement sert de plancher au lieu du plafond de la reprise (pas de coup de frein).
+            if (self.plancher_reprise_mm_s > 0.0 and self._reprise_apres_contournement and not self._obstacle_devant
+                    and self.suivi.ligne != SuiviLigne.Ligne.PERDUE and cible > 0.0):
+                cible = gd.maxf(cible, self.plancher_reprise_mm_s)
+            else:
+                cible = self.reprise.limiter_vitesse(cible)
             angle = self.reprise.limiter_angle(angle, dt)
         elif self._etat == Etat.SUIVI and self.braquage_max_suivi_deg_s > 0.0:
             angle = self.reprise.limiter_angle(angle, dt, self.braquage_max_suivi_deg_s)
@@ -590,6 +599,7 @@ class Controleur:
             self._sens_a_surveiller_mm = self.surveillance_contresens_mm   # seules ces manœuvres peuvent retourner la voiture
         if e == Etat.SUIVI and self._etat in self.ETATS_MANOEUVRE:
             self.reprise.demarrer()
+            self._reprise_apres_contournement = self._etat == Etat.CONTOURNEMENT_FLUIDE
         self._etat = e
         self._t_etat = 0.0
         self._t_urgence = 0.0

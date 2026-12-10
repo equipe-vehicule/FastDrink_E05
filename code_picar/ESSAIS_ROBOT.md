@@ -1737,3 +1737,12 @@ est augmenté par pas de 10 mm jusqu'au premier sans contact (150 mm au lieu de 
 (`ContournementCourt.d_une_traite`, `_plan_une_traite`). Essai abandonné : une courbe à 3 arcs sans repasser par 0
 revenait trop en biais (avant de la voiture 34 à 56 mm de l'autre côté de la ligne). Simulateur (vitesse max 250) :
 9/9, mêmes temps (76-78 s, 27 s) ; servo biaisé de +0,5° : 10/12 comme en 3 parties. Calcul : 0,02 s.
+
+## Reprise sans coup de frein après un contournement, jeu 20 mm (10 déc. midi, Hugo) — `--reprise-lente --jeu 10`
+
+Hugo : code `c556124` le meilleur depuis le début ; la bille tombe parfois quand la ligne est retrouvée après la boîte 1.
+Simulateur : contournement à 200 mm/s puis reprise plafonnée à 60 mm/s pendant 3 s, puis 250 : 200 -> 60 -> 250.
+Maintenant, après un contournement, ligne vue et pas d'obstacle devant : plancher de 150 mm/s
+(`Controleur.plancher_reprise_mm_s`, `--vitesse-reprise`) ; 200 -> 150 -> 250. Jeu 20 mm au lieu de 10 (« un peu plus
+loin de la boîte »). Plancher à 200 : l'avant déborde de 41 mm (30 à 150) et le dernier contournement finit sur
+l'arrivée (ARRET au simulateur). Simulateur, graines 1 à 3 : 70-73 s (76-78 avant), 8 déc. 26 s, 9/9, bille 48 %.

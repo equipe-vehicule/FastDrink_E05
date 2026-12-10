@@ -1719,3 +1719,12 @@ Journal `contournement_20261210_154621` : bille tombée au 2e virage. À l'entr�
 temps. L'élan « F1 » n'était pas actif (pas de --elan). Changements : en SUIVI sans obstacle devant, décélération
 100 mm/s² (`Controleur.deceleration_suivi_mm_s2`, `--freinage-suivi`) ; servo du suivi 100°/s. Simulateur, graines
 1 à 3 : 9/9, 77-80 s (80-83 avant) ; accélération totale en suivi hors approche d'obstacle max 295 -> 177 mm/s².
+
+## Plus vite : 250 mm/s, 130 mm/s ligne perdue, contournement élargi si la voiture est de biais (10 déc., Hugo)
+
+Après `b306394` (bille gardée). `--vitesse-max 250` dans la commande (230 avant) ; `--vitesse-perdue` 130 par défaut
+(0 = vitesse de virage 110 avant) ; `--marge-biais` 5 mm de jeu par degré de biais mesuré à l'arrêt, 40 au plus
+(`Controleur.marge_biais_mm_par_deg`). Montée et freinage en suivi à 100 mm/s² (pente constante) gardés : 150 mm/s²
+fait toucher la boîte 2 à 30 cm de l'épingle. Simulateur, graines 1 à 3 : 76-78 s (77-80 avant), 9/9 ;
+accélération totale en suivi hors approche d'obstacle max 217 mm/s² (177 avec 230 ; 295 le matin, bille tombée).
+270 mm/s : 76-77 s mais 253 mm/s² ; 300 : durée max dépassée. Vitesse perdue 150 : collision boîte 2 (3/3).

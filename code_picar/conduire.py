@@ -88,6 +88,14 @@ RECUL_DROIT_CAP_DEG = 6.0
 # sans, arrivée 6/6 avec 40 mm ; à 35 et 44 cm 6/6 ; à 20-25 cm la voiture touche la boîte dans le virage même
 # (avant de pouvoir s'arrêter), rien à faire au contournement.                         (--marge-incertaine)
 MARGE_INCERTAINE_MM = 40.0
+# 10 déc. (Hugo) : voiture arrêtée de biais devant la boîte (cap mesuré sur la droite vue avant) : 5 mm de jeu en plus
+# par degré, 40 au plus (contournement plus large). Simulateur, servo biaisé de +0,5° : 2 collisions de moins sur 8 ;
+# sans biais, temps inchangés.                                                                  (--marge-biais 0)
+MARGE_BIAIS_MM_PAR_DEG = 5.0
+# Vitesse ligne perdue (braquage à fond) : 130 mm/s au lieu de la vitesse de virage (110), 10 déc. (Hugo : plus vite).
+# Simulateur avec --vitesse-max 250 : 9/9, 76-78 s ; 150 mm/s : la voiture sort trop large de l'épingle et touche la
+# boîte 2 à 30 cm (3/3). ~80 mm/s² latéral braqué à fond.                                     (--vitesse-perdue 0)
+VITESSE_PERDUE_MM_S = 130.0
 
 DOSSIER_JOURNAUX = os.path.join(os.path.dirname(os.path.abspath(__file__)), "journaux")
 # Filtre de l'ultrason sur le robot : FiltreFinal (décision de Mehdi du 1er déc., ESSAIS_ROBOT.md ; validé à l'arrêt
@@ -352,8 +360,9 @@ def lire_arguments(argv=None):
     ap.add_argument("--cote-libre", action="store_true",
                     help="ligne perdue : côté de recherche recalculé à chaque pas et estimations brutes acceptées "
                          "(avant le 7 déc. au soir)")
-    ap.add_argument("--vitesse-perdue", type=float, default=0.0, metavar="MM_S",
-                    help="vitesse quand la ligne est perdue (braquage à fond ; 0 = vitesse de virage, comme avant)")
+    ap.add_argument("--vitesse-perdue", type=float, default=VITESSE_PERDUE_MM_S, metavar="MM_S",
+                    help="vitesse quand la ligne est perdue (braquage à fond ; défaut %.0f ; 0 = vitesse de virage, "
+                         "comme avant le 10 déc.)" % VITESSE_PERDUE_MM_S)
     ap.add_argument("--vitesse-ancienne", action="store_true",
                     help="vitesse du suivi selon l'écart à la ligne et maintien à 12 mm (avant le 7 déc.) au lieu de "
                          "la vitesse selon le braquage")
@@ -384,6 +393,9 @@ def lire_arguments(argv=None):
     ap.add_argument("--recul-ancien", action="store_true",
                     help="devant une boîte : recul toujours braqué et voiture supposée centrée si la droite est trop "
                          "courte (avant le 9 déc. après-midi)")
+    ap.add_argument("--marge-biais", type=float, default=MARGE_BIAIS_MM_PAR_DEG, metavar="MM",
+                    help="jeu ajouté autour de la boîte par degré de biais de la voiture à l'arrêt, 40 mm au plus "
+                         "(défaut %.0f ; 0 = avant le 10 déc.)" % MARGE_BIAIS_MM_PAR_DEG)
     ap.add_argument("--marge-incertaine", type=float, default=MARGE_INCERTAINE_MM, metavar="MM",
                     help="jeu ajouté autour de la boîte quand la voiture sort d'un virage serré (défaut %.0f ; 0 = "
                          "avant le 9 déc. soir)" % MARGE_INCERTAINE_MM)
@@ -457,6 +469,7 @@ def controleur_robot(args):
         c.recul.cap_droit_deg = RECUL_DROIT_CAP_DEG
         c.pose_par_les_sondes = True
     c.marge_incertaine_mm = args.marge_incertaine
+    c.marge_biais_mm_par_deg = args.marge_biais
     c.elan_mm = args.elan
     c.elan_cote_seul = -1
     if args.vitesse_perdue < 0.0:

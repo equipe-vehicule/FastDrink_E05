@@ -72,7 +72,7 @@ def test_sonde_du_bord_et_ligne_perdue_donnent_la_vitesse_de_virage():
     assert vitesse(c, CENTRE, 3) <= c.suivi.vitesse_virage_mm_s + 1e-6       # maintien après le bord
     c = controleur()
     vitesse(c, CENTRE, 20)
-    assert vitesse(c, ([0, 0, 0, 0, 0], [0.0] * 5), 6) <= c.suivi.vitesse_virage_mm_s + 1e-6
+    assert vitesse(c, ([0, 0, 0, 0, 0], [0.0] * 5), 6) <= conduire.VITESSE_PERDUE_MM_S + 1e-6   # 130 depuis le 10 déc.
 
 
 # --- Arrivée à 3 sondes, gain selon la vitesse, servo plus rapide (7 déc., Hugo) ---

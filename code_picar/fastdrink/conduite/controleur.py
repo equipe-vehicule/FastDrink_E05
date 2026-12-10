@@ -110,6 +110,9 @@ class Controleur:
         # Robot seulement (conduire.py) : jeu ajouté au contournement court quand la droite vue avant la boîte est trop
         # courte pour mesurer le cap (sortie de virage serré). 9 déc. soir, journal 204605 : boîte 2 touchée.
         self.marge_incertaine_mm = 0.0
+        # Robot seulement (conduire.py) : jeu ajouté par degré de biais mesuré à l'arrêt (10 déc.), plafonné
+        self.marge_biais_mm_par_deg = 0.0
+        self.marge_biais_max_mm = 40.0
         self.recul_fin_ligne_mm = 0.0
         self.hors_ligne_apres_s = 0.0
         self.portee_hors_ligne_mm = 0.0
@@ -508,11 +511,18 @@ class Controleur:
         l'obstacle (ContournementFluide.choisir), sinon par phases."""
         pose = self._pose_par_rapport_a_la_ligne()
         jeu = getattr(self.fluide, "jeu_mm", None)
-        incertain = self.marge_incertaine_mm > 0.0 and jeu is not None and not self.memoire.droite_mesurable()
-        if incertain:
-            self.fluide.jeu_mm = jeu + self.marge_incertaine_mm   # cap inconnu (sortie de virage serré) : plus large
+        marge = 0.0
+        if jeu is not None and self.marge_incertaine_mm > 0.0 and not self.memoire.droite_mesurable():
+            marge = self.marge_incertaine_mm                       # cap inconnu (sortie de virage serré) : plus large
+        elif jeu is not None and self.marge_biais_mm_par_deg > 0.0:
+            # 10 déc. (Hugo) : voiture arrêtée de biais (cap mesuré) : le S corrige le cap, mais l'erreur sur ce cap
+            # grandit avec lui ; trajectoire d'autant plus large
+            marge = gd.minf(self.marge_biais_max_mm,
+                            self.marge_biais_mm_par_deg * gd.absf(gd.rad_to_deg(pose.y)))
+        if marge > 0.0:
+            self.fluide.jeu_mm = jeu + marge
         passe = self.contournement_fluide and self.fluide.choisir(d_mm, self._cote_contournement(), pose.x, pose.y)
-        if incertain:
+        if marge > 0.0:
             self.fluide.jeu_mm = jeu
         if passe:
             self._demarrer_fluide(d_mm)

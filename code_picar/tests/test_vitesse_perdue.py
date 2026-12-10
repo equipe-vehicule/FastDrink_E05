@@ -18,8 +18,9 @@ def ligne_perdue_a_droite(c):
     return s, a, v
 
 
-def test_par_defaut_vitesse_de_virage():
-    c = conduire.controleur_robot(conduire.lire_arguments(["ligne"]))
+def test_par_defaut_130_et_option_0_vitesse_de_virage():
+    assert conduire.controleur_robot(conduire.lire_arguments(["ligne"])).suivi.vitesse_perdue_mm_s == 130.0
+    c = conduire.controleur_robot(conduire.lire_arguments(["ligne", "--vitesse-perdue", "0"]))
     assert c.suivi.vitesse_perdue_mm_s == 0.0
     s, a, v = ligne_perdue_a_droite(c)
     assert s.ligne.name == "PERDUE" and a > 120 and v == s.vitesse_virage_mm_s

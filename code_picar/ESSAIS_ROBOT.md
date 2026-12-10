@@ -1728,3 +1728,12 @@ Après `b306394` (bille gardée). `--vitesse-max 250` dans la commande (230 avan
 fait toucher la boîte 2 à 30 cm de l'épingle. Simulateur, graines 1 à 3 : 76-78 s (77-80 avant), 9/9 ;
 accélération totale en suivi hors approche d'obstacle max 217 mm/s² (177 avec 230 ; 295 le matin, bille tombée).
 270 mm/s : 76-77 s mais 253 mm/s² ; 300 : durée max dépassée. Vitesse perdue 150 : collision boîte 2 (3/3).
+
+## Contournement d'une traite (10 déc. midi, Hugo : « pas en 3 parties ») — `--en-3-parties` pour revenir
+
+Avant : S de sortie (braquage revenu à 0), droite de ~90 mm roues droites, S de retour. Maintenant le S de sortie
+enchaîne sur le S de retour (le braquage passe par 0 sans s'y arrêter) ; pour dégager la boîte sans droite, l'écart
+est augmenté par pas de 10 mm jusqu'au premier sans contact (150 mm au lieu de 130 ; trajet 1065 mm au lieu de 1091)
+(`ContournementCourt.d_une_traite`, `_plan_une_traite`). Essai abandonné : une courbe à 3 arcs sans repasser par 0
+revenait trop en biais (avant de la voiture 34 à 56 mm de l'autre côté de la ligne). Simulateur (vitesse max 250) :
+9/9, mêmes temps (76-78 s, 27 s) ; servo biaisé de +0,5° : 10/12 comme en 3 parties. Calcul : 0,02 s.

@@ -32,6 +32,7 @@ from .godot import Vec2
 
 class ContournementCourt:
     PAS_CALCUL_MM = 5.0          # pas d'intégration du calcul (mm)
+    ECART_SUPPLEMENT_MAX_MM = 120.0   # contournement d'une traite : écart en plus essayé au plus
     DROITE_MAX_MM = 600.0        # au-delà, on renonce (boîte trop près)
 
     def __init__(self, robot, odo, epreuve):
@@ -41,6 +42,8 @@ class ContournementCourt:
         self.transition_s = 0.3            # durée d'une rampe de braquage 0 -> butée (s) : plus grand = plus doux, plus long
         self.jeu_mm = 10.0                 # espace voulu entre la voiture et la boîte (en plus de la tolérance de centrage)
         self.vitesse_mm_s = 160.0          # vitesse pendant la manœuvre
+        self.d_une_traite = False          # 10 déc. (Hugo) : une seule courbe (voir _plan_une_traite) ; False = 2 S
+        #                                    et une droite (3 parties)
         self.braquage_secours_deg = 0.0    # > braquages : S refusé (boîte trop près, voiture de travers), nouvel essai
         #                                    à ce braquage (10 déc. : S doux à 30, secours à 40). 0 = aucun
         self.reprise_avant_fin_mm = 60.0   # la ligne vue à moins de ça de la fin : le suivi reprend tout de suite
@@ -150,7 +153,19 @@ class ContournementCourt:
         return self._longueur
 
     def distance_min_mm(self, x0_mm=0.0, cap0=0.0, d_max_mm=400.0):
-        """Plus petite distance ultrason -> boîte (voiture arrêtée) pour laquelle la manœuvre passe ; -1 si aucune."""
+        """Plus petite distance ultrason -> boîte (voiture arrêtée) pour laquelle la manœuvre passe ; -1 si aucune.
+        Avec le contournement d'une traite : recherche par dichotomie (la place nécessaire ne fait que croître)."""
+        if self.d_une_traite:
+            if self._calculer_plan(d_max_mm, x0_mm, cap0) is None:
+                return -1.0
+            bas, haut = 0.0, d_max_mm
+            while haut - bas > self.PAS_CALCUL_MM:
+                m = (bas + haut) / 2.0
+                if self._calculer_plan(m, x0_mm, cap0) is None:
+                    bas = m
+                else:
+                    haut = m
+            return haut
         d = 0.0
         while d <= d_max_mm:
             if self._calculer_plan(d, x0_mm, cap0) is not None:
@@ -269,8 +284,40 @@ class ContournementCourt:
             segments = forme(b, bas)
         return [(l, signe * a0, signe * a1) for l, a0, a1 in segments if l > 0.0]
 
+    def _plan_une_traite(self, d_capteur_mm, x0, cap0):
+        """Contournement d'une traite (10 déc., Hugo : « pas en 3 parties ») : le S de sortie enchaîne directement sur
+        le S de retour, sans droite entre les deux (le braquage passe par 0 sans s'y arrêter). Pour dégager la boîte
+        sans droite, la voiture s'écarte un peu plus : écart augmenté par pas de 10 mm jusqu'au premier sans contact.
+        (Une courbe à 3 arcs sans repasser par 0 a été essayée : retour trop en biais, l'avant passait 34 à 56 mm de
+        l'autre côté de la ligne.) None si rien ne passe avant ECART_SUPPLEMENT_MAX_MM."""
+        y_face = (d_capteur_mm + self._robot.longueur_avant_mm) * gd.cos(cap0)
+        supplement = 0.0
+        while supplement <= self.ECART_SUPPLEMENT_MAX_MM:
+            sortie = self._s_forme(self.braquage_sortie_deg, self.ecart_mm() + supplement - x0, cap0)
+            if self.corriger_cap_depart and cap0 != 0.0:
+                x_sortie = self._integrer(sortie, x0, cap0)[-1][0]
+            else:
+                x_sortie = self.ecart_mm() + supplement
+            retour = self._s_forme(self.braquage_retour_deg, -x_sortie)
+            plan = sortie + retour
+            contact = self._premier_contact(plan, x0, cap0, y_face)
+            if contact < 0.0:
+                self.droite_mm = 0.0
+                self._avant_retour_calcule = sum(p[0] for p in sortie)
+                self.raison_refus = ""
+                return plan
+            if contact < sum(p[0] for p in sortie) / 2.0:
+                break                              # contact dès le début de la sortie : la boîte est trop près
+            supplement += 2.0 * self.PAS_CALCUL_MM
+        self.raison_refus = "aucun contournement d'une traite ne passe"
+        return None
+
     def _calculer_plan(self, d_capteur_mm, x0, cap0):
         """Plan complet (côté du contournement) ou None. x0, cap0 côté du contournement."""
+        if self.d_une_traite:
+            plan = self._plan_une_traite(d_capteur_mm, x0, cap0)
+            if plan is not None:
+                return plan
         ecart = self.ecart_mm()
         sortie = self._s_forme(self.braquage_sortie_deg, ecart - x0, cap0)
         if self.corriger_cap_depart and cap0 != 0.0:

@@ -164,7 +164,8 @@ def rouler(c, y_boite, duree_s=40.0, suivi_apres_s=8.0, x0=0.0, cap0=0.0):
     return etats, jeu_min, depassement
 
 
-@pytest.mark.parametrize("options", [(), ("--transition", "0.15"), ("--cote", "gauche")])
+@pytest.mark.parametrize("options", [(), ("--transition", "0.15", "--en-3-parties"), ("--cote", "gauche"),
+                                     ("--en-3-parties",)])
 def test_boucle_fermee_contourne_sans_toucher_et_revient(options):
     c = controleur(*options)
     etats, jeu_min, depassement = rouler(c, y_boite=900.0)
@@ -225,7 +226,7 @@ def test_s_corrige_le_cap_de_depart(cap0):
 
 
 def test_ancien_s_refuse_de_biais():
-    k = controleur("--sans-cap-depart").fluide
+    k = controleur("--sans-cap-depart", "--en-3-parties").fluide
     assert k.distance_min_mm(0.0, -0.065) < 0.0
 
 
@@ -257,3 +258,15 @@ def test_vitesse_recul():
     assert controleur().recul.vitesse_recul_ligne_mm_s == 150.0
     assert controleur("--vitesse-recul", "60").recul.vitesse_recul_ligne_mm_s == 60.0
     assert controleur("--reglage", "recul:vitesse_recul_ligne_mm_s=70").recul.vitesse_recul_ligne_mm_s == 70.0
+
+
+def test_contournement_d_une_traite_par_defaut():
+    """10 déc. (Hugo) : S de sortie enchaîné sur le S de retour, sans droite ni palier roues droites."""
+    c = controleur()
+    k = c.fluide
+    assert k.d_une_traite and not controleur("--en-3-parties").fluide.d_une_traite
+    assert k.choisir(c.epreuve.distance_arret_mm + c.epreuve.distance_recul_mm, -1)
+    assert k.droite_mm == 0.0
+    assert all(not (a0 == 0.0 and a1 == 0.0) for _, a0, a1 in k._plan)
+    x, _, cap, _ = k._integrer(k._plan, k._x0, k._cap0)[-1]
+    assert abs(x) < 5.0 and abs(math.degrees(cap)) < 1.0

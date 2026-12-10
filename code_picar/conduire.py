@@ -402,6 +402,9 @@ def lire_arguments(argv=None):
     ap.add_argument("--elan", type=float, default=0.0, metavar="MM",
                     help="essai « F1 » : à l'entrée d'un virage à gauche, braquer d'abord à droite sur MM (40 essayé "
                          "au simulateur ; 0 = désactivé, défaut)")
+    ap.add_argument("--en-3-parties", action="store_true",
+                    help="contournement en S de sortie, droite, S de retour (avant le 10 déc. midi) au lieu d'une "
+                         "seule courbe")
     ap.add_argument("--recul-calcule", action="store_true",
                     help="recul calculé au plus juste (~85 mm) au lieu de %.0f mm (avant le 10 déc.)" % COURT_RECUL_MM)
     ap.add_argument("--sans-cap-depart", action="store_true",
@@ -530,6 +533,7 @@ def regler_court(c, args):
     court = COURT_2_PHASES_BRAQUAGE_DEG if COURT_2_PHASES else BRAQUAGE_SORTIE_DEG
     k.braquage_sortie_deg = court if args.braquage_sortie is None else args.braquage_sortie
     k.braquage_retour_deg = court if args.braquage_retour is None else args.braquage_retour
+    k.d_une_traite = not args.en_3_parties
     if COURT_2_PHASES:
         k.braquage_secours_deg = 40.0          # S doux refusé (voiture de travers jusqu'à ~9°) : S plus serré (45 et 0,5 s : aucun S)
     k.corriger_cap_depart = not args.sans_cap_depart

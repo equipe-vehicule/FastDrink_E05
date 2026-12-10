@@ -60,6 +60,8 @@ class ContournementCourt:
         # zone interdite et le retour ne peut commencer qu'une fois la boîte dépassée ; un surplus le laisse tourner
         # plus tôt. 0 = comportement d'avant.
         self.surplus_ecart_mm = 0.0
+        # depassement_retour_mm : le S de retour vise tant au-delà de la ligne (braque plus longtemps vers elle)
+        self.depassement_retour_mm = 0.0
         # marge_retour_mm >= 0 (essai robot du 9 déc., demande de Mehdi : retour trop tardif) : pendant le S de RETOUR
         # seulement, le contact est vérifié contre la boîte réelle (largeur_a_contourner) élargie de cette marge, au
         # lieu de la boîte élargie de la tolérance de centrage et du jeu. Le retour peut commencer avant que la voiture
@@ -415,9 +417,9 @@ class ContournementCourt:
         if self.corriger_cap_depart and cap0 != 0.0:
             # la sortie finit dans l'axe de la ligne, peut-être un peu plus loin que l'écart : le retour part de là
             x_sortie = self._integrer(sortie, x0, cap0)[-1][0]
-            retour = self._s_forme(self.braquage_retour_deg, -x_sortie)
+            retour = self._s_forme(self.braquage_retour_deg, -x_sortie - self.depassement_retour_mm)
         else:
-            retour = self._s_forme(self.braquage_retour_deg, -ecart)
+            retour = self._s_forme(self.braquage_retour_deg, -ecart - self.depassement_retour_mm)
         self._avant_retour_calcule = sum(p[0] for p in sortie)
         y_face = (d_capteur_mm + self._robot.longueur_avant_mm) * gd.cos(cap0)
         b = max(0.0, self.droite_min_mm)

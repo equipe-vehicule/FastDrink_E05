@@ -474,6 +474,9 @@ def lire_arguments(argv=None):
                          "(HYPOTHÈSE 80 ; 0 = toute ligne vue, avant le 8 déc. au soir)")
     ap.add_argument("--surplus-ecart", type=float, default=0.0, metavar="MM",
                     help="contournement court : décalage latéral en plus du minimum, pour commencer le retour plus tôt")
+    ap.add_argument("--depassement-retour", type=float, default=0.0, metavar="MM",
+                    help="contournement court : le S de retour vise tant au-delà de la ligne, donc braque plus longtemps "
+                         "pour la retrouver (défaut 0)")
     ap.add_argument("--marge-retour", type=float, default=-1.0, metavar="MM",
                     help="contournement court : pendant le S de retour, marge exigée depuis la boîte réelle (sans "
                          "tolérance ni jeu) ; le retour commence plus tôt (défaut -1 = même marge que la sortie)")
@@ -745,6 +748,7 @@ def regler_court(c, args):
     k.vitesse_droite_mm_s = args.vitesse_droite
     k.reprise_ecart_max_mm = args.reprise_ecart_max
     k.surplus_ecart_mm = args.surplus_ecart
+    k.depassement_retour_mm = args.depassement_retour
     k.marge_retour_mm = args.marge_retour
     k.droite_min_mm = args.longe_boite
     k.gain_cap_droite = args.gain_cap_droite

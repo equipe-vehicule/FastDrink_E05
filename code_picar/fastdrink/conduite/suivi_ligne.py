@@ -78,6 +78,27 @@ class SuiviLigne:
         ## vitesse est remontée dès la sortie du précédent (poussée latérale v² / R). Robot : la bille oscille le plus en
         ## sortie de virage (Mehdi). Valeur de départ : une période de la bille (1,2 Hz, simulation, non mesurée).
         "maintien_virage_s": float,
+        # ----- Ajouts du robot (1er au 8 déc.), communs au robot et à la simulation depuis le 8 déc. (combinaison 20,
+        # valeurs dans reglages_algorithmes.json ; justification de chacun dans __init__ ci-dessous)
+        "seuil_maintien_virage_mm": float,
+        "vitesse_perdue_mm_s": float,
+        "cap_sur_quatre_sondes": bool,
+        "arrivee_pas_toleres": int,
+        "arrivee_quatre_sondes": bool,
+        "seuil_noirceur_seule": float,
+        "seuil_paire_entre_sondes": float,
+        "position_analogique": bool,
+        "cote_perte_brut": bool,
+        "estimation_apres_perte": bool,
+        "confirmation_ligne_s": float,
+        "constante_erreur_s": float,
+        "zone_morte_mm": float,
+        "integrale_zone_morte": bool,
+        "stanley": bool,
+        "stanley_k_s": float,
+        "stanley_gain_cap": float,
+        "stanley_tau_cap_s": float,
+        "stanley_v_min_mm_s": float,
     }
 
     def __init__(self):
@@ -94,12 +115,33 @@ class SuiviLigne:
         self.saut_max_mm = 0.0
         self.maintien_virage_s = 0.0
         self.arrivee = False
+        # Ajouts ci-dessous : nés sur le robot (1er au 8 déc.). Depuis le 8 déc. au soir, leurs valeurs viennent de
+        # reglages_algorithmes.json (combinaison 20) et sont les mêmes dans la simulation (suivi_ligne.gd, traduction
+        # ligne à ligne). Les mentions « robot seulement / réglé par conduire.py / comme la simulation » qui suivent
+        # décrivent l'historique. Les valeurs par défaut de la classe restent « désactivé » (rejeu des traces Godot).
         ## Robot seulement (3 déc., accord de Mehdi ; activé par conduire.py, faux dans la simulation) : 4 sondes voisines
         ## allumées alors que la voiture suivait la ligne bien centrée depuis aligne_avant_arrivee_s = barre d'arrivée
         ## abordée un peu de biais ; on garde le cap comme pour 5 sondes (sans compter pour l'ARRIVEE). Journal
         ## contournement_20261203_043643, 23,88 s : sondes 11110 pendant un tour, position -9,5 mm, servo à 62° (-26°)
         ## pendant 0,06 s, bille projetée vers l'avant de la cuvette. Le suivi normal n'allume jamais plus de 3 sondes.
         self.cap_sur_quatre_sondes = False
+        ## Robot seulement (7 déc., soir, accord de Mehdi ; mis à 1 par conduire.py, 0 = comme la simulation) : nombre de
+        ## pas décentrés tolérés juste avant la barre d'arrivée. Journal ligne_20261207_232018 (200 mm/s) : barre abordée
+        ## de biais, 11100 pendant un pas (écart > 19 mm, _t_aligne remis à 0), puis 11111 un seul pas, ignoré ; la
+        ## voiture a dépassé le bout du ruban et tourné 7,8 s.
+        self.arrivee_pas_toleres = 0
+        ## Robot seulement (7 déc., accord de Mehdi ; activé par conduire.py, faux dans la simulation ; demande
+        ## cap_sur_quatre_sondes) : 4 sondes voisines (11110 ou 01111), voiture alignée juste avant = ARRIVEE, comme 5
+        ## sondes. Pourquoi : à 230 mm/s (~14 mm par pas à ~0,06 s), la barre de 18 mm passe sous les sondes en un seul pas
+        ## et, abordée un peu de biais, n'allume que 4 sondes (arrivée ratée 2 essais sur 4 à 230, 7 déc.). Plus strict
+        ## que la règle des collègues (3 sondes et somme des noirceurs, branche portage-python-revues). Le suivi normal
+        ## n'allume jamais plus de 3 sondes (voir cap_sur_quatre_sondes) ; HYPOTHÈSE à vérifier sur la piste réelle.
+        self.arrivee_quatre_sondes = False
+        ## Robot seulement (9 déc., mis à 25 par conduire.py, 19 = comme la simulation) : écart (mm) sous lequel la ligne
+        ## est « bien centrée » pour reconnaître la barre d'arrivée. Journaux contournement_20261208_235855,
+        ## 20261209_000118 et 000155 : après le contournement, la voiture suit la ligne décalée de 20 à 23 mm (sonde
+        ## 00010) jusqu'à la barre, qui est ignorée ; la voiture la dépasse et se perd.
+        self.ecart_aligne_arrivee_mm = 19.0
         ## Robot seulement (3 déc., accord de Mehdi ; mis à 12 par conduire.py, 19 = valeur d'origine de la simulation) :
         ## écart (mm) à partir duquel une lecture compte « en virage » pour maintien_virage_s. Journal
         ## ligne_20261203_055358, 8,0 à 8,8 s : entrée de virage avec la ligne entre les sondes 2 et 3 (~15 mm), maintien
@@ -107,14 +149,17 @@ class SuiviLigne:
         ## l'écart reste sous ~8 mm (servo à ±14° au plus), donc 12 mm ne freine pas en ligne droite ; à vérifier.
         self.seuil_maintien_virage_mm = 19.0
 
-        ## Robot seulement (pas dans la simulation, où les sondes valent 0 ou 1) : noirceur de chaque sonde
-        ## (0 = fond, 1 = ruban), donnée à chaque pas par la boucle, et seuil sur la somme de deux sondes voisines
-        ## (config.SEUIL_PAIRE_ENTRE_SONDES ; 0 = désactivé). Sert quand aucune sonde ne dépasse son seuil alors que
-        ## le ruban (18 mm) est entre deux sondes (19 mm) : journal ligne_20261201_231624, arrêt au milieu de la ligne.
+        ## Noirceur de chaque sonde (0 = fond, 1 = ruban), donnée à chaque pas par la boucle du robot (étalonnage) ou
+        ## par la simulation (vehicule.gd, tache floue ; étape 3 du portage, 8 déc.), et seuil sur la somme de deux
+        ## sondes voisines (réglage, reglages_algorithmes.json ; 0 = désactivé). HYPOTHÈSE 0,40 (journaux au sol du
+        ## 1er déc.) : ligne entre deux sondes, somme 0,46 à 0,93 ; fond seul, somme 0,33 au plus. Sert quand aucune
+        ## sonde ne dépasse son seuil alors que le ruban (18 mm) est entre deux sondes (19 mm) : journal
+        ## ligne_20261201_231624, arrêt au milieu de la ligne.
         self.noirceurs = None
         self.seuil_paire_entre_sondes = 0.0
-        ## Robot seulement : position de la ligne par le barycentre des noirceurs (config.POSITION_ANALOGIQUE) au lieu
-        ## du milieu des sondes allumées, qui ne prend que les valeurs -38, -28,5, ..., 38 mm.
+        ## Position de la ligne par le barycentre des noirceurs (réglage, reglages_algorithmes.json) au lieu du milieu
+        ## des sondes allumées, qui ne prend que les valeurs -38, -28,5, ..., 38 mm. HYPOTHÈSE (2 déc.) : réduit les
+        ## coups de braquage isolés en ligne droite ; rejoué hors ligne (journaux ligne_20261202_17*).
         self.position_analogique = False
         self.estimee = False              # vrai si la position vient des valeurs brutes (journal : ligne ESTIMEE)
 
@@ -129,35 +174,39 @@ class SuiviLigne:
         ## - constante_erreur_s : passe-bas sur l'écart avant le PID ; zone_morte_mm : écart retranché (aligné « pas au
         ##   millimètre près »). La vitesse et derniere_erreur gardent l'écart brut.
         self.seuil_noirceur_seule = 0.0
+        ## Robot seulement, REPRISE FRANCHE (7 déc., soir, accord de Mehdi ; mis à False par conduire.py, True = ancien
+        ## comportement). False : une fois la ligne PERDUE, les positions estimées par les valeurs brutes (paire de
+        ## sondes, sonde seule) sont ignorées ; seule une sonde allumée rend la ligne, et la voiture garde le braquage
+        ## du dernier côté jusque-là. Journal ligne_20261207_204814, 12,1 à 13,6 s : PERDUE à fond à droite (133°)
+        ## dans un virage à droite, sondes toutes à 00000, mais positions estimées de -8 à -15 mm (bruit des valeurs
+        ## brutes : -12 à -19 mm aussi dans 204853 pendant la même phase) : servo de 133 à 43°, voiture sortie du virage.
+        ## Avec cote_perte_brut, le côté du braquage est aussi décidé une seule fois, au moment de la perte, puis
+        ## gardé : 204814, 13,6 à 17,4 s, côté recalculé à chaque pas sur le bruit des valeurs brutes, servo à 43°.
+        ## Seulement pour une perte pendant le suivi : après reinitialiser() (fin du contournement), rien ne change.
+        self.estimation_apres_perte = True
+        self._cote_fige = None
+        self._perdue_en_suivi = False
+        ## Robot seulement, CONFIRMATION DE LA LIGNE REVUE (7 déc., soir, accord de Mehdi ; 0 = désactivée, comme la
+        ## simulation). Avec la reprise franche : ligne revue moins de ça (s) puis reperdue -> on garde le côté de la
+        ## perte précédente au lieu de le recalculer. Journal ligne_20261208_000737 : perdue à gauche à l'entrée du
+        ## 2e virage (14,2 s), braquée à fond à gauche ; à 15,33 s la sonde centrale voit la ligne un seul pas (0,06 s,
+        ## valeur 76) ; reperdue au centre, côté recalculé à droite sur les valeurs brutes : 6 s à fond à droite (cap
+        ## 36 -> 181 deg), voiture sortie. Les 9 autres reprises des journaux 000536 à 000814 et 232217 : ligne revue
+        ## sur la sonde du bord du côté du braquage et vue au moins 0,24 s ; elles ne changent pas.
+        self.confirmation_ligne_s = 0.0
+        self._cote_provisoire = None          # côté de la perte précédente, gardé tant que la ligne revue n'est pas confirmée
+        self._t_revue = 0.0
         self.cote_perte_brut = False
         ## Robot seulement (8 déc. ; 45 = butée habituelle, comme la simulation) : braquage du servo (deg depuis 90) pendant
         ## la recherche de la ligne perdue. Plus grand = rayon plus petit, la ligne revient plus vite dans les virages
         ## serrés (120 mm, plus serrés que le robot). Le suivi normal reste limité à 45.
         self.braquage_recherche_deg = 45.0
-        ## Robot seulement, LOI DE STANLEY (portée le 9 déc. de la branche essai/suivi-ligne de Mehdi, commit a11750e ;
-        ## réglée par conduire.py --stanley, False = désactivée, comme la simulation). Contre le zigzag en ligne droite :
-        ## journaux contournement_20261209_190029 et 194225, servo de 88 à 116 puis 61° pour un écart d'une sonde
-        ## (19 mm), à ~1 Hz, la fréquence propre de la bille. Braquage des roues = gain_cap × cap + atan(k × écart / v)
-        ## (Hoffmann et al., « Autonomous Automobile Trajectory Tracking for Off-Road Driving », 2007, véhicule Stanley).
-        ## Le cap n'est pas mesuré : il est estimé par la vitesse de glissement de la ligne sous les sondes,
-        ## atan((d écart / dt) / v). Quand la ligne revient au centre, la voiture encore de travers redresse au lieu de
-        ## traverser la ligne. v = vitesse_mesuree_mm_s (odométrie, donnée par le Controleur), au moins stanley_v_min_mm_s.
-        self.stanley = False
-        self.stanley_k_s = 0.0             # gain sur l'écart (1/s)
-        self.stanley_gain_cap = 0.0        # gain sur le cap estimé (1 = loi de Stanley d'origine)
-        self.stanley_tau_cap_s = 0.0       # passe-bas sur la vitesse de glissement de la ligne
-        self.stanley_v_min_mm_s = 0.0      # évite la division par une vitesse nulle au départ
-        self.stanley_servo_par_roue = 1.0  # degrés de servo par degré de roue (45 / angle_roues_max_deg, Controleur)
         ## Gain selon l'écart (9 déc. au soir, journal contournement_20261209_201010) : avec k 0,4 partout, ruban sous la
         ## sonde du bord (38 mm) en virage, servo à 55-69° au lieu de 43 : ligne perdue, rattrapage, demi-tour. k vaut
         ## stanley_k_s jusqu'à stanley_ecart_bord_mm[0] (doux près du centre : pas de zigzag), puis monte jusqu'à
         ## stanley_k_bord_s à stanley_ecart_bord_mm[1] (braquage à fond au bord : le virage est tenu). 0 = k constant.
         self.stanley_k_bord_s = 0.0
         self.stanley_ecart_bord_mm = (19.0, 38.0)
-        self.vitesse_mesuree_mm_s = 0.0
-        self._glissement_mm_s = 0.0
-        self._erreur_filtree_prec = 0.0
-        self._stanley_suivi = False        # vrai si l'écart filtré précédent est valable (ligne vue au pas d'avant)
         self.constante_erreur_s = 0.0
         self.zone_morte_mm = 0.0
         self._erreur_filtree = 0.0
@@ -182,9 +231,6 @@ class SuiviLigne:
         self.ecart_gain_plein_mm = 19.0
         self.reacquisition_stricte = False
         self.braquage_vitesse_deg = None
-        ## - vitesse_perdue_mm_s : vitesse cible quand la ligne est PERDUE (robot braqué à fond, rayon ~210 mm : à
-        ##   120 mm/s, ~70 mm/s² vers l'intérieur, peu pour la bille) ; None = vitesse_virage_mm_s, comme avant.
-        self.vitesse_perdue_mm_s = None
         ## - vitesse_ref_gains_mm_s : gains selon la vitesse (0 = désactivé). Pure pursuit à visée qui s'allonge avec
         ##   la vitesse (ici la visée est fixe, 217 mm : on baisse le gain) et terme de cap de Stanley (cap ≈ (de/dt) / v,
         ##   donc kd divisé par la vitesse). kp × (v_ref / v) ** exposant_kp, kd × v_ref / v, v bornée à [v_ref / 2,
@@ -252,6 +298,38 @@ class SuiviLigne:
         self.exposant_kp = 0.5
         self.v_estimee = 0.0
         self.angle_envoye = 90.0           # servo réellement envoyé au pas précédent (donné par le contrôleur)
+        ## Robot seulement, LOI DE STANLEY (7 déc., accord de Mehdi ; réglée par conduire.py, False = désactivée, comme
+        ## la simulation). Journaux ligne_20261207_195742 (130 mm/s) et 195956 (150 mm/s) : zigzag d'une période de
+        ## ~2,2 s, servo à ±15-24° ; quand la ligne repasse au centre, la voiture est encore de travers (~15°, dérive de
+        ## ~35 mm/s à 130 mm/s) mais l'écart est nul, donc les roues reviennent droites et elle traverse la ligne.
+        ## Braquage des roues = gain_cap × cap + atan(k × écart / v) (Hoffmann et al., « Autonomous Automobile
+        ## Trajectory Tracking for Off-Road Driving », 2007, véhicule Stanley). Le cap n'est pas mesuré : il est estimé
+        ## par la vitesse de glissement de la ligne sous les sondes, atan((d écart / dt) / v) ; cette vitesse
+        ## comprend aussi la rotation de la voiture (sondes à 217 mm de l'essieu arrière), ce qui amortit encore.
+        ## v = vitesse_mesuree_mm_s (odométrie, donnée à chaque pas par le Controleur), au moins stanley_v_min_mm_s.
+        self.stanley = False
+        self.stanley_k_s = 0.0             # gain sur l'écart (1/s)
+        self.stanley_gain_cap = 0.0        # gain sur le cap estimé (1 = loi de Stanley d'origine)
+        self.stanley_tau_cap_s = 0.0       # passe-bas sur la vitesse de glissement de la ligne
+        self.stanley_v_min_mm_s = 0.0      # évite la division par une vitesse nulle au départ
+        # Robot seulement (conduire.py --braquage-bord, 9 déc.) : écart (mm) à partir duquel le braquage est maximal du côté
+        # de la ligne (38 = ligne vue par la seule sonde extérieure). 0 = désactivé, comme avant. Pourquoi : journal
+        # 194506, virage de 210 mm : ligne sur la sonde 0 pendant 0,6 s avec le servo à 64 (au lieu de 45), puis perdue.
+        self.braquage_bord_mm = 0.0
+        # HYPOTHESE (9 déc.) : le braquage maximal déclenché est MAINTENU jusqu'à ce que l'écart repasse sous cette valeur (mm)
+        # ou change de côté (journal 202848 : l'écart oscillait autour du seuil, servo 45 -> 75 -> 45, ligne perdue).
+        self.braquage_bord_relache_mm = 10.0
+        self._bord_cote = 0.0
+        self.stanley_servo_par_roue = 1.0  # degrés de servo par degré de roue (45 / angle_roues_max_deg, donné par le Controleur)
+        self.vitesse_mesuree_mm_s = 0.0
+        # Robot seulement (conduire.py, 7 déc.) : vitesse quand aucune sonde ne voit la ligne (virage plus serré que la
+        # voiture, braquage à fond). 0 = vitesse_virage_mm_s, comme la simulation. Séparée de vitesse_virage_mm_s, qui
+        # vaut aussi pour la sortie du virage : à 90 mm/s partout, virage 1,3 s plus court mais oscillation de 4 à 8 s
+        # en sortie (journaux ligne_20261207_220552, 220645).
+        self.vitesse_perdue_mm_s = 0.0
+        self._glissement_mm_s = 0.0
+        self._erreur_filtree_prec = 0.0
+        self._stanley_suivi = False         # vrai si l'écart filtré précédent est valable (ligne vue au pas d'avant)
 
         ## Dernier écart non nul (mm) : sert à savoir de quel côté chercher la ligne quand on la perd.
         ## Mis à jour aussi par le recul et par la fin du contournement.
@@ -267,6 +345,8 @@ class SuiviLigne:
         self._ligne_visible_avant = False
         self._t_aligne = 0.0              # temps depuis lequel la ligne est vue bien centrée
         self._n_cinq = 0                  # mesures consécutives avec les 5 sondes allumées
+        self._t_aligne_avant = 0.0        # _t_aligne juste avant sa dernière remise à 0 (arrivee_pas_toleres)
+        self._pas_decentre = 0            # pas depuis cette remise à 0
         self._saut_vu = False             # lecture précédente ignorée parce que la ligne avait sauté (saut_max_mm)
         self._t_hors_virage = 1.0e9       # temps depuis la dernière lecture « en virage » (maintien_virage_s)
 
@@ -292,8 +372,13 @@ class SuiviLigne:
         self._ligne_visible_avant = False
         self.ligne = SuiviLigne.Ligne.PERDUE
         self._t_sans_ligne = 0.0              # sinon RETROUVER repartait juste après un contournement (journal du 6 novembre)
+        self._cote_fige = None
+        self._cote_provisoire = None
+        self._perdue_en_suivi = False         # après un contournement : RETROUVER garde la ligne estimée
         self._t_aligne = 0.0
         self._n_cinq = 0
+        self._t_aligne_avant = 0.0
+        self._pas_decentre = 0
         self._saut_vu = False
         self._t_hors_virage = 1.0e9
         self._t_hors_barre = 0.0
@@ -325,7 +410,8 @@ class SuiviLigne:
         if self.position_analogique and gd.is_finite(e):
             e = self._position_analogique(sondes, e)
         self.estimee = False
-        if gd.is_nan(e) and not recherche and not (self.reacquisition_stricte and self.ligne == SuiviLigne.Ligne.PERDUE):
+        if (gd.is_nan(e) and not recherche and not self._reprise_franche()
+                and not (self.reacquisition_stricte and self.ligne == SuiviLigne.Ligne.PERDUE)):
             e = self._position_entre_sondes()
             self.estimee = not gd.is_nan(e)
         if (self.arrivee_noirceur_min > 0.0 and gd.is_inf(e) and self._sur_le_trait(sondes)
@@ -354,13 +440,17 @@ class SuiviLigne:
             self.arrivee = True
             return self._derniere_sortie              # on garde le cap
         # Barre d'arrivée : 5 sondes alors que la voiture suivait la ligne bien centrée
-        if self._sur_le_trait(sondes) and self._t_aligne >= self.aligne_avant_arrivee_s:
+        if self._sur_le_trait(sondes) and self._aligne_pour_arrivee():
             self._n_cinq += 1
             if self._n_cinq >= self.pas_arrivee:
                 self.arrivee = True
             return self._derniere_sortie              # on garde le cap en attendant la confirmation
         if (self.cap_sur_quatre_sondes and sondes.count(1) == 4 and gd.is_finite(e)
-                and self._t_aligne >= self.aligne_avant_arrivee_s):
+                and self._aligne_pour_arrivee()):
+            if self.arrivee_quatre_sondes and list(sondes) in ([1, 1, 1, 1, 0], [0, 1, 1, 1, 1]):
+                self._n_cinq += 1                     # barre vue un seul pas, de biais (voir arrivee_quatre_sondes)
+                if self._n_cinq >= self.pas_arrivee:
+                    self.arrivee = True
             return self._derniere_sortie              # barre d'arrivée abordée de biais (4 sondes voisines)
         self._n_cinq = 0
         if gd.is_nan(e):
@@ -374,11 +464,20 @@ class SuiviLigne:
                 self._cote_recherche = 0
             self._t_confirme = 0.0
             self.ligne = SuiviLigne.Ligne.PERDUE
+            self._perdue_en_suivi = True
             if self.abandon_s > 0.0 and self._t_sans_ligne > self.abandon_s:
                 self._derniere_sortie = Vec2(90.0, 0.0)   # on ne tourne pas indéfiniment en rond à l'aveugle
                 return self._derniere_sortie
         else:
             self._t_sans_ligne = 0.0
+            if self._cote_fige is not None:
+                self._cote_provisoire = self._cote_fige
+                self._t_revue = 0.0
+            self._t_revue += dt
+            if self._t_revue >= self.confirmation_ligne_s:
+                self._cote_provisoire = None      # ligne revue assez longtemps : le côté sera recalculé
+            self._cote_fige = None
+            self._perdue_en_suivi = False
             self._erreur = e
             self.ligne = SuiviLigne.Ligne.VUE
         sortie = self._pid(e, dt)
@@ -387,12 +486,21 @@ class SuiviLigne:
         else:
             self._t_hors_virage += dt
         if self.maintien_virage_s > 0.0 and self._t_hors_virage < self.maintien_virage_s:
-            sortie = Vec2(sortie.x, gd.minf(sortie.y, self.vitesse_virage_mm_s))
+            plafond = (self._vitesse_perdue() if self.ligne == SuiviLigne.Ligne.PERDUE
+                       else self.vitesse_virage_mm_s)
+            sortie = Vec2(sortie.x, gd.minf(sortie.y, plafond))
         if self.oscillation_vitesse_mm_s > 0.0 and self._oscillation(dt, self.angle_envoye):
             sortie = Vec2(sortie.x, gd.minf(sortie.y, self.oscillation_vitesse_mm_s))
         self._derniere_sortie = sortie
-        self._t_aligne = (self._t_aligne + dt
-                          if self.ligne == SuiviLigne.Ligne.VUE and gd.absf(self._erreur) <= 19.0 else 0.0)
+        if self.ligne == SuiviLigne.Ligne.VUE and gd.absf(self._erreur) <= self.ecart_aligne_arrivee_mm:
+            self._t_aligne += dt
+            self._t_aligne_avant = 0.0                # la tolérance ne vaut que juste après la remise à 0
+        else:
+            if self._t_aligne > 0.0:
+                self._t_aligne_avant = self._t_aligne
+                self._pas_decentre = 0
+            self._pas_decentre += 1
+            self._t_aligne = 0.0
         return self._derniere_sortie
 
     def _oscillation(self, dt, angle=90.0):
@@ -451,6 +559,12 @@ class SuiviLigne:
         if self.arrivee_noirceur_min <= 0.0 or self.noirceurs is None or sondes.count(1) < 3:
             return False
         return sum(gd.clampf(n, 0.0, 1.0) for n in self.noirceurs) >= self.arrivee_noirceur_min
+    def _aligne_pour_arrivee(self):
+        """Ligne suivie bien centrée depuis aligne_avant_arrivee_s, ou l'était juste avant au plus
+        arrivee_pas_toleres pas décentrés (barre abordée de biais)."""
+        return (self._t_aligne >= self.aligne_avant_arrivee_s
+                or (self.arrivee_pas_toleres > 0 and self._pas_decentre <= self.arrivee_pas_toleres
+                    and self._t_aligne_avant >= self.aligne_avant_arrivee_s))
 
     def _position(self, sondes):
         """Position de la ligne (mm, > 0 = à droite). NAN = aucune sonde ; INF = motif incohérent (sondes non voisines).
@@ -527,6 +641,14 @@ class SuiviLigne:
         if gd.absf(e - self._erreur) > p[1] - p[0]:
             return gd.NAN
         return e
+
+    def _vitesse_perdue(self):
+        return self.vitesse_perdue_mm_s if self.vitesse_perdue_mm_s > 0.0 else self.vitesse_virage_mm_s
+
+    def _reprise_franche(self):
+        """Vrai si la ligne a été perdue pendant le suivi et que les positions estimées sont refusées."""
+        return (not self.estimation_apres_perte and self._perdue_en_suivi
+                and self.ligne == SuiviLigne.Ligne.PERDUE)
 
     def _cote_perte(self):
         """Suivi doux, ligne perdue : +1 (droite), -1 (gauche) ou 0 (on garde l'angle). Ligne perdue au bord : côté de
@@ -612,6 +734,13 @@ class SuiviLigne:
             angle = 90.0 + kp * gain * erreur + self.ki * self._integrale + kd * self._derivee
             if self.stanley:
                 angle = 90.0 + self.ki * self._integrale + self._braquage_stanley(erreur, dt)
+            if self.braquage_bord_mm > 0.0:
+                if gd.absf(e_brut) >= self.braquage_bord_mm:
+                    self._bord_cote = 1.0 if e_brut > 0.0 else -1.0
+                elif self._bord_cote * e_brut < self.braquage_bord_relache_mm:
+                    self._bord_cote = 0.0
+                if self._bord_cote != 0.0:
+                    angle = ReglagesRobot.ANGLE_MAX if self._bord_cote > 0.0 else ReglagesRobot.ANGLE_MIN
 
             # Vitesse adaptative : plus on est décentré (ou plus on braque, suivi rapide), plus on ralentit
             ratio = gd.clampf(gd.absf(e_brut) / SuiviLigne.ERREUR_MAX_MM, 0.0, 1.0)
@@ -621,17 +750,24 @@ class SuiviLigne:
             cible = gd.lerpf(self.vitesse_max_mm_s, self.vitesse_virage_mm_s, ratio)
         else:
             # Ligne perdue : braquage maximal du dernier côté vu, vitesse réduite
-            self._stanley_suivi = False
-            if self.vitesse_perdue_mm_s is not None:
-                cible = self.vitesse_perdue_mm_s
+            cible = self._vitesse_perdue()
             self.geler()
+            self._stanley_suivi = False
             self._ligne_visible_avant = False
             if self.verrou_cote_recherche and self._en_recherche and self._cote_recherche != 0:
                 cote = self._cote_recherche           # aperçu pendant la recherche : on garde le côté de la recherche
                 self.derniere_erreur = cote * gd.maxf(gd.absf(self.derniere_erreur), 1.0)
                 return Vec2(self._butee(cote), cible)
             if self.cote_perte_brut:
-                cote = self._cote_perte()
+                if not self._reprise_franche() or self._cote_fige is None:
+                    cote = self._cote_perte()
+                    if self._reprise_franche():
+                        if self._cote_provisoire is not None:
+                            cote = self._cote_provisoire  # ligne revue trop peu de temps : côté de la perte précédente
+                        self._cote_provisoire = None
+                        self._cote_fige = cote        # reprise franche : côté décidé au moment de la perte
+                else:
+                    cote = self._cote_fige
                 if self._en_recherche and self._cote_recherche == 0:
                     self._cote_recherche = cote
                 if cote == 0:

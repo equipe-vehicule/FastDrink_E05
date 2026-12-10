@@ -206,7 +206,8 @@ def test_tau_remplace_le_retard_du_moteur_pour_l_essai():
     assert controleur.robot.constante_temps_moteur_s == pytest.approx(0.08)
     controleur.odo.v_estimee = 100.0
     assert controleur.odo.distance_glissement_mm() == pytest.approx(8.0)   # l'odométrie lit la même valeur
-    assert essai.controleur_arret(100.0).robot.constante_temps_moteur_s != pytest.approx(0.08)  # JSON inchangé
+    assert essai.controleur_arret(100.0, tau=0.26).robot.constante_temps_moteur_s == pytest.approx(0.26)
+    assert essai.controleur_arret(100.0).robot.constante_temps_moteur_s == pytest.approx(0.08)  # JSON depuis le 8 déc.
 
 
 def test_freinage_avec_tau_court_s_arrete_a_d_arret(monkeypatch):

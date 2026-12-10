@@ -42,6 +42,8 @@ POSITION_ANALOGIQUE = True
 # Contournement : ne pas prendre un objet à côté de la piste (mur, sac, personne) pour l'obstacle que l'on contourne.
 # HYPOTHÈSE (2 déc.) : vérifié en simulation, pas sur le robot. False = comportement de la simulation Godot.
 IGNORER_AUTRES_OBJETS = True
+# SEUIL_PAIRE_ENTRE_SONDES (0,40) et POSITION_ANALOGIQUE (True) : déplacés le 8 déc. dans reglages_algorithmes.json
+# (objet « suivi » : seuil_paire_entre_sondes, position_analogique), lus aussi par la simulation.
 
 # Filtre A (médiane de 3 + exponentiel) : utilisé robot IMMOBILE dans le filtre final
 FILTRE_A_TAU_S = 0.17          # constante de temps de l'exponentiel (s) : alpha = 0,30 à 62 ms

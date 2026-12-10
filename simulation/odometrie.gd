@@ -18,6 +18,8 @@ var x_global := 0.0
 var y_global := 0.0
 var cap_global := 0.0
 
+const VITESSE_ARRET_MM_S := 1.0   # sous cette vitesse estimee, la voiture est consideree a l'arret (choix, comme odometrie.py)
+var _attente_depart_s := -1.0     # depart a reculons : temps restant avant que la voiture bouge (< 0 = aucun)
 var _robot: ReglagesRobot
 
 func _init(robot: ReglagesRobot) -> void:
@@ -63,12 +65,30 @@ func integrer(v_mm_s: float, dt: float) -> void:
 ## A appeler une fois par pas ; l'integration de la position doit utiliser cette valeur.
 var v_estimee := 0.0
 func estimer_vitesse(v_commande_mm_s: float, dt: float) -> float:
+	dt = _temps_en_marche(v_commande_mm_s, dt)
+	if dt <= 0.0:
+		return v_estimee
 	var tau := _robot.constante_temps_moteur_s
 	if tau <= 0.0:
 		v_estimee = v_commande_mm_s
 	else:
 		v_estimee += (v_commande_mm_s - v_estimee) * (1.0 - exp(-dt / tau))
 	return v_estimee
+
+## Part du pas dt (s) ou le moteur repond : 0 tant que la voiture, partie a reculons depuis l'arret, ne bouge pas encore
+## (ReglagesRobot.retard_depart_arriere_s ; 0 = pas de retard). Ajout du robot (odometrie.py), dans la simulation depuis le 8 dec.
+func _temps_en_marche(v_commande_mm_s: float, dt: float) -> float:
+	var retard := _robot.retard_depart_arriere_s
+	if retard <= 0.0 or v_commande_mm_s >= 0.0:
+		_attente_depart_s = -1.0
+		return dt
+	if _attente_depart_s < 0.0:
+		if absf(v_estimee) > VITESSE_ARRET_MM_S:
+			return dt                         # deja en marche : pas de depart
+		_attente_depart_s = retard
+	var attente := minf(_attente_depart_s, dt)
+	_attente_depart_s -= attente
+	return dt - attente
 
 ## Distance (mm) que la voiture parcourra encore si l'on commande l'arret maintenant : v x constante de temps du moteur.
 ## Les modules d'arret et de recul la retirent de la distance restante.

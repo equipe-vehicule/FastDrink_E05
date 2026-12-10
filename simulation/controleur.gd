@@ -69,6 +69,48 @@ const LISSAGE_BRAQUAGE_S := 0.5      # constante de temps du braquage moyen (det
 # un obstacle passager (main), sans mesure ; a verifier sur le robot. Raison : sur le robot, un faux echo
 # persistant sous 40 mm gelait la manoeuvre indefiniment (relecture du portage, 14 nov.).
 @export var arret_urgence_max_s: float # arret d'urgence continu (echo sous distance_securite_mm) au-dela de ca : la manoeuvre se termine
+# Ajouts du robot (3-8 dec.), traduits de code_picar/fastdrink/conduite/controleur.py le 8 dec. (etape 2 de la
+# traduction, accord de Mehdi) : memes valeurs (reglages_algorithmes.json, combinaison 20 du banc du 8 dec.) ; 0 = desactive.
+# Origine de chaque regle (journaux du robot) : commentaires de controleur.py. Valeurs non mesurees : HYPOTHESES.
+## Vitesse maximale du servo (deg/s) en SUIVI, hors reprise douce, ligne au centre (sauts du servo jusqu'a 80 deg en
+## un pas sur le robot, bille secouee).
+@export var braquage_max_suivi_deg_s: float
+## Vitesse maximale du servo (deg/s) en SUIVI quand la ligne arrive au bord (sonde 0 ou 4) ou est perdue.
+@export var braquage_max_bord_deg_s: float
+## Budget d'acceleration laterale de la cuvette (mm/s2) : vitesse du servo selon la vitesse de la voiture. Lacet =
+## v * tan(roues) / empattement ; un braquage qui tourne a w (rad/s) donne a la cuvette ~ v * w * essieu_cuvette /
+## empattement. Ne fait que REDUIRE la vitesse du servo (jamais sous braquage_max_suivi_deg_s).
+@export var acceleration_lacet_max_mm_s2: float
+@export var essieu_cuvette_mm: float  # picar.glb, noeud Plaquette (centre de la cuvette devant l'essieu arriere)
+## Garde anti-zigzag : un changement de sens du servo compte quand l'aller a fait au moins garde_servo_deg en moins
+## de garde_demi_periode_s ; garde_changements changements en moins de garde_fenetre_s -> vitesse cible plafonnee a
+## garde_vitesse_mm_s pendant garde_fenetre_s (0 = desactivee).
+@export var garde_vitesse_mm_s: float
+@export var garde_servo_deg: float
+@export var garde_demi_periode_s: float
+@export var garde_changements: int
+@export var garde_fenetre_s: float
+## Mise en forme des changements de vitesse en SUIVI (ZV) : vitesse envoyee = moyenne de la vitesse apres rampe
+## maintenant et il y a mise_en_forme_s (demi-periode de la bille mesuree par Mehdi le 7 dec. : 5,15 s pour 5
+## allers-retours). Hors SUIVI, cible <= 0 ou obstacle a portee : vitesse apres rampe seule.
+@export var mise_en_forme_s: float
+## Braquage en deux temps a l'entree d'un virage (ZV sur le servo) : ligne au bord apres au moins entree_rearmement_s
+## sans bord -> entree_fraction du braquage pendant entree_deux_temps_s, puis le braquage complet. Jamais de retour en
+## arriere du servo ; pas pendant la reprise douce.
+@export var entree_deux_temps_s: float
+@export var entree_rearmement_s: float
+@export var entree_fraction: float
+@export var entree_vitesse_mm_s: float # vitesse cible plafonnee pendant le 1er temps (0 = pas de freinage)
+@export var entree_tot: bool          # 1er temps declenche des s1 ou s3 sans s2 ; fin au retour sur s2
+## Sortie de virage : pendant sortie_duree_s apres le retour de la ligne (PERDUE -> vue), contre-braquage limite a
+## sortie_max_deg autour de 90 ; le cote du virage reste libre.
+@export var sortie_duree_s: float
+@export var sortie_max_deg: float
+## Retour du servo apres une longue perte : ligne revenue apres plus de retour_perte_min_s de perte en SUIVI -> servo
+## jusqu'a retour_vitesse_deg_s pendant retour_duree_s (0 = desactive).
+@export var retour_vitesse_deg_s: float
+@export var retour_duree_s: float
+@export var retour_perte_min_s: float
 
 # ----- Modules (leurs reglages s'ecrivent par ex. controleur.suivi.kp = 2.0, controleur.epreuve.distance_recul_mm = 150)
 var robot := ReglagesRobot.new()
@@ -105,6 +147,30 @@ var _sens_a_surveiller_mm := 0.0     # reste de la surveillance du contresens ap
 var _recul_fini := false             # RECUL_OBSTACLE : recul termine, pause avant le contournement
 var _t_pause := 0.0
 var _avance_mm := 0.0                # avance cumulee selon l'odometrie (mm), pour FiltreUltrason.projection_odometrie
+# Etat des ajouts du robot (etape 2, 8 dec.)
+var _ligne_au_bord := false
+var _ligne_revenue := false          # ligne revue sur s1-s3 (ou s2 si entree_tot) : fin du 1er temps
+var _garde_t := 0.0
+var _garde_ref_ok := false           # (_garde_ref_t, _garde_ref_a) : servo au dernier pas dans le sens courant
+var _garde_ref_t := 0.0
+var _garde_ref_a := 0.0
+var _garde_ext_t := 0.0              # dernier changement de sens
+var _garde_ext_a := 0.0
+var _garde_sens := 0
+var _garde_changements: Array[float] = []   # instants des changements comptes
+var _garde_fin := -1.0               # fin du plafond de vitesse
+var _v_rampe := 0.0                  # vitesse apres rampe, avant mise en forme (mm/s)
+var _historique_rampe: Array = []    # [[temps, vitesse apres rampe]] sur mise_en_forme_s
+var _t_forme := 0.0
+var _obstacle_a_portee := false      # _approche_obstacle : un echo est sur le chemin a ce pas
+var _cote_virage := 0.0              # signe de (angle - 90) pendant la ligne perdue
+var _etait_perdue := false
+var _t_sortie := -1.0                # temps ecoule depuis le retour de la ligne (< 0 : aucune sortie)
+var _t_perte_retour := 0.0           # duree de la perte en cours (aucune sonde allumee)
+var _t_retour := -1.0                # temps ecoule depuis le retour de la ligne (< 0 : inactif)
+var _t_entree := 0.0
+var _entree_debut := -1.0            # instant du debut du braquage en deux temps (< 0 : aucun)
+var _t_sans_bord := 0.0              # duree en SUIVI sans ligne au bord
 
 
 # =====================================================================================================================
@@ -120,11 +186,27 @@ func calculer(sondes: Array, distance_cm: float, dt: float, mesure_nouvelle := t
 	var somme := ligne.x
 	var n := int(ligne.y)
 	ultrason.avance_mm = _avance_mm
+	ultrason.en_mouvement = _v_mm_s != 0.0 or absf(odo.v_estimee) > 1.0   # filtre "final" (comme controleur.py)
 	var d_mm := ultrason.filtrer(distance_cm, dt, mesure_nouvelle)
 	distance_filtree_mm = d_mm
+	_obstacle_a_portee = false
 	_verifier_duree_manoeuvre()
 	var r := _commande_selon_etat(sondes, somme, n, d_mm, distance_cm, dt)
+	_noter_bords(sondes)
 	return _appliquer(r.x, r.y, somme, n, d_mm, dt)
+
+
+## Ligne au bord (declenche le braquage d'entree) et ligne revenue (termine son 1er temps).
+func _noter_bords(sondes: Array) -> void:
+	_ligne_au_bord = sondes[0] == 1 or sondes[4] == 1 or suivi.ligne == SuiviLigne.Ligne.PERDUE
+	var bord_sonde: bool = sondes[0] == 1 or sondes[4] == 1
+	if entree_tot:
+		if (sondes[1] == 1 or sondes[3] == 1) and sondes[2] == 0:
+			_ligne_au_bord = true
+		_ligne_revenue = sondes[2] == 1 and not bord_sonde
+	else:
+		# Une ligne ESTIMEE (aucune sonde) ne termine pas le 1er temps : seule une sonde s1-s3 le fait.
+		_ligne_revenue = (sondes[1] == 1 or sondes[2] == 1 or sondes[3] == 1) and not bord_sonde
 
 
 ## Securite : une phase de manoeuvre trop longue (odometrie perdue...) -> recherche de la ligne ou arret.
@@ -195,15 +277,31 @@ func _appliquer(angle: float, cible: float, somme: float, n: int, d_mm: float, d
 		_t_etat += dt
 		_t_urgence = 0.0
 	angle = clampf(angle, ReglagesRobot.ANGLE_MIN, ReglagesRobot.ANGLE_MAX)
-	if reprise.en_cours(_etat == Etat.SUIVI, dt):
+	var en_suivi := _etat == Etat.SUIVI
+	_suivre_retour(en_suivi, n, dt)
+	if reprise.en_cours(en_suivi, dt):
 		cible = reprise.limiter_vitesse(cible)
 		angle = reprise.limiter_angle(angle, dt)
+		_entree_en_deux_temps(angle, false, dt)
+	else:
+		if entree_deux_temps_s > 0.0:
+			angle = _entree_en_deux_temps(angle, en_suivi, dt)
+			if entree_vitesse_mm_s > 0.0 and _entree_debut >= 0.0:
+				cible = minf(cible, entree_vitesse_mm_s)
+		if sortie_duree_s > 0.0:
+			angle = _limiter_sortie(angle, en_suivi, dt)
+		if en_suivi and braquage_max_suivi_deg_s > 0.0:
+			angle = reprise.limiter_angle(angle, dt, vitesse_servo_suivi())
 	reprise.memoriser_angle(angle)
-	var acceleration := robot.deceleration_freinage_mm_s2
-	# Changement de sens (cible * _v_mm_s < 0) : deceleration de freinage, choix volontaire
-	if robot.acceleration_montee_mm_s2 > 0.0 and absf(cible) > absf(_v_mm_s) and cible * _v_mm_s >= 0.0:
-		acceleration = robot.acceleration_montee_mm_s2   # acceleration (en avant ou en arriere)
-	_v_mm_s = move_toward(_v_mm_s, cible, acceleration * dt)
+	if garde_vitesse_mm_s > 0.0 and _garde_zigzag(angle, dt):
+		cible = minf(cible, garde_vitesse_mm_s)
+	if mise_en_forme_s > 0.0 and _etat == Etat.SUIVI and cible > 0.0 and not _obstacle_a_portee:
+		_v_rampe = _rampe(_v_rampe, cible, dt)
+		_v_mm_s = _mettre_en_forme(_v_rampe, dt)
+	else:
+		_v_mm_s = _rampe(_v_mm_s, cible, dt)
+		_v_rampe = _v_mm_s                    # reprise de la mise en forme sans saut
+		_historique_rampe.clear()
 	var cmd := _commande_envoyee()                         # commande entiere reellement envoyee (zone morte comprise) ; meme valeur pour l'odometrie
 	var angle_servo := int(round(angle))
 	odo.suivre_servo(float(angle_servo), dt)              # toujours : angle reel du servo connu au debut d'une manoeuvre
@@ -218,6 +316,157 @@ func _appliquer(angle: float, cible: float, somme: float, n: int, d_mm: float, d
 	if _etat == Etat.SUIVI and absf(_v_mm_s) > SEUIL_MARCHE_MM_S:
 		_braquage_moyen = lerpf(_braquage_moyen, angle_servo - 90.0, minf(1.0, dt / LISSAGE_BRAQUAGE_S))
 	return {"vitesse": int(round(cmd)), "angle": angle_servo}
+
+
+## Vitesse maximale du servo en SUIVI (deg/s) : centre, ou bord quand la ligne y est ; le budget ne fait que la
+## reduire (voir acceleration_lacet_max_mm_s2).
+func vitesse_servo_suivi() -> float:
+	var v_servo := braquage_max_suivi_deg_s
+	if braquage_max_bord_deg_s > 0.0 and _ligne_au_bord:
+		v_servo = braquage_max_bord_deg_s
+	if acceleration_lacet_max_mm_s2 > 0.0:
+		v_servo = minf(v_servo, braquage_max_suivi_selon_vitesse())
+	if retour_vitesse_deg_s > 0.0 and _t_retour >= 0.0 and _t_retour <= retour_duree_s:
+		v_servo = maxf(v_servo, retour_vitesse_deg_s)
+	return v_servo
+
+
+## Temps depuis le retour de la ligne apres une perte de plus de retour_perte_min_s (voir retour_vitesse_deg_s).
+## n = nombre de sondes allumees. Une perte breve (ligne pas encore PERDUE) n'annule pas un retour en cours.
+func _suivre_retour(en_suivi: bool, n: int, dt: float) -> void:
+	if not en_suivi:
+		_t_perte_retour = 0.0
+		_t_retour = -1.0
+	elif n == 0:
+		_t_perte_retour += dt
+		if _t_retour >= 0.0 and suivi.ligne != SuiviLigne.Ligne.PERDUE:
+			_t_retour += dt
+		else:
+			_t_retour = -1.0
+	else:
+		if _t_perte_retour > retour_perte_min_s:
+			_t_retour = 0.0
+		elif _t_retour >= 0.0:
+			_t_retour += dt
+		_t_perte_retour = 0.0
+
+
+## Vitesse maximale du servo (deg/s) qui garde l'acceleration laterale de la cuvette sous acceleration_lacet_max_mm_s2 ;
+## jamais sous braquage_max_suivi_deg_s, ni au-dessus de braquage_max_bord_deg_s quand il est donne.
+func braquage_max_suivi_selon_vitesse() -> float:
+	var v := maxf(absf(odo.v_estimee), 20.0)
+	var roues_rad_s := acceleration_lacet_max_mm_s2 * robot.empattement_mm / (essieu_cuvette_mm * v)
+	var limite := robot.roues_vers_servo(rad_to_deg(roues_rad_s))
+	if braquage_max_bord_deg_s > 0.0:
+		limite = minf(limite, braquage_max_bord_deg_s)
+	return maxf(limite, braquage_max_suivi_deg_s)
+
+
+## Garde anti-zigzag (voir garde_vitesse_mm_s) : vrai pendant le plafond de vitesse. angle : servo envoye.
+## En dehors du SUIVI : rien n'est compte et le plafond est leve.
+func _garde_zigzag(angle: float, dt: float) -> bool:
+	_garde_t += dt
+	if _etat != Etat.SUIVI:
+		_garde_ref_ok = false
+		_garde_sens = 0
+		_garde_changements.clear()
+		_garde_fin = -1.0
+		return false
+	if not _garde_ref_ok:
+		_garde_ref_ok = true
+		_garde_ref_t = _garde_t
+		_garde_ref_a = angle
+		_garde_ext_t = _garde_t
+		_garde_ext_a = angle
+	else:
+		var d := angle - _garde_ref_a
+		if d != 0.0:
+			var sens := 1 if d > 0.0 else -1
+			if _garde_sens != 0 and sens != _garde_sens:
+				# extremum qu'on vient de quitter : (_garde_ref_t, _garde_ref_a)
+				if absf(_garde_ref_a - _garde_ext_a) >= garde_servo_deg and _garde_ref_t - _garde_ext_t <= garde_demi_periode_s:
+					_garde_changements.append(_garde_t)
+				_garde_ext_t = _garde_ref_t
+				_garde_ext_a = _garde_ref_a
+			_garde_sens = sens
+			_garde_ref_t = _garde_t
+			_garde_ref_a = angle
+	var garde: Array[float] = []
+	for t in _garde_changements:
+		if t > _garde_t - garde_fenetre_s:
+			garde.append(t)
+	_garde_changements = garde
+	if _garde_changements.size() >= garde_changements:
+		_garde_fin = _garde_t + garde_fenetre_s
+		_garde_changements.clear()     # plafond de garde_fenetre_s, pas prolonge par les memes changements
+	return _garde_t < _garde_fin
+
+
+## Vitesse v rapprochee de cible : acceleration de montee ou deceleration de freinage.
+func _rampe(v: float, cible: float, dt: float) -> float:
+	var acceleration := robot.deceleration_freinage_mm_s2
+	# Changement de sens (cible * v < 0) : deceleration de freinage, choix volontaire
+	if robot.acceleration_montee_mm_s2 > 0.0 and absf(cible) > absf(v) and cible * v >= 0.0:
+		acceleration = robot.acceleration_montee_mm_s2   # acceleration (en avant ou en arriere)
+	return move_toward(v, cible, acceleration * dt)
+
+
+## Braquage en deux temps a l'entree d'un virage (voir entree_deux_temps_s). actif : SUIVI hors reprise.
+func _entree_en_deux_temps(angle: float, actif: bool, dt: float) -> float:
+	if not actif:
+		_entree_debut = -1.0
+		_t_sans_bord = 0.0
+		return angle
+	_t_entree += dt
+	if _entree_debut >= 0.0 and (_ligne_revenue or _t_entree - _entree_debut >= entree_deux_temps_s):
+		_entree_debut = -1.0                 # fin : 2e moitie (ou ligne revenue vers le centre)
+	if _entree_debut < 0.0:
+		if not _ligne_au_bord:
+			_t_sans_bord += dt
+			return angle
+		if _t_sans_bord < entree_rearmement_s:
+			_t_sans_bord = 0.0
+			return angle
+		_entree_debut = _t_entree            # entree de virage apres une droite
+		_t_sans_bord = 0.0
+	var moitie := 90.0 + entree_fraction * (angle - 90.0)
+	var prec := reprise._angle_prec
+	if (prec - 90.0) * (angle - 90.0) > 0.0 and absf(prec - 90.0) > absf(moitie - 90.0):
+		return minf(prec, angle) if angle > 90.0 else maxf(prec, angle)   # pas de retour en arriere
+	return moitie
+
+
+## Limite le contre-braquage pendant sortie_duree_s apres le retour de la ligne (voir sortie_duree_s).
+func _limiter_sortie(angle: float, actif: bool, dt: float) -> float:
+	var perdue := actif and suivi.ligne == SuiviLigne.Ligne.PERDUE
+	if not actif:
+		_t_sortie = -1.0
+	elif perdue:
+		_t_sortie = -1.0
+		if absf(angle - 90.0) > 1.0:
+			_cote_virage = 1.0 if angle > 90.0 else -1.0
+	elif _etait_perdue and _cote_virage != 0.0:
+		_t_sortie = 0.0                       # la ligne revient : debut de la sortie
+	_etait_perdue = perdue
+	if _t_sortie < 0.0:
+		return angle
+	_t_sortie += dt
+	if _t_sortie > sortie_duree_s:
+		_t_sortie = -1.0
+		return angle
+	if _cote_virage > 0.0:
+		return maxf(angle, 90.0 - sortie_max_deg)
+	return minf(angle, 90.0 + sortie_max_deg)
+
+
+## Moyenne de v_rampe maintenant et il y a mise_en_forme_s (la plus ancienne valeur connue au debut).
+func _mettre_en_forme(v_rampe: float, dt: float) -> float:
+	_t_forme += dt
+	var h := _historique_rampe
+	h.append([_t_forme, v_rampe])
+	while h.size() > 1 and h[1][0] <= _t_forme - mise_en_forme_s:
+		h.pop_front()
+	return 0.5 * (v_rampe + float(h[0][1]))
 
 
 ## Commande que le vehicule recoit (entiere : il fait int(round(cmd))). Modele reel : arrondie ici, avant l'odometrie.
@@ -256,6 +505,8 @@ func _surveiller_sens(somme: float, n: int, dt: float) -> bool:
 
 ## Suivi de ligne, avec arret (ou contournement) devant un obstacle situe sur le chemin.
 func _etat_suivi(sondes: Array, d_mm: float, dt: float) -> Vector2:
+	suivi.vitesse_mesuree_mm_s = _vitesse_odometrie_mm_s()   # loi de Stanley
+	suivi.stanley_servo_par_roue = (ReglagesRobot.ANGLE_MAX - 90.0) / robot.angle_roues_max_deg
 	var r := suivi.calculer(sondes, dt)
 	if suivi.ligne == SuiviLigne.Ligne.PERDUE and suivi.temps_sans_ligne() > retrouver.apres_s and not memoire.ligne.is_empty():
 		_lancer_retrouver()
@@ -293,6 +544,7 @@ func _approche_obstacle(angle: float, cible: float, d_mm: float, dt: float) -> V
 	var hors_ligne := suivi.ligne == SuiviLigne.Ligne.PERDUE and suivi.temps_sans_ligne() >= hors_ligne_apres_s
 	var portee := portee_hors_ligne_mm if hors_ligne else _portee_utile_mm()
 	var d_chemin := d_mm if d_mm >= 0.0 and d_mm <= portee else -1.0
+	_obstacle_a_portee = d_chemin >= 0.0
 	if d_chemin >= 0.0:
 		cible = arret.limiter(d_chemin, cible, epreuve.distance_arret_mm, odo.distance_glissement_mm())
 	else:
@@ -587,6 +839,8 @@ func reprendre() -> void:
 ## Remet le controleur a zero (nouveau depart, sortie de BLOQUE).
 func reinitialiser() -> void:
 	_v_mm_s = 0.0
+	_v_rampe = 0.0
+	_historique_rampe.clear()
 	_braquage_moyen = 0.0
 	suivi.derniere_erreur = 0.0
 	ultrason.reinitialiser()

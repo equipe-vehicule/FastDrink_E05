@@ -8,7 +8,7 @@ Deux filtres, au choix (ReglagesRobot.filtre_ultrason, clé filtre_ultrason de r
                      puis Kalman à vitesse constante. Reproduit 09_Code-PiCar/fastdrink/filtres/mediane_kalman.py et
                      kalman.py (paramètres : config.py). Le Kalman n'est mis à jour qu'à l'arrivée d'une nouvelle
                      mesure (mesure_nouvelle) ; entre deux, la sortie est projetée avec la vitesse estimée.
-  "final"          : ROBOT SEULEMENT (pas dans filtre_ultrason.gd ; choisi par conduire.py, --filtre). FiltreFinal
+  "final"          : filtre du robot (filtre_final.gd dans la simulation depuis le 8 déc.). FiltreFinal
                      (fastdrink/filtres/filtre_final.py, filtre du rapport du 10 nov.) : Kalman sur les mesures brutes
                      quand la voiture roule, médiane + exponentiel à l'arrêt ; σa = sigma_a_mm_s2 ci-dessous. Décision
                      de Mehdi du 1er déc. (code_picar/ESSAIS_ROBOT.md) ; validé avec essai_arret_ultrason.py --freinage

@@ -1,11 +1,14 @@
 ## Filtrage de l'ultrason : une mesure -1 isolee (pas d'echo) ne fait pas repartir la voiture.
-## Deux filtres, au choix (ReglagesRobot.filtre_ultrason, cle filtre_ultrason de reglages_robot.json) :
+## Trois filtres, au choix (ReglagesRobot.filtre_ultrason, cle filtre_ultrason de reglages_robot.json) :
 ##   "mediane3"       : mediane des 3 dernieres mesures (filtre d'origine de la simulation ; mode ideal). Il est
 ##                      appele a chaque tour du programme et ignore mesure_nouvelle (comportement inchange).
 ##   "mediane_kalman" : filtre retenu par l'equipe (#65, rapport « Filtre tes connaissances » du 10 nov.) : mediane de 3
 ##                      puis Kalman a vitesse constante. Reproduit 09_Code-PiCar/fastdrink/filtres/mediane_kalman.py et
 ##                      kalman.py (parametres : config.py). Le Kalman n'est mis a jour qu'a l'arrivee d'une nouvelle
 ##                      mesure (mesure_nouvelle) ; entre deux, la sortie est projetee avec la vitesse estimee.
+##   "final"          : filtre du robot (decision de Mehdi du 1er dec., code_picar/ESSAIS_ROBOT.md ; dans la simulation
+##                      depuis le 8 dec.) : FiltreFinal (filtre_final.gd = filtre_final.py), Kalman sur les mesures brutes
+##                      quand la voiture roule (en_mouvement, donne par le controleur), mediane + exponentiel a l'arret.
 ## Ecarts restants avec le Python (mediane_kalman.py) : portee_max_mm = 1500 (Python : D_MAX 2000) ; remise a zero
 ## apres absence_s (0,15 s ; 1 s si l'obstacle etait proche), qui n'existe pas en Python ; horodatage au tour du
 ## controleur (<= 20 ms) au lieu de l'instant de lecture.
@@ -57,6 +60,9 @@ const V0_ECART_TYPE_MM_S := 1000.0  # P0 = diag(R, 1000^2), v0 = 0 : kalman.py _
 @export var projection_odometrie: bool
 ## Avance cumulee de la voiture selon l'odometrie (mm, > 0 en marche avant), donnee par le Controleur a chaque tour.
 var avance_mm := 0.0
+## Mode "final" : voiture en mouvement (consigne non nulle ou vitesse estimee), donne par le Controleur a chaque tour.
+var en_mouvement := false
+var _final: FiltreFinal = null  # mode "final" : cree a la premiere mesure valide
 
 var _robot: ReglagesRobot
 var _mesures: Array[float] = []
@@ -83,6 +89,7 @@ func reinitialiser() -> void:
 	_mesures.clear()
 	_d_filtre = -1.0
 	_t_absence = 0.0
+	_final = null
 	_fenetre.clear()
 	_k_demarre = false
 	_kv = 0.0
@@ -95,6 +102,8 @@ func reinitialiser() -> void:
 func filtrer(distance_cm: float, dt: float, mesure_nouvelle := true) -> float:
 	if _robot != null and _robot.filtre_ultrason == "mediane_kalman":
 		return _filtrer_kalman(distance_cm, dt, mesure_nouvelle)
+	if _robot != null and _robot.filtre_ultrason == "final":
+		return _filtrer_final(distance_cm, dt, mesure_nouvelle)
 	var mm := distance_cm * 10.0
 	if distance_cm >= 0.0 and mm <= portee_max_mm:
 		_mesures.push_back(mm)
@@ -111,6 +120,32 @@ func filtrer(distance_cm: float, dt: float, mesure_nouvelle := true) -> float:
 		if _t_absence >= delai:
 			_mesures.clear()
 			_d_filtre = -1.0
+	return _d_filtre
+
+## Mode "final" (filtre_ultrason.py _filtrer_final) : FiltreFinal recoit chaque nouvelle mesure, valide ou non (il rejette
+## lui-meme les echos manques et les mesures hors plage) ; entre deux mesures, la sortie ne change pas. Plus d'echo valide
+## pendant absence_s -> -1 et remise a zero, comme les deux autres modes.
+func _filtrer_final(distance_cm: float, dt: float, nouvelle: bool) -> float:
+	_t += dt
+	var mm := distance_cm * 10.0
+	var valide := distance_cm >= 0.0 and mm <= portee_max_mm and mm >= D_MIN_MM and mm <= D_MAX_MM
+	if valide:
+		_t_absence = 0.0
+	else:
+		_t_absence += dt
+		var delai := absence_proche_s if _d_filtre >= 0.0 and _d_filtre < zone_proche_mm else absence_s
+		if _t_absence >= delai:
+			_final = null
+			_d_filtre = -1.0
+			return _d_filtre
+	if nouvelle:
+		if _final == null:
+			if not valide:
+				return _d_filtre
+			_final = FiltreFinal.new(sigma_a_mm_s2)
+		var sortie := _final.mettre_a_jour(mm if valide else -1.0, _t, en_mouvement)
+		if sortie >= 0.0:
+			_d_filtre = maxf(sortie, 0.0)
 	return _d_filtre
 
 ## Mediane de 3 + Kalman (mediane_kalman.py) : la mediane des 3 dernieres mesures valides est datee au milieu de la

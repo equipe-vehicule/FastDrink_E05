@@ -40,8 +40,19 @@ class MemoireParcours:
         self.demi_tours_max_au_meme_endroit = 0
         self.points_direction_max = 0
         self.tolerance_droite_mm = 0.0
+        ## Robot seulement (conduire.py ; absent de memoire_parcours.gd, False = comportement de la simulation) :
+        ## écarter un point aberrant parmi les 3 derniers avant d'ajuster la droite (voir _ligne_sans_aberrant).
+        self.ecarter_aberrant_recent = False
+        ## Robot seulement (conduire.py ; absent de memoire_parcours.gd, False = comportement de la simulation) :
+        ## direction de la ligne = cap moyen de la voiture sur les points relevés en suivi stable (voir
+        ## _droite_par_cap_moyen). part_vitesse_stable : un point est stable si la consigne de vitesse valait au moins
+        ## cette part de la plus grande consigne mémorisée (exclut le démarrage et le freinage devant l'obstacle).
+        self.droite_par_cap_moyen = False
+        self.part_vitesse_stable = 0.8
 
         self.ligne = []                                  # Vec2 : points de la ligne vus par les sondes (dernier mètre)
+        self._v_points = []                              # consigne de vitesse (mm/s) quand chaque point a été relevé
+        self._cap_points = []                            # cap global de la voiture (rad) au même moment
         self.obstacles = []                              # Vec2 : centres des obstacles contournés
         # dernier obstacle évité alors que la voiture n'était pas sur la ligne
         self.obstacle_hors_ligne = Vec2(gd.INF, gd.INF)
@@ -62,13 +73,18 @@ class MemoireParcours:
         return Vec2(self._odo.x_global + d * gd.sin(c) + e_mm * gd.cos(c),
                     self._odo.y_global + d * gd.cos(c) - e_mm * gd.sin(c))
 
-    def memoriser(self, e_mm):
-        """Garde le point de la ligne vu par les sondes, un tous les PAS_MM."""
+    def memoriser(self, e_mm, v_mm_s=0.0):
+        """Garde le point de la ligne vu par les sondes, un tous les PAS_MM. v_mm_s : consigne de vitesse du moment
+        (pour _droite_par_cap_moyen)."""
         p = self.point_sous_sondes(e_mm)
         if not self.ligne or p.distance_to(self.ligne[-1]) > self.PAS_MM:
             self.ligne.append(p)
+            self._v_points.append(gd.absf(v_mm_s))
+            self._cap_points.append(self._odo.cap_global)
             if len(self.ligne) > self.POINTS_LIGNE:
                 self.ligne.pop(0)
+                self._v_points.pop(0)
+                self._cap_points.pop(0)
             self._chemin.append(p)
             self._points_passage += 1
             if len(self._chemin) > self.POINTS_CHEMIN:
@@ -134,16 +150,88 @@ class MemoireParcours:
         sens_ligne() (2 points à 100 mm, sondes à +/- 9,5 mm près) se trompe jusqu'à ~10 deg. Obstacle juste après un
         virage (banc du 12 nov., graine 7920) : un ajustement sur 400 mm mélangeait virage et droite.
         Retourne [centre, direction] : un point de la droite (centre des points retenus) et sa direction unitaire."""
-        retenus = self.ligne[gd.maxi(0, len(self.ligne) - 2):]
+        if self.droite_par_cap_moyen:
+            d = self._droite_par_cap_moyen()
+            if d:
+                return d
+        ligne = self._ligne_sans_aberrant() if self.ecarter_aberrant_recent else self.ligne
+        retenus = ligne[gd.maxi(0, len(ligne) - 2):]
         meilleure = self.sens_ligne()
-        for k in range(5, gd.mini(self.points_direction_max, len(self.ligne)) + 1):
-            pts = self.ligne[len(self.ligne) - k:]
+        for k in range(5, gd.mini(self.points_direction_max, len(ligne)) + 1):
+            pts = ligne[len(ligne) - k:]
             d = self._axe_principal(pts)
             if self._ecart_max(pts, d) > self.tolerance_droite_mm:
                 break
             meilleure = d
             retenus = pts
         return [self._centre(retenus), meilleure]
+
+    def _droite_par_cap_moyen(self):
+        """Variante robot de derniere_droite. Essais du 9 déc. (journaux contournement_20261209_002127, _002201,
+        _002216) : en fin d'approche, la voiture freine et la ligne passe d'une sonde à la voisine (environ 20 mm) alors
+        qu'elle n'avance presque plus. Ces derniers points faussaient la droite de 5 à 16 deg, et le contournement partait
+        d'une pose fausse (trajectoire trop large, retour de travers, ou refus).
+        1. On ne garde que les points relevés en suivi stable (consigne >= part_vitesse_stable x la plus grande).
+        2. Sur ces points, on garde la dernière partie droite, comme derniere_droite (tolerance_droite_mm).
+        Fenêtre récente (essai complet du 9 déc., journal complet_20261209_053152) : la plus grande consigne était celle
+        de toute la mémoire. Après un demi-tour, la voiture roulait plus lentement qu'avant : aucun point récent n'était
+        stable, les points « stables » venaient d'AVANT le demi-tour (cap -16 deg au lieu de 171 deg) et le contournement
+        court partait d'une pose fausse (cap de départ -173 deg, plan de 5,5 m). La consigne de référence est donc la
+        plus grande des derniers points_direction_max points ; la recherche des points stables, elle, peut remonter plus
+        loin (journal contournement_20261209_004240 : voiture qui a reculé sur 350 mm, peu de points récents rapides).
+        3. Direction = cap moyen de la voiture sur ces points : sur une droite, la voiture qui suit la ligne oscille
+           autour de sa direction. Les obstacles ne sont que sur des lignes droites (précision du professeur).
+        Rejeu de 17 journaux (8 et 9 déc.) : cap de départ entre -4,5 et +2,5 deg, contre -14,3 à +4,5 avant.
+        Retourne [] (ancien calcul) si les mesures manquent ou s'il reste moins de 6 points stables."""
+        n = len(self.ligne)
+        if n == 0 or len(self._v_points) != n or len(self._cap_points) != n:
+            return []
+        v_max = 0.0
+        for i in range(gd.maxi(0, n - self.points_direction_max), n):   # consigne de référence : fenêtre récente
+            v_max = gd.maxf(v_max, self._v_points[i])
+        if v_max <= 0.0:
+            return []
+        idx = []
+        for i in range(n - 1, -1, -1):
+            if self._v_points[i] >= self.part_vitesse_stable * v_max:
+                idx.insert(0, i)
+                if len(idx) >= self.points_direction_max:
+                    break
+        if len(idx) < 6:
+            return []
+        stables = [self.ligne[i] for i in idx]
+        k_retenu = 5
+        for k in range(5, len(stables) + 1):
+            pts = stables[len(stables) - k:]
+            if self._ecart_max(pts, self._axe_principal(pts)) > self.tolerance_droite_mm:
+                break
+            k_retenu = k
+        retenus = idx[len(idx) - k_retenu:]
+        cap0 = self._cap_points[retenus[0]]
+        cap = 0.0
+        for i in retenus:
+            cap += gd.wrapf(self._cap_points[i] - cap0, -gd.PI, gd.PI)   # pas de saut à +/- 180 deg
+        cap = cap0 + cap / float(len(retenus))
+        return [self._centre([self.ligne[i] for i in retenus]), Vec2(gd.sin(cap), gd.cos(cap))]
+
+    def _ligne_sans_aberrant(self):
+        """La ligne mémorisée sans son point aberrant récent, s'il y en a un.
+        Essai robot du 8 déc. (journal contournement_20261208_231231) : un point relevé juste avant l'arrêt devant la
+        boîte, à 21 mm de la ligne, faussait la droite de référence de 12 deg. Le contournement court a été refusé
+        (« boîte trop près ») et le repli a dévié.
+        Critère : un des 3 derniers points (sauf le tout dernier) est aberrant s'il est à plus de tolerance_droite_mm de
+        la droite des 5 points qui le précèdent, alors que le point suivant y revient : c'est un pic isolé. À l'entrée
+        d'un virage, les points s'écartent de plus en plus et aucun n'y revient : rien n'est retiré."""
+        n = len(self.ligne)
+        for i in range(gd.maxi(5, n - 3), n - 1):
+            ref = self.ligne[i - 5:i]
+            d = self._axe_principal(ref)
+            m = self._centre(ref)
+            normale = Vec2(-d.y, d.x)
+            if (gd.absf((self.ligne[i] - m).dot(normale)) > self.tolerance_droite_mm
+                    and gd.absf((self.ligne[i + 1] - m).dot(normale)) <= self.tolerance_droite_mm):
+                return self.ligne[:i] + self.ligne[i + 1:]
+        return self.ligne
 
     @staticmethod
     def _centre(pts):

@@ -22,6 +22,8 @@ const VALEURS_IDEALES := {
 	"retard_ultrason_s": 0.0,
 	"filtre_ultrason": "mediane3",
 	"table_vitesse_mm_s": [],
+	"table_vitesse_arriere_mm_s": [],
+	"retard_depart_arriere_s": 0.0,
 	"vitesse_mm_s_par_cmd": 4.0,
 	"constante_temps_moteur_s": 0.0,
 	"erreur_vitesse_odometrie": 0.0,

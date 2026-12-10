@@ -47,6 +47,7 @@ class Rattrapage:
         ## revoit (comportement d'origine, simulation). Ajout du 1er déc. pour le vrai robot : dans un virage plus serré que
         ## lui, reculer plus loin avant de repartir (HYPOTHÈSE à mesurer : moins de tentatives ; risque : dépasser la ligne).
         "recul_apres_ligne_mm": float,
+        "pause_a_l_arret": bool,      # AJOUT du 3 déc. (valeur : reglages_algorithmes.json depuis le 8 déc.)
     }
 
     def __init__(self, odo, suivi):
@@ -83,9 +84,20 @@ class Rattrapage:
         self._t_fin = 0.0
         self._parcours_ligne = -1.0          # distance reculée quand la sonde centrale a revu la ligne (-1 : pas encore)
         self._t_arret = 0.0
-        # Robot seulement (boucle.py, 3 déc.) : la pause avant la marche arrière compte une fois arrêté. False = comme la
-        # simulation (rattrapage.gd), où elle compte depuis le début de la manœuvre (tests de rejeu).
+        # Pause avant la marche arrière comptée une fois arrêté (ajout du 3 déc.) ; valeur dans reglages_algorithmes.json.
         self.pause_a_l_arret = False
+        # Robot seulement (conduire.py, 9 déc.) : roues droites (servo 90) pendant le freinage, braquées du côté opposé
+        # seulement une fois arrêté (essai 192539 : bille tombée, braquage 45 -> 135 à ~100 mm/s). False = comme avant.
+        self.braquer_a_l_arret = False
+        # Robot seulement (conduire.py, 7 déc.) : rattrapage déclenché aussi quand la voiture a tourné ça (deg, odométrie)
+        # sans revoir la ligne ; apres_s reste un filet de sécurité. 0 = temps seul, comme la simulation (rattrapage.gd).
+        # Pourquoi : la durée d'une perte en virage dépend de la vitesse (4,2 à 6,2 s à 60 mm/s, 2,7 à 3,7 s à 90), pas
+        # l'angle tourné (67 à 100 deg ; journaux ligne_20261207_214806 à 220906).
+        # Correction (7 déc., soir, journal ligne_20261207_232018) : comparer odo.cap_global, toujours intégré. odo.cap
+        # n'est intégré qu'en manœuvre (controleur._appliquer) : en suivi il restait fixe et la condition n'était jamais
+        # vraie (203° tournés sans ligne, aucun rattrapage).
+        self.apres_cap_deg = 0.0
+        self._cap_vue = 0.0                  # cap global (rad, odométrie) au dernier pas où la ligne était vue
         # Surveillance de la ligne pendant le suivi
         self._ligne_suivie = False           # la ligne a été vue depuis le dernier passage en suivi
         self._t_ligne_vue = 0.0
@@ -106,6 +118,7 @@ class Rattrapage:
             self._ligne_suivie = True
             self._t_ligne_vue += dt
             self._duree_derniere_vue = self._t_ligne_vue
+            self._cap_vue = self._odo.cap_global
             if self._t_ligne_vue >= self.ligne_retrouvee_s:
                 self._tentatives = 0
         else:
@@ -121,7 +134,8 @@ class Rattrapage:
         HYPOTHÈSE) ou ARRETER (tentatives épuisées : échec)."""
         tourne = (self.cap_max_deg > 0.0
                   and gd.absf(gd.rad_to_deg(self._odo.cap_global - self._cap_ligne_vue)) >= self.cap_max_deg)
-        if not (self.actif and self.ligne_perdue() and (self._suivi.temps_sans_ligne() >= self.apres_s or tourne)):
+        if not (self.actif and self.ligne_perdue() and (self._suivi.temps_sans_ligne() >= self.apres_s or tourne
+                                                         or self._tourne_sans_ligne())):
             return Rattrapage.Reaction.AUCUNE
         fin_de_ligne = (gd.absf(self._suivi.position_avant_perte()) <= self.fin_ligne_ecart_mm
                         and self._duree_derniere_vue >= self.fin_ligne_vue_s)
@@ -130,6 +144,11 @@ class Rattrapage:
         if self.arret_si_introuvable:
             return Rattrapage.Reaction.FIN_LIGNE if fin_de_ligne else Rattrapage.Reaction.ARRETER
         return Rattrapage.Reaction.AUCUNE
+
+    def _tourne_sans_ligne(self):
+        """Vrai si apres_cap_deg > 0 et que la voiture a tourné au moins ça depuis la dernière ligne vue."""
+        return (self.apres_cap_deg > 0.0
+                and gd.absf(self._odo.cap_global - self._cap_vue) >= gd.deg_to_rad(self.apres_cap_deg))
 
     # ----- Manœuvre
 
@@ -156,6 +175,8 @@ class Rattrapage:
             if gd.absf(v_mm_s) < 2.0 and pause >= self.pause_s:
                 self._recule = True
                 self._odo.reinitialiser()             # odo.parcours = distance reculée
+            if self.braquer_a_l_arret and gd.absf(v_mm_s) >= 2.0:
+                return Vec2(90.0, 0.0)
             return Vec2(90.0 - 45.0 * self._cote, 0.0)
         # 3) ligne revue : arrêt complet pendant pause_s, puis reprise du suivi en marche avant
         if self._fini:

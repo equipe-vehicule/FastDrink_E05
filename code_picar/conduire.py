@@ -330,6 +330,70 @@ def regler_court_bille_sure(args):
             setattr(args, nom, valeur)    # jeu validé sur le robot le 8 déc. au soir (14 essais sans contact)
 
 
+# Fusion de essai/suivi-ligne (9 déc.) : Mehdi a mis les valeurs de SON suivi dans reglages_algorithmes.json (commun
+# au robot et à la simulation). Sans --suivi-mehdi, le robot repart des valeurs d'avant la fusion (ci-dessous, les
+# moins prioritaires : REGLAGES_ROBOT, le fichier d'essai et --reglage l'emportent) : même conduite qu'au commit
+# 75a1c10. Avec --suivi-mehdi, ce sont celles du JSON (suivi de Mehdi), et le contournement reste le nôtre.
+REGLAGES_COMMUNS_AVANT_FUSION = {
+    'controleur:braquage_max_suivi_deg_s': 0.0,
+    'controleur:braquage_max_bord_deg_s': 0.0,
+    'controleur:acceleration_lacet_max_mm_s2': 0.0,
+    'controleur:essieu_cuvette_mm': 137.0,
+    'controleur:garde_vitesse_mm_s': 0.0,
+    'controleur:garde_servo_deg': 25.0,
+    'controleur:garde_demi_periode_s': 0.6,
+    'controleur:garde_changements': 2,
+    'controleur:garde_fenetre_s': 1.5,
+    'controleur:mise_en_forme_s': 0.0,
+    'controleur:entree_deux_temps_s': 0.0,
+    'controleur:entree_rearmement_s': 1.0,
+    'controleur:entree_fraction': 0.5,
+    'controleur:entree_vitesse_mm_s': 0.0,
+    'controleur:entree_tot': False,
+    'controleur:sortie_duree_s': 0.0,
+    'controleur:sortie_max_deg': 0.0,
+    'controleur:retour_vitesse_deg_s': 0.0,
+    'controleur:retour_duree_s': 0.0,
+    'controleur:retour_perte_min_s': 1.0,
+    'robot:deceleration_freinage_mm_s2': 500.0,
+    'robot:acceleration_montee_mm_s2': 240.0,
+    'suivi:kd': 0.08,
+    'suivi:vitesse_max_mm_s': 220.0,
+    'suivi:vitesse_virage_mm_s': 60.0,
+    'suivi:maintien_virage_s': 0.0,
+    'suivi:seuil_maintien_virage_mm': 19.0,
+    'suivi:vitesse_perdue_mm_s': 0.0,
+    'suivi:cap_sur_quatre_sondes': False,
+    'suivi:arrivee_pas_toleres': 0,
+    'suivi:arrivee_quatre_sondes': False,
+    'suivi:seuil_noirceur_seule': 0.0,
+    'suivi:cote_perte_brut': False,
+    'suivi:estimation_apres_perte': True,
+    'suivi:confirmation_ligne_s': 0.0,
+    'suivi:constante_erreur_s': 0.0,
+    'suivi:zone_morte_mm': 0.0,
+    'suivi:integrale_zone_morte': False,
+    'suivi:stanley': False,
+    'suivi:stanley_k_s': 0.0,
+    'suivi:stanley_gain_cap': 0.0,
+    'suivi:stanley_tau_cap_s': 0.0,
+    'suivi:stanley_v_min_mm_s': 0.0,
+    'arret:verrou_apres_recul': False,
+    'recul:vitesse_recul_ligne_mm_s': 60.0,   # remplacée par --vitesse-recul (reglages_essai)
+    'rattrapage:apres_s': 0.6,
+    'rattrapage:vitesse_mm_s': 60.0,
+    'rattrapage:glissement_max_mm': 9.0,
+    'reprise:duree_s': 1.0,
+    'reprise:vitesse_max_mm_s': 100.0,
+    'reprise:braquage_max_deg_s': 60.0,
+}
+# Modules du suivi : avec --suivi-mehdi, les clés de REGLAGES_ROBOT de ces modules sont ignorées (valeurs du JSON).
+MODULES_DU_SUIVI = ("controleur", "robot", "suivi", "rattrapage", "reprise")
+# Suivi de Mehdi : rattrapage selon l'angle tourné sans ligne (valeurs de sa branche, conduire.py).
+MEHDI_RATTRAPAGE_APRES_CAP_DEG = 140.0
+MEHDI_RATTRAPAGE_FILET_S = 8.5
+
+
 def lire_arguments(argv=None):
     ap = argparse.ArgumentParser(description="Conduite du PiCar-S FastDrink")
     ap.add_argument("mode", choices=MODES)
@@ -428,6 +492,9 @@ def lire_arguments(argv=None):
                          "fort à basse vitesse)" % STANLEY_V_MIN_MM_S)
     ap.add_argument("--suivi-lent", action="store_true",
                     help="suivi doux du 3 déc. (zone morte 8 mm, maintien de vitesse dès 12 mm d'écart)")
+    ap.add_argument("--suivi-mehdi", action="store_true",
+                    help="suivi de ligne de Mehdi (branche essai/suivi-ligne : loi de Stanley, entrée et sortie de "
+                         "virage, vitesse mise en forme) avec notre contournement ; défaut : suivi rapide")
     ap.add_argument("--suivi-reactif", action="store_true",
                     help="suivi du 7 déc. après-midi, sans le suivi rapide (110 mm/s, zone morte 4 mm, servo à 60°/s)")
     ap.add_argument("--sans-seuil-maintien", action="store_true",
@@ -499,7 +566,10 @@ def cles_explicites(args):
 def reglages_essai(args):
     """Réglages d'essai, du moins prioritaire au plus prioritaire : REGLAGES_ROBOT, fichier du vrai robot, --reglage,
     --vitesse-max."""
-    essai = dict(REGLAGES_ROBOT)
+    if args.suivi_mehdi:
+        essai = {k: v for k, v in REGLAGES_ROBOT.items() if k.partition(":")[0] not in MODULES_DU_SUIVI}
+    else:
+        essai = dict(REGLAGES_ROBOT)
     if not args.sans_fichier_reglages:
         essai.update(lire_fichier_reglages(args.fichier_reglages))
     for r in args.reglage:
@@ -545,15 +615,24 @@ def controleur_robot(args, essai=None):
     if essai is None:
         essai = reglages_essai(args)
     arriere = (None, None) if args.table_avant_seule else (TABLE_ARRIERE_ROBOT, RETARD_DEPART_ARRIERE_S)
+    if not args.suivi_mehdi:
+        essai = dict(REGLAGES_COMMUNS_AVANT_FUSION, **essai)     # les moins prioritaires
     c = creer_controleur(args.mode, args.d_arret, args.d_recul, essai, args.filtre, args.tau, *arriere)
+    c.suivi_mehdi = args.suivi_mehdi       # défaut : notre suivi rapide (le contrôleur seul : celui de Mehdi)
+    c.pose_corrigee = False                # notre contournement, validé le 8 déc.
+    if args.table_avant_seule:             # reglages_robot.json a une table arrière depuis la fusion (9 déc.)
+        c.robot.table_vitesse_arriere_mm_s = []
+        c.robot.retard_depart_arriere_s = 0.0
     c.suivi.cap_sur_quatre_sondes = CAP_SUR_QUATRE_SONDES and not args.sans_cap_quatre_sondes
     c.arret.verrou_apres_recul = VERROU_ARRET_APRES_RECUL and not args.sans_verrou_arret
     c.contournement.cote_interieur_virage = args.cote == "virage"
     if args.cote != "virage":
         c.contournement.cote_par_defaut = 1 if args.cote == "droite" else -1
-    if not args.sans_seuil_maintien:
+    if args.suivi_mehdi:
+        regler_suivi_mehdi(c, args)
+    elif not args.sans_seuil_maintien:
         c.suivi.seuil_maintien_virage_mm = SEUIL_MAINTIEN_VIRAGE_MM
-    if SUIVI_DOUX and not args.suivi_ancien:
+    if SUIVI_DOUX and not args.suivi_ancien and not args.suivi_mehdi:
         regler_suivi_doux(c, args)
         if SUIVI_REACTIF and not args.suivi_lent:
             c.suivi.zone_morte_mm = SUIVI_REACTIF_ZONE_MORTE_MM
@@ -561,7 +640,7 @@ def controleur_robot(args, essai=None):
                 c.suivi.seuil_maintien_virage_mm = SUIVI_REACTIF_SEUIL_MAINTIEN_MM
             if SUIVI_RAPIDE and not args.suivi_reactif:
                 regler_suivi_rapide(c, cles_explicites(args))
-    if (STANLEY or args.stanley) and not args.sans_stanley and not args.suivi_ancien:
+    if (STANLEY or args.stanley) and not args.sans_stanley and not args.suivi_ancien and not args.suivi_mehdi:
         regler_stanley(c, args)
     if not args.sans_croisement:
         c.fluide.croisement_deg = CROISEMENT_DEG
@@ -651,6 +730,17 @@ STANLEY_V_MIN_MM_S = 180.0
 STANLEY_KI = 0.5
 STANLEY_ZONE_MORTE_MM = 4.0
 STANLEY_TAU_ERREUR_S = 0.1
+
+
+def regler_suivi_mehdi(c, args):
+    """--suivi-mehdi : suivi de ligne de la branche essai/suivi-ligne (fusionnée le 9 déc.) : valeurs de
+    reglages_algorithmes.json (loi de Stanley, entrée et sortie de virage, mise en forme de la vitesse), mécanismes du
+    contrôleur de Mehdi (Controleur.suivi_mehdi) et rattrapage selon l'angle tourné. Le contournement reste le nôtre."""
+    c.rattrapage.apres_cap_deg = MEHDI_RATTRAPAGE_APRES_CAP_DEG
+    if not any(r.startswith("rattrapage:apres_s=") for r in args.reglage):
+        c.rattrapage.apres_s = MEHDI_RATTRAPAGE_FILET_S
+    if args.sans_stanley:
+        c.suivi.stanley = False
 
 
 def regler_stanley(c, args):
